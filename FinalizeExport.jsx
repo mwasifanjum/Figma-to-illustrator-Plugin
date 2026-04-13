@@ -101,15 +101,24 @@ function createArtboardsFromFrames(doc, frameGroups) {
     // Resize/Create Artboards
     if (framesData.length > 0) {
         var first = framesData[0];
+        // Ensure positive dimensions
+        var safeW1 = Math.max(1, Math.abs(first.width));
+        var safeH1 = Math.max(1, Math.abs(first.height));
+        
         doc.artboards[0].artboardRect = [
-            first.x, first.y + first.height, first.x + first.width, first.y
+            first.x, first.y + safeH1, first.x + safeW1, first.y
         ];
         doc.artboards[0].name = "Frame 1";
     }
 
     for (var i = 1; i < framesData.length; i++) {
         var f = framesData[i];
-        doc.artboards.add([f.x, f.y + f.height, f.x + f.width, f.y]);
+        
+        // Ensure positive dimensions to prevent Error 1200
+        var safeW = Math.max(1, Math.abs(f.width));
+        var safeH = Math.max(1, Math.abs(f.height));
+        
+        doc.artboards.add([f.x, f.y + safeH, f.x + safeW, f.y]);
         doc.artboards[i].name = "Frame " + (i + 1);
     }
 }
