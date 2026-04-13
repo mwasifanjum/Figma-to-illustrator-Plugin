@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Inter, -apple-system, sans-serif; font-size: 12px; background: #1e1e1e; color: #e5e5e5; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .title { font-size: 14px; font-weight: 600; color: #fff; }
+  .frame-info { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #ccc; min-height: 36px; display: flex; align-items: center; gap: 8px; }
+  .frame-info.empty { color: #666; font-style: italic; }
+  .legend { display: flex; flex-direction: column; gap: 4px; }
+  .legend-item { font-size: 10px; color: #666; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .dot.green { background: #4CAF8A; } .dot.blue { background: #4a9eff; } .dot.amber { background: #f59e0b; }
+  .btn { background: #0d99ff; color: #fff; border: none; border-radius: 6px; padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.15s; }
+  .btn:hover { background: #1aa8ff; } .btn:disabled { background: #333; color: #555; cursor: not-allowed; }
+  .message { font-size: 11px; padding: 6px 10px; border-radius: 4px; display: none; }
+  .message.error { background: #3a1a1a; color: #f87171; display: block; }
+  .message.success { background: #1a3a2a; color: #4ade80; display: block; }
+</style>
+</head>
+<body>
+<div class="title">Export to Illustrator</div>
+<div id="frameInfo" class="frame-info empty"><span>◻</span><span id="frameName">No frames selected</span></div>
+<div class="legend">
+  <div class="legend-item"><div class="dot green"></div>Text layers — fully editable</div>
+  <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths</div>
+  <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
+</div>
+<div id="message" class="message"></div>
+<button id="exportBtn" class="btn" disabled>Export Selected as SVG</button>
+
+<script>
+  const btn = document.getElementById("exportBtn");
+  const frameInfo = document.getElementById("frameInfo");
+  const frameName = document.getElementById("frameName");
+  const messageEl = document.getElementById("message");
+
+  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0;
+
+  function showMessage(text, type) {
+    messageEl.className = "message " + type;
+    messageEl.textContent = text;
+    if (type === "success") setTimeout(() => { messageEl.className = "message"; }, 6000);
+  }
+  function resetBtn() { btn.disabled = false; btn.textContent = "Export Selected as SVG"; }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; }
+  function base64ToUint8(b64) {
+    const bin = atob(b64); const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  window.onmessage = async (event) => {
+    const msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === "selection") {
+      if (msg.count > 0) {
+        frameInfo.classList.remove("empty");
+        const preview = msg.names.join(", ") + (msg.count > 3 ? " +" + (msg.count - 3) + " more" : "");
+        frameName.textContent = msg.count + " frame" + (msg.count > 1 ? "s" : "") + ": " + preview;
+        btn.disabled = false; messageEl.className = "message";
+      } else {
+        frameInfo.classList.add("empty");
+        frameName.textContent = "No frames selected"; btn.disabled = true;
+      }
+    }
+
+    if (msg.type === "export-start") {
+      resetState();
+      zip = new JSZip();
+      svgMeta = { totalW: msg.totalW, totalH: msg.totalH, fileName: msg.fileName,
+                  folderName: msg.fileName.replace('.svg','') };
+    }
+
+    if (msg.type === "status") { btn.disabled = true; btn.textContent = msg.message; }
+
+    if (msg.type === "frame-data") {
+      if (!svgMeta || !zip) return;
+
+      const prefix = 'f' + msg.index + '_';
+      const combined = (msg.defs || '') + '\n' + msg.content;
+
+      // Collect all id values defined in this frame
+      const ids = new Set();
+      combined.replace(/\bid="([^"]+)"/g, (_, id) => ids.add(id));
+
+      function ns(str) {
+        // Prefix id definitions
+        str = str.replace(/\bid="([^"]+)"/g, (_, id) => 'id="' + prefix + id + '"');
+        // Prefix url(#...) references that exist as IDs in this frame
+        str = str.replace(/url\(#([^)]+)\)/g, (_, id) =>
+          ids.has(id) ? 'url(#' + prefix + id + ')' : 'url(#' + id + ')');
+        // Prefix xlink:href="#..." references
+        str = str.replace(/xlink:href="#([^"]+)"/g, (_, id) =>
+          ids.has(id) ? 'xlink:href="#' + prefix + id + '"' : 'xlink:href="#' + id + '"');
+        return str;
+      }
+
+      if (msg.defs) svgDefs.push(ns(msg.defs));
+
+      const group =
+        '<g id="' + msg.safeId + '" transform="translate(' + msg.offsetX + ',' + msg.offsetY + ')">\n' +
+        ns(msg.content) + '\n</g>';
+      svgGroups.push(group);
+
+      // Add images to zip
+      if (msg.imageFiles && msg.imageFiles.length > 0) {
+        for (const f of msg.imageFiles) {
+          zip.file(svgMeta.folderName + "/images/" + f.fileName, base64ToUint8(f.pngBase64));
+          totalImages++;
+        }
+        msg.imageFiles.length = 0;
+      }
+    }
+
+    if (msg.type === "export-end") {
+      if (!svgMeta || !zip) return;
+      btn.textContent = "Packaging...";
+
+      const mergedDefs = '<defs>\n' + svgDefs.map(d => d.replace(/^<defs[^>]*>|<\/defs>$/g,'')).join('\n') + '\n</defs>';
+      const svgOut =
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
+        ' width="' + svgMeta.totalW + '" height="' + svgMeta.totalH + '"' +
+        ' viewBox="0 0 ' + svgMeta.totalW + ' ' + svgMeta.totalH + '">\n' +
+        mergedDefs + '\n' + svgGroups.join('\n') + '\n</svg>';
+
+      zip.file(svgMeta.folderName + "/" + svgMeta.fileName, svgOut);
+
+      try {
+        const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = svgMeta.folderName + ".zip";
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a); URL.revokeObjectURL(url);
+        showMessage("✓ " + msg.frameCount + " frames — " + totalImages + " images linked", "success");
+      } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
+
+      resetState(); resetBtn();
+    }
+
+    if (msg.type === "error") { showMessage(msg.message, "error"); resetState(); resetBtn(); }
+  };
+
+  btn.addEventListener("click", () => {
+    messageEl.className = "message";
+    parent.postMessage({ pluginMessage: { type: "export-selected" } }, "*");
+  });
+</script>
+</body>
+</html>
