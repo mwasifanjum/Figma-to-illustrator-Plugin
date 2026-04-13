@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mask-to-clipPath conversion for Illustrator compatibility
 - Rasterization detection for complex effects (blur, blend modes)
 - Progress tracking in UI during export
+- **Scalable export**: specify width in inches for print-ready output
 
 ### Features
 - Exports text as editable text (not outlined)
