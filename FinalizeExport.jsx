@@ -70,12 +70,15 @@ function createArtboardsFromFrames(doc, frameGroups) {
                 var clipPathItem = clipGroup.pageItems[clipGroup.pageItems.length - 1]; 
                 
                 if (clipPathItem.typename === "PathItem") {
-                    var bounds = clipPathItem.geometricBounds;
-                    frameData.x = bounds[0];
-                    frameData.y = bounds[3];
-                    frameData.width = bounds[2] - bounds[0];
-                    frameData.height = bounds[1] - bounds[3];
+                    // Store the full rect directly from geometricBounds: [left, top, right, bottom]
+                    frameData.rect = clipPathItem.geometricBounds;
                     frameData.found = true;
+                    
+                    // Also store x/y for sorting purposes
+                    frameData.x = frameData.rect[0]; // left
+                    frameData.y = frameData.rect[1]; // top
+                    frameData.width = frameData.rect[2] - frameData.rect[0];
+                    frameData.height = frameData.rect[3] - frameData.rect[1];
                 }
             }
         }
@@ -83,10 +86,11 @@ function createArtboardsFromFrames(doc, frameGroups) {
         // Fallback if clipping path not found
         if (!frameData.found) {
             var bounds = item.geometricBounds;
-            frameData.width = bounds[2] - bounds[0];
-            frameData.height = bounds[1] - bounds[3];
+            frameData.rect = bounds;
             frameData.x = bounds[0];
-            frameData.y = bounds[3];
+            frameData.y = bounds[1];
+            frameData.width = bounds[2] - bounds[0];
+            frameData.height = bounds[3] - bounds[1];
         }
         framesData.push(frameData);
     }
@@ -98,27 +102,28 @@ function createArtboardsFromFrames(doc, frameGroups) {
         return a.x - b.x;
     });
 
+    // DEBUG: Show what coordinates we're working with
+    if (framesData.length > 0) {
+        var f0 = framesData[0];
+        alert("DEBUG - First frame coords:\n" +
+              "x=" + f0.x + "\n" +
+              "y=" + f0.y + "\n" +
+              "w=" + f0.width + "\n" +
+              "h=" + f0.height);
+    }
+
     // Resize/Create Artboards
     if (framesData.length > 0) {
         var first = framesData[0];
-        // Ensure positive dimensions
-        var safeW1 = Math.max(1, Math.abs(first.width));
-        var safeH1 = Math.max(1, Math.abs(first.height));
-        
-        doc.artboards[0].artboardRect = [
-            first.x, first.y + safeH1, first.x + safeW1, first.y
-        ];
+        // Use the stored rect directly: [left, top, right, bottom]
+        doc.artboards[0].artboardRect = first.rect;
         doc.artboards[0].name = "Frame 1";
     }
 
     for (var i = 1; i < framesData.length; i++) {
         var f = framesData[i];
-        
-        // Ensure positive dimensions to prevent Error 1200
-        var safeW = Math.max(1, Math.abs(f.width));
-        var safeH = Math.max(1, Math.abs(f.height));
-        
-        doc.artboards.add([f.x, f.y + safeH, f.x + safeW, f.y]);
+        // Create artboard using the stored rect directly
+        doc.artboards.add(f.rect);
         doc.artboards[i].name = "Frame " + (i + 1);
     }
 }
