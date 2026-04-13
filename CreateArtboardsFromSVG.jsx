@@ -4,24 +4,6 @@
 
 #target illustrator
 
-// Recursive function to find <Clipping Path> at any depth
-function findClippingPath(item) {
-    // Check if this item itself is the clipping path
-    if (item.name === "<Clipping Path>") {
-        return item;
-    }
-    
-    // If it's a group, search inside
-    if (item.typename === "GroupItem" || item.typename === "Layer") {
-        for (var i = 0; i < item.pageItems.length; i++) {
-            var found = findClippingPath(item.pageItems[i]);
-            if (found) return found;
-        }
-    }
-    
-    return null;
-}
-
 function main() {
     if (app.documents.length === 0) {
         alert("Please open the exported SVG file first.");
@@ -32,7 +14,7 @@ function main() {
     var layer = doc.layers[0];
     var frameGroups = [];
 
-    // Find all frame groups and their clipping paths
+    // Find all top-level frame groups
     for (var i = 0; i < layer.pageItems.length; i++) {
         var item = layer.pageItems[i];
         
@@ -46,19 +28,25 @@ function main() {
                 found: false
             };
             
-            // Recursively search for <Clipping Path> at any depth
-            var clippingPath = findClippingPath(item);
-            
-            if (clippingPath) {
-                var bounds = clippingPath.geometricBounds;
-                frameData.x = bounds[0];
-                frameData.y = bounds[3];
-                frameData.width = bounds[2] - bounds[0];
-                frameData.height = bounds[1] - bounds[3];
-                frameData.found = true;
+            // Navigate: Frame → first <Clip Group> → last item (<Clipping Path>)
+            if (item.pageItems.length > 0) {
+                var clipGroup = item.pageItems[0]; // <Clip Group> is first child
+                
+                if (clipGroup.typename === "GroupItem" && clipGroup.pageItems.length > 0) {
+                    var clipPathItem = clipGroup.pageItems[clipGroup.pageItems.length - 1]; // Last item is <Clipping Path>
+                    
+                    if (clipPathItem.typename === "PathItem") {
+                        var bounds = clipPathItem.geometricBounds;
+                        frameData.x = bounds[0];
+                        frameData.y = bounds[3];
+                        frameData.width = bounds[2] - bounds[0];
+                        frameData.height = bounds[1] - bounds[3];
+                        frameData.found = true;
+                    }
+                }
             }
             
-            // Fallback: if clipping path not found, use geometric bounds
+            // Fallback: if not found, use geometric bounds
             if (!frameData.found) {
                 var bounds = item.geometricBounds;
                 frameData.width = bounds[2] - bounds[0];
@@ -82,13 +70,13 @@ function main() {
         
         // Sort by row (Y position) - descending (bottom row first)
         if (yDiff > 100) {
-            return b.y - a.y; // Higher Y (lower visually) comes first
+            return b.y - a.y;
         }
         // Then sort by column (X position) - ascending (left to right)
         return a.x - b.x;
     });
 
-    // Get first frame and resize artboard to clipping path bounds
+    // Get first frame and resize artboard
     var firstFrame = frameGroups[0];
     doc.artboards[0].artboardRect = [
         firstFrame.x,
@@ -100,11 +88,10 @@ function main() {
     // Name first artboard
     doc.artboards[0].name = "Frame 1";
 
-    // Create artboards for remaining frames using clipping path bounds
+    // Create artboards for remaining frames
     for (var i = 1; i < frameGroups.length; i++) {
         var frame = frameGroups[i];
         
-        // Create artboard using clipping path dimensions
         var abRect = [
             frame.x,
             frame.y + frame.height,
@@ -113,14 +100,12 @@ function main() {
         ];
         
         doc.artboards.add(abRect);
-        
-        // Name the artboard with sequential number
         doc.artboards[i].name = "Frame " + (i + 1);
     }
 
     app.redraw();
     
-    alert("✓ Success!\n\nCreated " + frameGroups.length + " artboards from your frames.\n\nEach artboard matches the exact clipping path size.");
+    alert("✓ Success!\n\nCreated " + frameGroups.length + " artboards from your frames.");
 }
 
 main();
