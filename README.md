@@ -19,16 +19,18 @@ Exports a selected Figma frame as an SVG file with **editable text** and all oth
 5. Open the downloaded `.svg` file in Illustrator
 6. **To create separate artboards:** Run the included script (see below)
 
-### Creating Separate Artboards in Illustrator
+### Post-Export Processing in Illustrator
 
 After opening the SVG in Illustrator:
 
 1. Go to **File → Scripts → Other Script...**
-2. Select `CreateArtboardsFromSVG.jsx` from this plugin folder
-3. The script will automatically create an artboard for each Figma frame
-4. Each artboard will be named after your original Figma frame
+2. Select `CreateArtboardsAndMergeText.jsx`
+3. The script will:
+   - Create a separate artboard for each Figma frame (exact size, no white edges)
+   - Merge split text frames and apply proper alignment
+   - Name each artboard after the original Figma frame
 
-**Note:** Text layers remain fully editable throughout this process!
+**One script does it all!** ✓
 
 ## Version History
 

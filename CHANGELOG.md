@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rasterization detection for complex effects (blur, blend modes)
 - Progress tracking in UI during export
 - **Scalable export**: specify width in inches for print-ready output
+- **One-click Illustrator processing**: `CreateArtboardsAndMergeText.jsx`
+  - Auto-creates artboards from clipping paths (exact sizing, no white edges)
+  - Merges split text frames with proper alignment
+  - Sequential artboard naming from Figma frame names
 
 ### Features
 - Exports text as editable text (not outlined)
