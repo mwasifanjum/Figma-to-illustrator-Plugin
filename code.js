@@ -363,7 +363,9 @@ figma.ui.onmessage = async function(msg) {
           defs:parts.defs,
           content:parts.content,
           imageFiles:processed.imageFiles,
-          scaleFactor:frameScaleFactor
+          scaleFactor:frameScaleFactor,
+          frameWidth:Math.round(node.width),
+          frameHeight:Math.round(node.height)
         });
 
         processed=null;

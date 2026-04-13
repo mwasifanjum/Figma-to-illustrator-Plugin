@@ -13,14 +13,47 @@ function main() {
     var doc = app.activeDocument;
     var layer = doc.layers[0];
     var frameGroups = [];
-    var padding = 0; // No padding - exact frame bounds
 
-    // Find all frame groups
+    // Find all frame groups and extract their dimensions
     for (var i = 0; i < layer.pageItems.length; i++) {
         var item = layer.pageItems[i];
         
         if (item.typename === "GroupItem") {
-            frameGroups.push(item);
+            var frameData = {
+                item: item,
+                width: 0,
+                height: 0,
+                x: 0,
+                y: 0
+            };
+            
+            // Try to read dimensions from XML attributes (data-width, data-height)
+            try {
+                var xml = item.toXML();
+                var widthMatch = xml.match(/data-width="(\d+)"/);
+                var heightMatch = xml.match(/data-height="(\d+)"/);
+                var transformMatch = xml.match(/transform="translate\(([^)]+)\)/);
+                
+                if (widthMatch && heightMatch) {
+                    frameData.width = parseFloat(widthMatch[1]);
+                    frameData.height = parseFloat(heightMatch[1]);
+                }
+                
+                if (transformMatch) {
+                    var coords = transformMatch[1].split(',');
+                    frameData.x = parseFloat(coords[0]);
+                    frameData.y = parseFloat(coords[1]);
+                }
+            } catch(e) {
+                // Fallback to geometric bounds if XML parsing fails
+                var bounds = item.geometricBounds;
+                frameData.width = bounds[2] - bounds[0];
+                frameData.height = bounds[1] - bounds[3];
+                frameData.x = bounds[0];
+                frameData.y = bounds[3];
+            }
+            
+            frameGroups.push(frameData);
         }
     }
 
@@ -30,49 +63,39 @@ function main() {
     }
 
     // Sort frames by position: bottom-to-top, left-to-right
-    // (Based on your layout: bottom row = first pages, top row = later pages)
     frameGroups.sort(function(a, b) {
-        var aBounds = a.geometricBounds;
-        var bBounds = b.geometricBounds;
-        
-        var aTop = aBounds[1];
-        var bTop = bBounds[1];
-        var aLeft = aBounds[0];
-        var bLeft = bBounds[0];
+        var yDiff = Math.abs(a.y - b.y);
         
         // Sort by row (Y position) - descending (bottom row first)
-        // With 100px tolerance for same row detection
-        if (Math.abs(aTop - bTop) > 100) {
-            return bTop - aTop; // Higher Y (lower visually) comes first
+        if (yDiff > 100) {
+            return b.y - a.y; // Higher Y (lower visually) comes first
         }
         // Then sort by column (X position) - ascending (left to right)
-        return aLeft - bLeft;
+        return a.x - b.x;
     });
 
-    // Get first frame and resize artboard to match exactly
-    var firstBounds = frameGroups[0].visibleBounds;
+    // Get first frame and resize artboard to exact embedded dimensions
+    var firstFrame = frameGroups[0];
     doc.artboards[0].artboardRect = [
-        firstBounds[0],
-        firstBounds[1],
-        firstBounds[2],
-        firstBounds[3]
+        firstFrame.x,
+        firstFrame.y + firstFrame.height,
+        firstFrame.x + firstFrame.width,
+        firstFrame.y
     ];
 
     // Name first artboard
-    var firstName = "Frame 1";
-    doc.artboards[0].name = firstName;
+    doc.artboards[0].name = "Frame 1";
 
-    // Create artboards for remaining frames
+    // Create artboards for remaining frames using embedded dimensions
     for (var i = 1; i < frameGroups.length; i++) {
         var frame = frameGroups[i];
-        var bounds = frame.visibleBounds;
         
-        // Create artboard matching visible content exactly
+        // Create artboard using exact embedded dimensions
         var abRect = [
-            bounds[0],
-            bounds[1],
-            bounds[2],
-            bounds[3]
+            frame.x,
+            frame.y + frame.height,
+            frame.x + frame.width,
+            frame.y
         ];
         
         doc.artboards.add(abRect);

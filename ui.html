@@ -128,8 +128,12 @@
 
       if (msg.defs) svgDefs.push(ns(msg.defs));
 
+      // Embed frame dimensions as data attribute for artboard script
+      const scaledW = Math.round(msg.frameW * scaleFactor);
+      const scaledH = Math.round(msg.frameH * scaleFactor);
+      
       const group =
-        '<g id="' + msg.safeId + '" transform="translate(' + scaledOffsetX + ',' + scaledOffsetY + ') scale(' + scaleFactor + ')">\n' +
+        '<g id="' + msg.safeId + '" transform="translate(' + scaledOffsetX + ',' + scaledOffsetY + ') scale(' + scaleFactor + ')" data-width="' + scaledW + '" data-height="' + scaledH + '">\n' +
         ns(msg.content) + '\n</g>';
       svgGroups.push(group);
 
