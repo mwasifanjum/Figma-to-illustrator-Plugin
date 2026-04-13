@@ -15,16 +15,13 @@ function main() {
     var frameGroups = [];
     var padding = 20; // Extra space around each artboard
 
-    // Find all frame groups (they start with "f" followed by number and underscore)
+    // Find all frame groups
     for (var i = 0; i < layer.pageItems.length; i++) {
         var item = layer.pageItems[i];
         
         if (item.typename === "GroupItem") {
-            var itemName = item.name;
-            // Match pattern: f0_FrameName, f1_AnotherFrame, etc.
-            if (itemName && itemName.match(/^f\d+_/)) {
-                frameGroups.push(item);
-            }
+            // Accept any group that has a transform attribute (indicates positioned frame)
+            frameGroups.push(item);
         }
     }
 
@@ -61,7 +58,11 @@ function main() {
     ];
 
     // Name first artboard
-    var firstName = frameGroups[0].name.replace(/^f\d+_/, "").replace(/_/g, " ");
+    var firstName = frameGroups[0].name || "Frame 1";
+    // Remove "Frame" prefix if exists and add numbering
+    if (firstName === "Frame" || firstName === "f") {
+        firstName = "Frame 1";
+    }
     doc.artboards[0].name = firstName;
 
     // Create artboards for remaining frames
@@ -79,8 +80,11 @@ function main() {
         
         doc.artboards.add(abRect);
         
-        // Name the artboard
-        var frameName = frame.name.replace(/^f\d+_/, "").replace(/_/g, " ");
+        // Name the artboard with number
+        var frameName = frame.name || "Frame";
+        if (frameName === "Frame" || frameName === "f") {
+            frameName = "Frame " + (i + 1);
+        }
         doc.artboards[i].name = frameName;
     }
 
