@@ -4,6 +4,24 @@
 
 #target illustrator
 
+// Recursive function to find <Clipping Path> at any depth
+function findClippingPath(item) {
+    // Check if this item itself is the clipping path
+    if (item.name === "<Clipping Path>") {
+        return item;
+    }
+    
+    // If it's a group, search inside
+    if (item.typename === "GroupItem" || item.typename === "Layer") {
+        for (var i = 0; i < item.pageItems.length; i++) {
+            var found = findClippingPath(item.pageItems[i]);
+            if (found) return found;
+        }
+    }
+    
+    return null;
+}
+
 function main() {
     if (app.documents.length === 0) {
         alert("Please open the exported SVG file first.");
@@ -28,20 +46,16 @@ function main() {
                 found: false
             };
             
-            // Look for the <Clipping Path> item inside this group
-            for (var j = 0; j < item.pageItems.length; j++) {
-                var child = item.pageItems[j];
-                
-                // Check if this is the clipping path
-                if (child.name === "<Clipping Path>" || child.name.indexOf("Clipping Path") !== -1) {
-                    var bounds = child.geometricBounds;
-                    frameData.x = bounds[0];
-                    frameData.y = bounds[3];
-                    frameData.width = bounds[2] - bounds[0];
-                    frameData.height = bounds[1] - bounds[3];
-                    frameData.found = true;
-                    break;
-                }
+            // Recursively search for <Clipping Path> at any depth
+            var clippingPath = findClippingPath(item);
+            
+            if (clippingPath) {
+                var bounds = clippingPath.geometricBounds;
+                frameData.x = bounds[0];
+                frameData.y = bounds[3];
+                frameData.width = bounds[2] - bounds[0];
+                frameData.height = bounds[1] - bounds[3];
+                frameData.found = true;
             }
             
             // Fallback: if clipping path not found, use geometric bounds
