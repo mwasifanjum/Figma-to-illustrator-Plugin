@@ -13,14 +13,13 @@ function main() {
     var doc = app.activeDocument;
     var layer = doc.layers[0];
     var frameGroups = [];
-    var padding = 20; // Extra space around each artboard
+    var padding = 0; // No padding - exact frame bounds
 
     // Find all frame groups
     for (var i = 0; i < layer.pageItems.length; i++) {
         var item = layer.pageItems[i];
         
         if (item.typename === "GroupItem") {
-            // Accept any group that has a transform attribute (indicates positioned frame)
             frameGroups.push(item);
         }
     }
@@ -29,6 +28,9 @@ function main() {
         alert("No frame groups found.\n\nMake sure you're using the SVG exported from the Figma plugin.");
         return;
     }
+
+    // Reverse the order - Illustrator layers panel shows items in reverse (top of panel = first in array)
+    frameGroups.reverse();
 
     // Sort frames by position (top to bottom, left to right)
     frameGroups.sort(function(a, b) {
