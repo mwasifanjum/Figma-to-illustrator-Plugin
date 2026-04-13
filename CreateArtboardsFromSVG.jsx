@@ -29,10 +29,8 @@ function main() {
         return;
     }
 
-    // Reverse the order - Illustrator layers panel shows items in reverse (top of panel = first in array)
-    frameGroups.reverse();
-
-    // Sort frames by position (top to bottom, left to right)
+    // Sort frames by position: bottom-to-top, left-to-right
+    // (Based on your layout: bottom row = first pages, top row = later pages)
     frameGroups.sort(function(a, b) {
         var aBounds = a.geometricBounds;
         var bBounds = b.geometricBounds;
@@ -42,52 +40,45 @@ function main() {
         var aLeft = aBounds[0];
         var bLeft = bBounds[0];
         
-        // Sort by row (Y position) first, with 100px tolerance
+        // Sort by row (Y position) - descending (bottom row first)
+        // With 100px tolerance for same row detection
         if (Math.abs(aTop - bTop) > 100) {
-            return aTop - bTop;
+            return bTop - aTop; // Higher Y (lower visually) comes first
         }
-        // Then sort by column (X position)
+        // Then sort by column (X position) - ascending (left to right)
         return aLeft - bLeft;
     });
 
-    // Get current artboard and resize it for first frame
-    var firstBounds = frameGroups[0].geometricBounds;
+    // Get first frame and resize artboard to match exactly
+    var firstBounds = frameGroups[0].visibleBounds;
     doc.artboards[0].artboardRect = [
-        firstBounds[0] - padding,
-        firstBounds[1] + padding,
-        firstBounds[2] + padding,
-        firstBounds[3] - padding
+        firstBounds[0],
+        firstBounds[1],
+        firstBounds[2],
+        firstBounds[3]
     ];
 
     // Name first artboard
-    var firstName = frameGroups[0].name || "Frame 1";
-    // Remove "Frame" prefix if exists and add numbering
-    if (firstName === "Frame" || firstName === "f") {
-        firstName = "Frame 1";
-    }
+    var firstName = "Frame 1";
     doc.artboards[0].name = firstName;
 
     // Create artboards for remaining frames
     for (var i = 1; i < frameGroups.length; i++) {
         var frame = frameGroups[i];
-        var bounds = frame.geometricBounds;
+        var bounds = frame.visibleBounds;
         
-        // Create artboard matching frame bounds + padding
+        // Create artboard matching visible content exactly
         var abRect = [
-            bounds[0] - padding,
-            bounds[1] + padding,
-            bounds[2] + padding,
-            bounds[3] - padding
+            bounds[0],
+            bounds[1],
+            bounds[2],
+            bounds[3]
         ];
         
         doc.artboards.add(abRect);
         
-        // Name the artboard with number
-        var frameName = frame.name || "Frame";
-        if (frameName === "Frame" || frameName === "f") {
-            frameName = "Frame " + (i + 1);
-        }
-        doc.artboards[i].name = frameName;
+        // Name the artboard with sequential number
+        doc.artboards[i].name = "Frame " + (i + 1);
     }
 
     app.redraw();
