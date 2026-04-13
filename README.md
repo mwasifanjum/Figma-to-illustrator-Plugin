@@ -14,8 +14,21 @@ Exports a selected Figma frame as an SVG file with **editable text** and all oth
 
 1. Select a Frame, Group, Component, or Instance in Figma
 2. Run the plugin
-3. Click **Export as SVG**
-4. Open the downloaded `.svg` file in Illustrator — text layers will be fully editable
+3. Enter your desired **export width in inches** (default: 11)
+4. Click **Export Selected as SVG**
+5. Open the downloaded `.svg` file in Illustrator
+6. **To create separate artboards:** Run the included script (see below)
+
+### Creating Separate Artboards in Illustrator
+
+After opening the SVG in Illustrator:
+
+1. Go to **File → Scripts → Other Script...**
+2. Select `CreateArtboardsFromSVG.jsx` from this plugin folder
+3. The script will automatically create an artboard for each Figma frame
+4. Each artboard will be named after your original Figma frame
+
+**Note:** Text layers remain fully editable throughout this process!
 
 ## Version History
 
