@@ -70,25 +70,20 @@ function createArtboardsFromFrames(doc, frameGroups) {
                 var clipPathItem = clipGroup.pageItems[clipGroup.pageItems.length - 1]; 
                 
                 if (clipPathItem.typename === "PathItem") {
-                    // Store the full rect directly from geometricBounds: [left, top, right, bottom]
                     var rawBounds = clipPathItem.geometricBounds;
                     
-                    // Calculate proper bounds ensuring positive dimensions
+                    // In Illustrator: Y increases DOWNWARD
+                    // So "top" is the SMALLER Y value, "bottom" is the LARGER Y value
                     var left = Math.min(rawBounds[0], rawBounds[2]);
                     var right = Math.max(rawBounds[0], rawBounds[2]);
-                    var top = Math.max(rawBounds[1], rawBounds[3]);
-                    var bottom = Math.min(rawBounds[1], rawBounds[3]);
+                    var top = Math.min(rawBounds[1], rawBounds[3]);    // Smaller Y = higher up
+                    var bottom = Math.max(rawBounds[1], rawBounds[3]); // Larger Y = lower down
                     
-                    // Guarantee positive width/height
-                    var width = Math.abs(right - left);
-                    var height = Math.abs(top - bottom);
+                    var width = right - left;
+                    var height = bottom - top;
                     
-                    // Build rect array in Illustrator format: [left, top, right, bottom]
-                    // where top > bottom for positive height
-                    frameData.rect = [left, top, left + width, top - height];
+                    frameData.rect = [left, top, right, bottom];
                     frameData.found = true;
-                    
-                    // Store x/y for sorting purposes (use top-left corner)
                     frameData.x = left;
                     frameData.y = top;
                     frameData.width = width;
@@ -103,13 +98,13 @@ function createArtboardsFromFrames(doc, frameGroups) {
             
             var left = Math.min(rawBounds[0], rawBounds[2]);
             var right = Math.max(rawBounds[0], rawBounds[2]);
-            var top = Math.max(rawBounds[1], rawBounds[3]);
-            var bottom = Math.min(rawBounds[1], rawBounds[3]);
+            var top = Math.min(rawBounds[1], rawBounds[3]);
+            var bottom = Math.max(rawBounds[1], rawBounds[3]);
             
-            var width = Math.abs(right - left);
-            var height = Math.abs(top - bottom);
+            var width = right - left;
+            var height = bottom - top;
             
-            frameData.rect = [left, top, left + width, top - height];
+            frameData.rect = [left, top, right, bottom];
             frameData.x = left;
             frameData.y = top;
             frameData.width = width;
@@ -128,24 +123,49 @@ function createArtboardsFromFrames(doc, frameGroups) {
     // DEBUG: Show what coordinates we're working with
     if (framesData.length > 0) {
         var f0 = framesData[0];
-        alert("DEBUG - First frame:\n" +
-              "rect=[" + f0.rect.join(", ") + "]\n" +
-              "x=" + f0.x + ", y=" + f0.y + "\n" +
-              "w=" + f0.width + ", h=" + f0.height);
+        // alert("DEBUG - First frame:\n" +
+        //       "rect=[" + f0.rect.join(", ") + "]\n" +
+        //       "x=" + f0.x + ", y=" + f0.y + "\n" +
+        //       "w=" + f0.width + ", h=" + f0.height);
     }
+
+    // Shift all frames to positive coordinates to avoid Illustrator errors
+    var minX = 0, minY = 0;
+    for (var i = 0; i < framesData.length; i++) {
+        var r = framesData[i].rect;
+        if (r[0] < minX) minX = r[0];
+        if (r[3] < minY) minY = r[3];
+    }
+    var offsetX = Math.abs(minX);
+    var offsetY = Math.abs(minY);
 
     // Resize/Create Artboards
     if (framesData.length > 0) {
         var first = framesData[0];
-        // Use the stored rect directly: [left, top, right, bottom]
-        doc.artboards[0].artboardRect = first.rect;
+        var r = first.rect;
+        var artboardRect = [
+            Math.max(0, r[0] + offsetX),
+            Math.max(0, r[1] + offsetY),
+            Math.max(0, r[2] + offsetX),
+            Math.max(0, r[3] + offsetY)
+        ];
+        doc.artboards[0].artboardRect = artboardRect;
         doc.artboards[0].name = "Frame 1";
     }
 
     for (var i = 1; i < framesData.length; i++) {
         var f = framesData[i];
-        // Create artboard using the stored rect directly
-        doc.artboards.add(f.rect);
+        var r = f.rect;
+        
+        // Build clean rect array with all positive values
+        var artRect = [
+            Math.max(0, r[0] + offsetX),
+            Math.max(0, r[1] + offsetY),
+            Math.max(0, r[2] + offsetX),
+            Math.max(0, r[3] + offsetY)
+        ];
+        
+        doc.artboards.add(artRect);
         doc.artboards[i].name = "Frame " + (i + 1);
     }
 }
