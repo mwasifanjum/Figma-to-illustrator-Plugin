@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Merges split text frames with proper alignment
   - Sequential artboard naming from Figma frame names
 
+### Fixed
+- Removed invisible `__frame_bounds__` rectangle that appeared when scaling up
+- Simplified SVG output by removing unnecessary marker elements
+
 ### Features
 - Exports text as editable text (not outlined)
 - Preserves layer names as SVG IDs
