@@ -316,6 +316,7 @@ async function processNode(node, frameIndex) {
 
 figma.ui.onmessage = async function(msg) {
   if (msg.type === "export-selected") {
+    var widthInches = msg.widthInches || 11; // Default: 11 inches (letter landscape)
     var nodes = figma.currentPage.selection.filter(function(n) {
       return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
     });
@@ -332,9 +333,17 @@ figma.ui.onmessage = async function(msg) {
         if(ab.y+ab.height>maxY)maxY=ab.y+ab.height;
       }
       var totalW=Math.round(maxX-minX), totalH=Math.round(maxY-minY);
+      
+      // Calculate scale factor: target width (in points) / original width
+      // 1 inch = 72 points (standard for Illustrator)
+      var targetWidthPoints = widthInches * 72;
+      var scaleFactor = targetWidthPoints / totalW;
+      var scaledW = Math.round(totalW * scaleFactor);
+      var scaledH = Math.round(totalH * scaleFactor);
+      
       var pageName=figma.currentPage.name.replace(/[^a-zA-Z0-9_\-\s]/g,"").replace(/\s+/g,"_")||"export";
 
-      figma.ui.postMessage({type:"export-start",total:nodes.length,totalW:totalW,totalH:totalH,fileName:pageName+".svg"});
+      figma.ui.postMessage({type:"export-start",total:nodes.length,totalW:scaledW,totalH:scaledH,fileName:pageName+".svg",scaleFactor:scaleFactor});
 
       for (var i=0;i<nodes.length;i++) {
         var node=nodes[i], ab=node.absoluteBoundingBox; if (!ab) continue;
@@ -353,14 +362,15 @@ figma.ui.onmessage = async function(msg) {
           frameH:Math.round(node.height),
           defs:parts.defs,
           content:parts.content,
-          imageFiles:processed.imageFiles
+          imageFiles:processed.imageFiles,
+          scaleFactor:scaleFactor
         });
 
         processed=null;
         await new Promise(function(r){setTimeout(r,50);});
       }
 
-      figma.ui.postMessage({type:"export-end",totalW:totalW,totalH:totalH,frameCount:nodes.length,fileName:pageName+".svg"});
+      figma.ui.postMessage({type:"export-end",totalW:scaledW,totalH:scaledH,frameCount:nodes.length,fileName:pageName+".svg"});
     } catch(err) {
       figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});
     }

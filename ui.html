@@ -13,6 +13,12 @@
   .legend-item { font-size: 10px; color: #666; display: flex; align-items: center; gap: 6px; }
   .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
   .dot.green { background: #4CAF8A; } .dot.blue { background: #4a9eff; } .dot.amber { background: #f59e0b; }
+  .input-group { display: flex; flex-direction: column; gap: 4px; }
+  .input-label { font-size: 11px; color: #999; }
+  .input-row { display: flex; gap: 8px; align-items: center; }
+  .input-field { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 4px; padding: 6px 10px; color: #e5e5e5; font-size: 12px; width: 80px; outline: none; }
+  .input-field:focus { border-color: #0d99ff; }
+  .input-unit { font-size: 11px; color: #666; }
   .btn { background: #0d99ff; color: #fff; border: none; border-radius: 6px; padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.15s; }
   .btn:hover { background: #1aa8ff; } .btn:disabled { background: #333; color: #555; cursor: not-allowed; }
   .message { font-size: 11px; padding: 6px 10px; border-radius: 4px; display: none; }
@@ -23,6 +29,13 @@
 <body>
 <div class="title">Export to Illustrator</div>
 <div id="frameInfo" class="frame-info empty"><span>◻</span><span id="frameName">No frames selected</span></div>
+<div class="input-group">
+  <div class="input-label">Export Width</div>
+  <div class="input-row">
+    <input type="number" id="widthInput" class="input-field" value="11" min="1" max="100" step="0.1">
+    <span class="input-unit">inches</span>
+  </div>
+</div>
 <div class="legend">
   <div class="legend-item"><div class="dot green"></div>Text layers — fully editable</div>
   <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths</div>
@@ -81,6 +94,9 @@
       if (!svgMeta || !zip) return;
 
       const prefix = 'f' + msg.index + '_';
+      const scaleFactor = msg.scaleFactor || 1;
+      const scaledOffsetX = Math.round(msg.offsetX * scaleFactor);
+      const scaledOffsetY = Math.round(msg.offsetY * scaleFactor);
       const combined = (msg.defs || '') + '\n' + msg.content;
 
       // Collect all id values defined in this frame
@@ -102,7 +118,7 @@
       if (msg.defs) svgDefs.push(ns(msg.defs));
 
       const group =
-        '<g id="' + msg.safeId + '" transform="translate(' + msg.offsetX + ',' + msg.offsetY + ')">\n' +
+        '<g id="' + msg.safeId + '" transform="translate(' + scaledOffsetX + ',' + scaledOffsetY + ') scale(' + scaleFactor + ')">\n' +
         ns(msg.content) + '\n</g>';
       svgGroups.push(group);
 
@@ -137,7 +153,7 @@
         a.href = url; a.download = svgMeta.folderName + ".zip";
         document.body.appendChild(a); a.click();
         document.body.removeChild(a); URL.revokeObjectURL(url);
-        showMessage("✓ " + msg.frameCount + " frames — " + totalImages + " images linked", "success");
+        showMessage("✓ " + msg.frameCount + " frames — " + totalImages + " images linked (" + svgMeta.totalW + "×" + svgMeta.totalH + "px)", "success");
       } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
 
       resetState(); resetBtn();
@@ -148,7 +164,8 @@
 
   btn.addEventListener("click", () => {
     messageEl.className = "message";
-    parent.postMessage({ pluginMessage: { type: "export-selected" } }, "*");
+    const widthInches = parseFloat(document.getElementById("widthInput").value) || 11;
+    parent.postMessage({ pluginMessage: { type: "export-selected", widthInches: widthInches } }, "*");
   });
 </script>
 </body>
