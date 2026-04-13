@@ -1,7 +1,6 @@
 // FinalizeExport.jsx
-// Run this in Illustrator after opening the SVG.
-// 1. Creates Artboards from Clipping Paths (Perfect sizing)
-// 2. Merges Text Frames and applies Alignment (Fixes text flow)
+// Run this in Illustrator after opening the SVG and creating artboards.
+// Merges Text Frames and applies Alignment (Fixes text flow)
 
 #target illustrator
 
@@ -13,27 +12,9 @@ function main() {
 
     var doc = app.activeDocument;
     app.coordinateSystem = CoordinateSystem.ARTBOARDCOORDINATESYSTEM;
-    var layer = doc.layers[0];
     
     // ==========================================
-    // STEP 1: CREATE ARTBOARDS
-    // ==========================================
-    var frameGroups = [];
-    
-    // Find all top-level groups (Frames)
-    for (var i = 0; i < layer.pageItems.length; i++) {
-        var item = layer.pageItems[i];
-        if (item.typename === "GroupItem") {
-            frameGroups.push(item);
-        }
-    }
-
-    if (frameGroups.length > 0) {
-        createArtboardsFromFrames(doc, frameGroups);
-    }
-
-    // ==========================================
-    // STEP 2: MERGE TEXT & ALIGNMENT
+    // MERGE TEXT & ALIGNMENT
     // ==========================================
     var allGroups = [];
     collectGroups(doc, allGroups);
@@ -44,130 +25,7 @@ function main() {
     }
 
     app.redraw();
-    alert("✓ Done!\n\n1. Created " + frameGroups.length + " artboards.\n2. Merged text frames.");
-}
-
-// --------------------------------------------------
-// ARTBOARD FUNCTIONS
-// --------------------------------------------------
-
-function createArtboardsFromFrames(doc, frameGroups) {
-    var framesData = [];
-
-    // Extract bounds from Clipping Paths
-    for (var i = 0; i < frameGroups.length; i++) {
-        var item = frameGroups[i];
-        var frameData = {
-            item: item,
-            width: 0, height: 0, x: 0, y: 0, found: false
-        };
-
-        // Navigate: Frame -> <Clip Group> -> <Clipping Path>
-        if (item.pageItems.length > 0) {
-            var clipGroup = item.pageItems[0]; 
-            if (clipGroup.typename === "GroupItem" && clipGroup.pageItems.length > 0) {
-                // The last item in <Clip Group> is usually the <Clipping Path>
-                var clipPathItem = clipGroup.pageItems[clipGroup.pageItems.length - 1]; 
-                
-                if (clipPathItem.typename === "PathItem") {
-                    var rawBounds = clipPathItem.geometricBounds;
-                    
-                    // In Illustrator: Y increases DOWNWARD
-                    // So "top" is the SMALLER Y value, "bottom" is the LARGER Y value
-                    var left = Math.min(rawBounds[0], rawBounds[2]);
-                    var right = Math.max(rawBounds[0], rawBounds[2]);
-                    var top = Math.min(rawBounds[1], rawBounds[3]);    // Smaller Y = higher up
-                    var bottom = Math.max(rawBounds[1], rawBounds[3]); // Larger Y = lower down
-                    
-                    var width = right - left;
-                    var height = bottom - top;
-                    
-                    frameData.rect = [left, top, right, bottom];
-                    frameData.found = true;
-                    frameData.x = left;
-                    frameData.y = top;
-                    frameData.width = width;
-                    frameData.height = height;
-                }
-            }
-        }
-
-        // Fallback if clipping path not found
-        if (!frameData.found) {
-            var rawBounds = item.geometricBounds;
-            
-            var left = Math.min(rawBounds[0], rawBounds[2]);
-            var right = Math.max(rawBounds[0], rawBounds[2]);
-            var top = Math.min(rawBounds[1], rawBounds[3]);
-            var bottom = Math.max(rawBounds[1], rawBounds[3]);
-            
-            var width = right - left;
-            var height = bottom - top;
-            
-            frameData.rect = [left, top, right, bottom];
-            frameData.x = left;
-            frameData.y = top;
-            frameData.width = width;
-            frameData.height = height;
-        }
-        framesData.push(frameData);
-    }
-
-    // Sort frames: Bottom-to-Top, Left-to-Right
-    framesData.sort(function(a, b) {
-        var yDiff = Math.abs(a.y - b.y);
-        if (yDiff > 100) return b.y - a.y;
-        return a.x - b.x;
-    });
-
-    // DEBUG: Show what coordinates we're working with
-    if (framesData.length > 0) {
-        var f0 = framesData[0];
-        // alert("DEBUG - First frame:\n" +
-        //       "rect=[" + f0.rect.join(", ") + "]\n" +
-        //       "x=" + f0.x + ", y=" + f0.y + "\n" +
-        //       "w=" + f0.width + ", h=" + f0.height);
-    }
-
-    // Shift all frames to positive coordinates to avoid Illustrator errors
-    var minX = 0, minY = 0;
-    for (var i = 0; i < framesData.length; i++) {
-        var r = framesData[i].rect;
-        if (r[0] < minX) minX = r[0];
-        if (r[3] < minY) minY = r[3];
-    }
-    var offsetX = Math.abs(minX);
-    var offsetY = Math.abs(minY);
-
-    // Resize/Create Artboards
-    if (framesData.length > 0) {
-        var first = framesData[0];
-        var r = first.rect;
-        var artboardRect = [
-            Math.max(0, r[0] + offsetX),
-            Math.max(0, r[1] + offsetY),
-            Math.max(0, r[2] + offsetX),
-            Math.max(0, r[3] + offsetY)
-        ];
-        doc.artboards[0].artboardRect = artboardRect;
-        doc.artboards[0].name = "Frame 1";
-    }
-
-    for (var i = 1; i < framesData.length; i++) {
-        var f = framesData[i];
-        var r = f.rect;
-        
-        // Build clean rect array with all positive values
-        var artRect = [
-            Math.max(0, r[0] + offsetX),
-            Math.max(0, r[1] + offsetY),
-            Math.max(0, r[2] + offsetX),
-            Math.max(0, r[3] + offsetY)
-        ];
-        
-        doc.artboards.add(artRect);
-        doc.artboards[i].name = "Frame " + (i + 1);
-    }
+    alert("✓ Done!\n\nText frames merged and aligned.");
 }
 
 // --------------------------------------------------
