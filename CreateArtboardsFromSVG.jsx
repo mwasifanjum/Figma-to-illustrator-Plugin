@@ -14,7 +14,7 @@ function main() {
     var layer = doc.layers[0];
     var frameGroups = [];
 
-    // Find all frame groups and their bounds rectangles
+    // Find all frame groups and their clipping paths
     for (var i = 0; i < layer.pageItems.length; i++) {
         var item = layer.pageItems[i];
         
@@ -28,26 +28,23 @@ function main() {
                 found: false
             };
             
-            // Look for the __frame_bounds__ rectangle inside this group
+            // Look for the <Clipping Path> item inside this group
             for (var j = 0; j < item.pageItems.length; j++) {
                 var child = item.pageItems[j];
                 
-                // Check if this is our bounds rectangle
-                if (child.typename === "PathItem" && child.name.indexOf("__frame_bounds__") !== -1) {
+                // Check if this is the clipping path
+                if (child.name === "<Clipping Path>" || child.name.indexOf("Clipping Path") !== -1) {
                     var bounds = child.geometricBounds;
                     frameData.x = bounds[0];
-                    frameData.y = bounds[3]; // Bottom edge (negative Y)
+                    frameData.y = bounds[3];
                     frameData.width = bounds[2] - bounds[0];
                     frameData.height = bounds[1] - bounds[3];
                     frameData.found = true;
-                    
-                    // Delete the bounds rectangle (it's just a marker)
-                    child.remove();
                     break;
                 }
             }
             
-            // Fallback: if bounds rect not found, use geometric bounds
+            // Fallback: if clipping path not found, use geometric bounds
             if (!frameData.found) {
                 var bounds = item.geometricBounds;
                 frameData.width = bounds[2] - bounds[0];
@@ -77,7 +74,7 @@ function main() {
         return a.x - b.x;
     });
 
-    // Get first frame and resize artboard to exact embedded dimensions
+    // Get first frame and resize artboard to clipping path bounds
     var firstFrame = frameGroups[0];
     doc.artboards[0].artboardRect = [
         firstFrame.x,
@@ -89,11 +86,11 @@ function main() {
     // Name first artboard
     doc.artboards[0].name = "Frame 1";
 
-    // Create artboards for remaining frames using embedded dimensions
+    // Create artboards for remaining frames using clipping path bounds
     for (var i = 1; i < frameGroups.length; i++) {
         var frame = frameGroups[i];
         
-        // Create artboard using exact embedded dimensions
+        // Create artboard using clipping path dimensions
         var abRect = [
             frame.x,
             frame.y + frame.height,
@@ -109,7 +106,7 @@ function main() {
 
     app.redraw();
     
-    alert("✓ Success!\n\nCreated " + frameGroups.length + " artboards from your frames.\n\nEach artboard is named after the original Figma frame.");
+    alert("✓ Success!\n\nCreated " + frameGroups.length + " artboards from your frames.\n\nEach artboard matches the exact clipping path size.");
 }
 
 main();
