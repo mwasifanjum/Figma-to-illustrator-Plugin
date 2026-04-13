@@ -73,20 +73,26 @@ function createArtboardsFromFrames(doc, frameGroups) {
                     // Store the full rect directly from geometricBounds: [left, top, right, bottom]
                     var rawBounds = clipPathItem.geometricBounds;
                     
-                    // Ensure correct order: left < right, top > bottom
+                    // Calculate proper bounds ensuring positive dimensions
                     var left = Math.min(rawBounds[0], rawBounds[2]);
                     var right = Math.max(rawBounds[0], rawBounds[2]);
                     var top = Math.max(rawBounds[1], rawBounds[3]);
                     var bottom = Math.min(rawBounds[1], rawBounds[3]);
                     
-                    frameData.rect = [left, top, right, bottom];
+                    // Guarantee positive width/height
+                    var width = Math.abs(right - left);
+                    var height = Math.abs(top - bottom);
+                    
+                    // Build rect array in Illustrator format: [left, top, right, bottom]
+                    // where top > bottom for positive height
+                    frameData.rect = [left, top, left + width, top - height];
                     frameData.found = true;
                     
-                    // Also store x/y for sorting purposes
+                    // Store x/y for sorting purposes (use top-left corner)
                     frameData.x = left;
                     frameData.y = top;
-                    frameData.width = right - left;
-                    frameData.height = top - bottom; // Positive height
+                    frameData.width = width;
+                    frameData.height = height;
                 }
             }
         }
@@ -95,17 +101,19 @@ function createArtboardsFromFrames(doc, frameGroups) {
         if (!frameData.found) {
             var rawBounds = item.geometricBounds;
             
-            // Ensure correct order
             var left = Math.min(rawBounds[0], rawBounds[2]);
             var right = Math.max(rawBounds[0], rawBounds[2]);
             var top = Math.max(rawBounds[1], rawBounds[3]);
             var bottom = Math.min(rawBounds[1], rawBounds[3]);
             
-            frameData.rect = [left, top, right, bottom];
+            var width = Math.abs(right - left);
+            var height = Math.abs(top - bottom);
+            
+            frameData.rect = [left, top, left + width, top - height];
             frameData.x = left;
             frameData.y = top;
-            frameData.width = right - left;
-            frameData.height = top - bottom; // Positive height
+            frameData.width = width;
+            frameData.height = height;
         }
         framesData.push(frameData);
     }
@@ -120,11 +128,10 @@ function createArtboardsFromFrames(doc, frameGroups) {
     // DEBUG: Show what coordinates we're working with
     if (framesData.length > 0) {
         var f0 = framesData[0];
-        alert("DEBUG - First frame coords:\n" +
-              "x=" + f0.x + "\n" +
-              "y=" + f0.y + "\n" +
-              "w=" + f0.width + "\n" +
-              "h=" + f0.height);
+        alert("DEBUG - First frame:\n" +
+              "rect=[" + f0.rect.join(", ") + "]\n" +
+              "x=" + f0.x + ", y=" + f0.y + "\n" +
+              "w=" + f0.width + ", h=" + f0.height);
     }
 
     // Resize/Create Artboards
