@@ -128,14 +128,8 @@
 
       if (msg.defs) svgDefs.push(ns(msg.defs));
 
-      // Add invisible frame-bounds rectangle as first element for artboard script
-      const scaledW = Math.round(msg.frameW * scaleFactor);
-      const scaledH = Math.round(msg.frameH * scaleFactor);
-      const boundsRect = '<rect id="__frame_bounds__" x="0" y="0" width="' + scaledW + '" height="' + scaledH + '" fill="none" stroke="none" data-artboard="true"/>';
-      
       const group =
         '<g id="' + msg.safeId + '" transform="translate(' + scaledOffsetX + ',' + scaledOffsetY + ') scale(' + scaleFactor + ')">\n' +
-        boundsRect + '\n' +
         ns(msg.content) + '\n</g>';
       svgGroups.push(group);
 
