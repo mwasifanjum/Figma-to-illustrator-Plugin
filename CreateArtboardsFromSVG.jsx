@@ -14,7 +14,7 @@ function main() {
     var layer = doc.layers[0];
     var frameGroups = [];
 
-    // Find all frame groups and extract their dimensions
+    // Find all frame groups and their bounds rectangles
     for (var i = 0; i < layer.pageItems.length; i++) {
         var item = layer.pageItems[i];
         
@@ -24,28 +24,31 @@ function main() {
                 width: 0,
                 height: 0,
                 x: 0,
-                y: 0
+                y: 0,
+                found: false
             };
             
-            // Try to read dimensions from XML attributes (data-width, data-height)
-            try {
-                var xml = item.toXML();
-                var widthMatch = xml.match(/data-width="(\d+)"/);
-                var heightMatch = xml.match(/data-height="(\d+)"/);
-                var transformMatch = xml.match(/transform="translate\(([^)]+)\)/);
+            // Look for the __frame_bounds__ rectangle inside this group
+            for (var j = 0; j < item.pageItems.length; j++) {
+                var child = item.pageItems[j];
                 
-                if (widthMatch && heightMatch) {
-                    frameData.width = parseFloat(widthMatch[1]);
-                    frameData.height = parseFloat(heightMatch[1]);
+                // Check if this is our bounds rectangle
+                if (child.typename === "PathItem" && child.name.indexOf("__frame_bounds__") !== -1) {
+                    var bounds = child.geometricBounds;
+                    frameData.x = bounds[0];
+                    frameData.y = bounds[3]; // Bottom edge (negative Y)
+                    frameData.width = bounds[2] - bounds[0];
+                    frameData.height = bounds[1] - bounds[3];
+                    frameData.found = true;
+                    
+                    // Delete the bounds rectangle (it's just a marker)
+                    child.remove();
+                    break;
                 }
-                
-                if (transformMatch) {
-                    var coords = transformMatch[1].split(',');
-                    frameData.x = parseFloat(coords[0]);
-                    frameData.y = parseFloat(coords[1]);
-                }
-            } catch(e) {
-                // Fallback to geometric bounds if XML parsing fails
+            }
+            
+            // Fallback: if bounds rect not found, use geometric bounds
+            if (!frameData.found) {
                 var bounds = item.geometricBounds;
                 frameData.width = bounds[2] - bounds[0];
                 frameData.height = bounds[1] - bounds[3];
