@@ -71,26 +71,41 @@ function createArtboardsFromFrames(doc, frameGroups) {
                 
                 if (clipPathItem.typename === "PathItem") {
                     // Store the full rect directly from geometricBounds: [left, top, right, bottom]
-                    frameData.rect = clipPathItem.geometricBounds;
+                    var rawBounds = clipPathItem.geometricBounds;
+                    
+                    // Ensure correct order: left < right, top > bottom
+                    var left = Math.min(rawBounds[0], rawBounds[2]);
+                    var right = Math.max(rawBounds[0], rawBounds[2]);
+                    var top = Math.max(rawBounds[1], rawBounds[3]);
+                    var bottom = Math.min(rawBounds[1], rawBounds[3]);
+                    
+                    frameData.rect = [left, top, right, bottom];
                     frameData.found = true;
                     
                     // Also store x/y for sorting purposes
-                    frameData.x = frameData.rect[0]; // left
-                    frameData.y = frameData.rect[1]; // top
-                    frameData.width = frameData.rect[2] - frameData.rect[0];
-                    frameData.height = frameData.rect[3] - frameData.rect[1];
+                    frameData.x = left;
+                    frameData.y = top;
+                    frameData.width = right - left;
+                    frameData.height = top - bottom; // Positive height
                 }
             }
         }
 
         // Fallback if clipping path not found
         if (!frameData.found) {
-            var bounds = item.geometricBounds;
-            frameData.rect = bounds;
-            frameData.x = bounds[0];
-            frameData.y = bounds[1];
-            frameData.width = bounds[2] - bounds[0];
-            frameData.height = bounds[3] - bounds[1];
+            var rawBounds = item.geometricBounds;
+            
+            // Ensure correct order
+            var left = Math.min(rawBounds[0], rawBounds[2]);
+            var right = Math.max(rawBounds[0], rawBounds[2]);
+            var top = Math.max(rawBounds[1], rawBounds[3]);
+            var bottom = Math.min(rawBounds[1], rawBounds[3]);
+            
+            frameData.rect = [left, top, right, bottom];
+            frameData.x = left;
+            frameData.y = top;
+            frameData.width = right - left;
+            frameData.height = top - bottom; // Positive height
         }
         framesData.push(frameData);
     }
