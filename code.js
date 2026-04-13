@@ -325,6 +325,7 @@ figma.ui.onmessage = async function(msg) {
       return;
     }
     try {
+      // Calculate total bounding box for layout only (not scaling)
       var minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
       for (var i=0;i<nodes.length;i++) {
         var ab=nodes[i].absoluteBoundingBox; if (!ab) continue;
@@ -334,16 +335,12 @@ figma.ui.onmessage = async function(msg) {
       }
       var totalW=Math.round(maxX-minX), totalH=Math.round(maxY-minY);
       
-      // Calculate scale factor: target width (in points) / original width
       // 1 inch = 72 points (standard for Illustrator)
       var targetWidthPoints = widthInches * 72;
-      var scaleFactor = targetWidthPoints / totalW;
-      var scaledW = Math.round(totalW * scaleFactor);
-      var scaledH = Math.round(totalH * scaleFactor);
       
       var pageName=figma.currentPage.name.replace(/[^a-zA-Z0-9_\-\s]/g,"").replace(/\s+/g,"_")||"export";
 
-      figma.ui.postMessage({type:"export-start",total:nodes.length,totalW:scaledW,totalH:scaledH,fileName:pageName+".svg",scaleFactor:scaleFactor});
+      figma.ui.postMessage({type:"export-start",total:nodes.length,totalW:totalW,totalH:totalH,fileName:pageName+".svg",targetWidthPoints:targetWidthPoints});
 
       for (var i=0;i<nodes.length;i++) {
         var node=nodes[i], ab=node.absoluteBoundingBox; if (!ab) continue;
@@ -352,6 +349,9 @@ figma.ui.onmessage = async function(msg) {
         var processed = await processNode(node, i);
         var parts = extractSvgParts(processed.svgString);
         var safeId = node.name.replace(/[^a-zA-Z0-9_\-]/g,"_");
+        
+        // Calculate per-frame scale factor: each frame scales to target width
+        var frameScaleFactor = targetWidthPoints / Math.round(node.width);
 
         figma.ui.postMessage({
           type:"frame-data", index:i,
@@ -363,14 +363,14 @@ figma.ui.onmessage = async function(msg) {
           defs:parts.defs,
           content:parts.content,
           imageFiles:processed.imageFiles,
-          scaleFactor:scaleFactor
+          scaleFactor:frameScaleFactor
         });
 
         processed=null;
         await new Promise(function(r){setTimeout(r,50);});
       }
 
-      figma.ui.postMessage({type:"export-end",totalW:scaledW,totalH:scaledH,frameCount:nodes.length,fileName:pageName+".svg"});
+      figma.ui.postMessage({type:"export-end",totalW:totalW,totalH:totalH,frameCount:nodes.length,fileName:pageName+".svg"});
     } catch(err) {
       figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});
     }

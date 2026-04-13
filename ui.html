@@ -85,7 +85,8 @@
       resetState();
       zip = new JSZip();
       svgMeta = { totalW: msg.totalW, totalH: msg.totalH, fileName: msg.fileName,
-                  folderName: msg.fileName.replace('.svg','') };
+                  folderName: msg.fileName.replace('.svg',''),
+                  targetWidthPoints: msg.targetWidthPoints };
     }
 
     if (msg.type === "status") { btn.disabled = true; btn.textContent = msg.message; }
@@ -97,7 +98,17 @@
       const scaleFactor = msg.scaleFactor || 1;
       const scaledOffsetX = Math.round(msg.offsetX * scaleFactor);
       const scaledOffsetY = Math.round(msg.offsetY * scaleFactor);
+      const scaledFrameW = Math.round(msg.frameW * scaleFactor);
+      const scaledFrameH = Math.round(msg.frameH * scaleFactor);
       const combined = (msg.defs || '') + '\n' + msg.content;
+
+      // Track maximum dimensions for SVG canvas size
+      if (!svgMeta.maxScaledW) svgMeta.maxScaledW = 0;
+      if (!svgMeta.maxScaledH) svgMeta.maxScaledH = 0;
+      const frameRight = scaledOffsetX + scaledFrameW;
+      const frameBottom = scaledOffsetY + scaledFrameH;
+      if (frameRight > svgMeta.maxScaledW) svgMeta.maxScaledW = frameRight;
+      if (frameBottom > svgMeta.maxScaledH) svgMeta.maxScaledH = frameBottom;
 
       // Collect all id values defined in this frame
       const ids = new Set();
@@ -136,12 +147,16 @@
       if (!svgMeta || !zip) return;
       btn.textContent = "Packaging...";
 
+      // Use scaled dimensions for SVG canvas
+      const canvasW = svgMeta.maxScaledW || svgMeta.totalW;
+      const canvasH = svgMeta.maxScaledH || svgMeta.totalH;
+
       const mergedDefs = '<defs>\n' + svgDefs.map(d => d.replace(/^<defs[^>]*>|<\/defs>$/g,'')).join('\n') + '\n</defs>';
       const svgOut =
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
-        ' width="' + svgMeta.totalW + '" height="' + svgMeta.totalH + '"' +
-        ' viewBox="0 0 ' + svgMeta.totalW + ' ' + svgMeta.totalH + '">\n' +
+        ' width="' + canvasW + '" height="' + canvasH + '"' +
+        ' viewBox="0 0 ' + canvasW + ' ' + canvasH + '">\n' +
         mergedDefs + '\n' + svgGroups.join('\n') + '\n</svg>';
 
       zip.file(svgMeta.folderName + "/" + svgMeta.fileName, svgOut);
