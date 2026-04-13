@@ -64,4 +64,4 @@ git tag -a v2.6.0 -m "Release version 2.6.0"
 - Text is exported with `svgOutlineText: false` — this is what keeps text editable in Illustrator
 - Fonts must be installed on your machine for Illustrator to render them correctly
 - Layer names are preserved as SVG IDs for easy identification
-- Images are embedded as base64 in the SVG
+- Images are saved as linked files in an `images/` folder alongside the SVG

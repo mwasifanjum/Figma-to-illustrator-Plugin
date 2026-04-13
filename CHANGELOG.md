@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Converts SVG masks to clipPaths for Illustrator
 
 ### Technical
-- Base64 encoding for embedded images
+- Images exported as linked files (not embedded) for better Illustrator compatibility
 - Chunked byte processing for large exports
 - Async export with progress updates
 - Alignment fixing for text boxes
