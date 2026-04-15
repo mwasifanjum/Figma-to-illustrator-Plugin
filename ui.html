@@ -30,15 +30,26 @@
 <div class="title">Export to Illustrator</div>
 <div id="frameInfo" class="frame-info empty"><span>◻</span><span id="frameName">No frames selected</span></div>
 <div class="input-group">
-  <div class="input-label">Export Width</div>
+  <div class="input-label">Scaling Mode</div>
+  <div class="input-row" style="gap: 16px; margin-top: 4px;">
+    <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
+      <input type="radio" name="scaleMode" value="actual" checked> Actual
+    </label>
+    <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
+      <input type="radio" name="scaleMode" value="fixed"> Inched Width
+    </label>
+  </div>
+</div>
+<div class="input-group" id="widthGroup" style="display: none;">
+  <div class="input-label">Export Each Frame To</div>
   <div class="input-row">
     <input type="number" id="widthInput" class="input-field" value="11" min="1" max="100" step="0.1">
-    <span class="input-unit">inches</span>
+    <span class="input-unit">inches wide</span>
   </div>
 </div>
 <div class="legend">
-  <div class="legend-item"><div class="dot green"></div>Text layers — fully editable</div>
-  <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths</div>
+  <div class="legend-item"><div class="dot green"></div>Text layers — fully editable with Character Styles</div>
+  <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths & swatches</div>
   <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
 </div>
 <div id="message" class="message"></div>
@@ -49,6 +60,14 @@
   const frameInfo = document.getElementById("frameInfo");
   const frameName = document.getElementById("frameName");
   const messageEl = document.getElementById("message");
+  const widthGroup = document.getElementById("widthGroup");
+  const radios = document.getElementsByName("scaleMode");
+
+  radios.forEach(r => {
+    r.addEventListener('change', (e) => {
+      widthGroup.style.display = e.target.value === 'fixed' ? 'block' : 'none';
+    });
+  });
 
   let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0;
 
@@ -96,8 +115,8 @@
 
       const prefix = 'f' + msg.index + '_';
       const scaleFactor = msg.scaleFactor || 1;
-      const scaledOffsetX = Math.round(msg.offsetX * scaleFactor);
-      const scaledOffsetY = Math.round(msg.offsetY * scaleFactor);
+      const scaledOffsetX = Math.round(msg.offsetX); // Grid coordinates are already scaled
+      const scaledOffsetY = Math.round(msg.offsetY);
       const scaledFrameW = Math.round(msg.frameW * scaleFactor);
       const scaledFrameH = Math.round(msg.frameH * scaleFactor);
       const combined = (msg.defs || '') + '\n' + msg.content;
@@ -147,9 +166,11 @@
       if (!svgMeta || !zip) return;
       btn.textContent = "Packaging...";
 
-      // Use scaled dimensions for SVG canvas
-      const canvasW = svgMeta.maxScaledW || svgMeta.totalW;
-      const canvasH = svgMeta.maxScaledH || svgMeta.totalH;
+      // Use a fixed 1-inch canvas (72pt) to ensure the initial file size is well within
+      // Illustrator limits. This prevents Illustrator throwing an error when opening 
+      // extremely large setups. The JSX script will create real artboards later!
+      const canvasW = 72;
+      const canvasH = 72;
 
       const mergedDefs = '<defs>\n' + svgDefs.map(d => d.replace(/^<defs[^>]*>|<\/defs>$/g,'')).join('\n') + '\n</defs>';
       const svgOut =
@@ -179,8 +200,9 @@
 
   btn.addEventListener("click", () => {
     messageEl.className = "message";
+    const mode = document.querySelector('input[name="scaleMode"]:checked').value;
     const widthInches = parseFloat(document.getElementById("widthInput").value) || 11;
-    parent.postMessage({ pluginMessage: { type: "export-selected", widthInches: widthInches } }, "*");
+    parent.postMessage({ pluginMessage: { type: "export-selected", scaleMode: mode, widthInches: widthInches } }, "*");
   });
 </script>
 </body>

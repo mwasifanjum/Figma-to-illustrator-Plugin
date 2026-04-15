@@ -61,6 +61,14 @@ function collectTextNodes(node, results) {
   return results;
 }
 
+function getStyleName(id) {
+  if (!id) return "";
+  try {
+    var s = figma.getStyleById(id);
+    return s ? s.name.replace(/[^a-zA-Z0-9_\-]/g,"_") : "";
+  } catch(e) { return ""; }
+}
+
 function escapeRegex(s) { return s.replace(/[-\[\]{}()*+?.,\^$|#]/g, "\$&"); }
 
 function findClosingG(str, startIdx) {
@@ -76,26 +84,54 @@ function findClosingG(str, startIdx) {
   return -1;
 }
 
-function fixTextAlignment(svgString, frameNode) {
+function applyAllTags(svgString, frameNode) {
+  var tagMap = {};
+
+  function addTag(nodeName, tagStr) {
+    if (!tagMap[nodeName]) tagMap[nodeName] = "";
+    if (tagMap[nodeName].indexOf(tagStr) === -1) tagMap[nodeName] += tagStr;
+  }
+
+  // 1. Text Alignment
   var textNodes = frameNode.findAll ? frameNode.findAll(function(n){return n.type==="TEXT";}) : [];
-  var alignById = {};
   for (var i = 0; i < textNodes.length; i++) {
     var tn = textNodes[i], align = "LEFT";
     try { if (tn.textAlignHorizontal) align = tn.textAlignHorizontal; } catch(e) {}
-    if (align === "LEFT") continue;
-    var namesToTry = [tn.name], p = tn.parent, d = 0;
-    while (p && d < 5) {
-      if (p.type==="FRAME"||p.type==="PAGE"||p.type==="DOCUMENT") break;
-      namesToTry.push(p.name); p = p.parent; d++;
+    if (align !== "LEFT") {
+      var namesToTry = [tn.name], p = tn.parent, d = 0;
+      while (p && d < 5) {
+        if (p.type==="FRAME"||p.type==="PAGE"||p.type==="DOCUMENT") break;
+        namesToTry.push(p.name); p = p.parent; d++;
+      }
+      for (var j = 0; j < namesToTry.length; j++) addTag(namesToTry[j], "__ALIGN_" + align);
     }
-    for (var j = 0; j < namesToTry.length; j++) alignById[namesToTry[j]] = align;
   }
-  for (var svgId in alignById) {
-    var al = alignById[svgId];
-    var needle = 'id="'+svgId+'"', rep = 'id="'+svgId+'__ALIGN_'+al+'"';
+
+  // 2. Style Metadata
+  var styledNodes = frameNode.findAll ? frameNode.findAll(function(n) {
+    return !!(n.fillStyleId || n.strokeStyleId || (n.type === "TEXT" && n.textStyleId));
+  }) : [];
+  for (var k = 0; k < styledNodes.length; k++) {
+    var sn = styledNodes[k];
+    var fillName = getStyleName(sn.fillStyleId);
+    if (fillName) addTag(sn.name, "__SWATCH_" + fillName);
+    var strokeName = getStyleName(sn.strokeStyleId);
+    if (strokeName) addTag(sn.name, "__STROKE_" + strokeName);
+    if (sn.type === "TEXT") {
+      var styleName = getStyleName(sn.textStyleId);
+      if (styleName) addTag(sn.name, "__STYLE_" + styleName);
+    }
+  }
+
+  // 3. Apply Tags to SVG
+  for (var svgId in tagMap) {
+    var tag = tagMap[svgId];
+    var needle = 'id="' + svgId + '"', rep = 'id="' + svgId + tag + '"';
     while (svgString.indexOf(needle) !== -1) svgString = svgString.replace(needle, rep);
+    
+    // Catch Figma's automatic increments like "LayerName_2"
     for (var s = 2; s <= 10; s++) {
-      var n2 = 'id="'+svgId+'_'+s+'"', r2 = 'id="'+svgId+'_'+s+'__ALIGN_'+al+'"';
+      var n2 = 'id="' + svgId + '_' + s + '"', r2 = 'id="' + svgId + '_' + s + tag + '"';
       while (svgString.indexOf(n2) !== -1) svgString = svgString.replace(n2, r2);
     }
   }
@@ -109,7 +145,7 @@ function fixTextBoxes(svgString, frameNode, frameAbs) {
     if (!abs || !frameAbs) continue;
     var x = Math.round(abs.x - frameAbs.x), y = Math.round(abs.y - frameAbs.y);
     var svgId = tn.name, eid = escapeRegex(svgId);
-    var gOpenRe = new RegExp('<g\b[^>]*\bid="'+eid+'"[^>]*>');
+    var gOpenRe = new RegExp('<g\\b[^>]*\\bid="'+eid+'"[^>]*>');
     var gMatch = svgString.match(gOpenRe);
     if (!gMatch) continue;
     var gStart = svgString.indexOf(gMatch[0]), gEnd = findClosingG(svgString, gStart);
@@ -201,7 +237,7 @@ async function processNode(node, frameIndex) {
   });
   var svgString = bytesToString(svgBytes);
   svgString = fixTextBoxes(svgString, node, frameAbs);
-  svgString = fixTextAlignment(svgString, node);
+  svgString = applyAllTags(svgString, node);
 
   var rasterNodes = collectRasterNodes(node);
   var imageFiles = [], rasterCount = 0;
@@ -325,39 +361,81 @@ figma.ui.onmessage = async function(msg) {
       return;
     }
     try {
-      // Calculate total bounding box for layout only (not scaling)
-      var minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-      for (var i=0;i<nodes.length;i++) {
-        var ab=nodes[i].absoluteBoundingBox; if (!ab) continue;
-        if(ab.x<minX)minX=ab.x; if(ab.y<minY)minY=ab.y;
-        if(ab.x+ab.width>maxX)maxX=ab.x+ab.width;
-        if(ab.y+ab.height>maxY)maxY=ab.y+ab.height;
+      var validNodes = [];
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].absoluteBoundingBox) validNodes.push(nodes[i]);
       }
-      var totalW=Math.round(maxX-minX), totalH=Math.round(maxY-minY);
-      
-      // 1 inch = 72 points (standard for Illustrator)
-      var targetWidthPoints = widthInches * 72;
-      
-      var pageName=figma.currentPage.name.replace(/[^a-zA-Z0-9_\-\s]/g,"").replace(/\s+/g,"_")||"export";
+      nodes = validNodes;
 
-      figma.ui.postMessage({type:"export-start",total:nodes.length,totalW:totalW,totalH:totalH,fileName:pageName+".svg",targetWidthPoints:targetWidthPoints});
+      // Sort nodes top-down, left-to-right
+      nodes.sort(function(a, b) {
+        var aBox = a.absoluteBoundingBox, bBox = b.absoluteBoundingBox;
+        if (Math.abs(aBox.y - bBox.y) < 10) return aBox.x - bBox.x;
+        return aBox.y - bBox.y;
+      });
 
-      for (var i=0;i<nodes.length;i++) {
-        var node=nodes[i], ab=node.absoluteBoundingBox; if (!ab) continue;
-        figma.ui.postMessage({type:"status",message:(i+1)+"/"+nodes.length+" — "+node.name});
+      var scaleMode = msg.scaleMode || "actual";
+      var targetWidthPoints = (msg.widthInches || 11) * 72;
+      var gap = 72; // 1 inch gap
+      var framesPerRow = 8;
+
+      // Calculate grid coordinates for each node
+      var gridCoords = [];
+      var currentRowMaxH = 0;
+      var currentY = 0;
+      var currentX = 0;
+
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i];
+        
+        // Determination of scale factor
+        var frameScaleFactor = (scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
+        var scaledW = Math.round(node.width * frameScaleFactor);
+        var scaledH = Math.round(node.height * frameScaleFactor);
+
+        var col = i % framesPerRow;
+        if (col === 0) {
+          if (i > 0) currentY += currentRowMaxH + gap;
+          currentX = 0;
+          currentRowMaxH = 0;
+        } else {
+          currentX += Math.round(nodes[i-1].width * ((scaleMode === "fixed") ? (targetWidthPoints / nodes[i-1].width) : 1.0)) + gap;
+        }
+        
+        if (scaledH > currentRowMaxH) {
+          currentRowMaxH = scaledH;
+        }
+
+        gridCoords.push({ x: currentX, y: currentY, scale: frameScaleFactor });
+      }
+
+      var totalW = 0; // Will be calculated dynamically based on row widths
+      for (var k = 0; k < gridCoords.length; k++) {
+        var rightEdge = gridCoords[k].x + (nodes[k].width * gridCoords[k].scale);
+        if (rightEdge > totalW) totalW = rightEdge;
+      }
+      var totalH = currentY + currentRowMaxH;
+
+      var pageName = figma.currentPage.name.replace(/[^a-zA-Z0-9_\-\s]/g,"").replace(/\s+/g,"_") || "export";
+
+      figma.ui.postMessage({type:"export-start", total:nodes.length, totalW:Math.round(totalW), totalH:Math.round(totalH), fileName:pageName+".svg", targetWidthPoints:targetWidthPoints});
+
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i], ab = node.absoluteBoundingBox;
+        figma.ui.postMessage({type:"status", message:(i+1)+"/"+nodes.length+" — "+node.name});
 
         var processed = await processNode(node, i);
         var parts = extractSvgParts(processed.svgString);
         var safeId = node.name.replace(/[^a-zA-Z0-9_\-]/g,"_");
         
-        // Calculate per-frame scale factor: each frame scales to target width
-        var frameScaleFactor = targetWidthPoints / Math.round(node.width);
+        var coords = gridCoords[i];
+        var frameScaleFactor = coords.scale;
 
         figma.ui.postMessage({
           type:"frame-data", index:i,
           safeId:safeId,
-          offsetX:Math.round(ab.x-minX),
-          offsetY:Math.round(ab.y-minY),
+          offsetX: Math.round(coords.x - totalW / 2),
+          offsetY: Math.round(coords.y - totalH / 2),
           frameW:Math.round(node.width),
           frameH:Math.round(node.height),
           defs:parts.defs,
@@ -368,11 +446,11 @@ figma.ui.onmessage = async function(msg) {
           frameHeight:Math.round(node.height)
         });
 
-        processed=null;
-        await new Promise(function(r){setTimeout(r,50);});
+        processed = null;
+        await new Promise(function(r){setTimeout(r, 50);});
       }
 
-      figma.ui.postMessage({type:"export-end",totalW:totalW,totalH:totalH,frameCount:nodes.length,fileName:pageName+".svg"});
+      figma.ui.postMessage({type:"export-end", totalW:Math.round(totalW), totalH:Math.round(totalH), frameCount:nodes.length, fileName:pageName+".svg"});
     } catch(err) {
       figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});
     }
@@ -380,6 +458,21 @@ figma.ui.onmessage = async function(msg) {
   if (msg.type==="close") figma.closePlugin();
 };
 
-var sel=figma.currentPage.selection;
-var validSel=sel.filter(function(n){return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type)!==-1;});
-figma.ui.postMessage({type:"selection",count:validSel.length,names:validSel.slice(0,3).map(function(n){return n.name;})});
+function updateSelection() {
+  var sel = figma.currentPage.selection;
+  var validSel = sel.filter(function(n) {
+    return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
+  });
+  figma.ui.postMessage({
+    type: "selection",
+    count: validSel.length,
+    names: validSel.slice(0, 3).map(function(n) { return n.name; })
+  });
+}
+
+// Listen for selection changes
+figma.on("selectionchange", updateSelection);
+
+// Initial call
+updateSelection();
+
