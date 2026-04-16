@@ -5,10 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.6.1] - 2026-04-16
+## [2.7.0] - 2026-04-16
 
-### Fixed
-- **Font loss on export**: Text elements in certain frames were rendering in Arial instead of the original font in Illustrator. Root cause was `fixTextBoxes()` only preserving `style=""` and `fill=""` attributes when reconstructing `<text>` elements. Figma SVG exports can store font info as direct attributes (`font-family`, `font-weight`, `font-size`) rather than inside `style=""`. The fix now preserves the **entire original attribute string** from the `<text>` tag, stripping only the positional attributes we re-supply (`id`, `x`, `y`, `text-anchor`), so no font metadata is ever lost.
+### Added
+- **Pro Feature Control Panel**: Completely overhauled UI with dedicated sections for Grid Configuration, Sizing & Format, and Output Processing.
+- **Native CMYK Document Support**: Added option to export for Print (CMYK). The Illustrator script now automatically initializes a true CMYK document and migrates artwork—no manual profile selection needed.
+- **Strict Integer Color Values**: All CMYK color conversions are now forced through `Math.round()` to ensure zero decimal values in Illustrator panels.
+- **Advanced Frame Sizing**: Support for actual 1x sizing or custom width inputs in **Inches, CM, or MM**.
+- **Intelligent DPI Scaling**: Selectable image resolution (72, 150, or 300 DPI) that scales dynamically based on the final frame's output size.
+- **Native Illustrator Symbols**: Components and Instances from Figma are now automatically converted into **Native Illustrator Symbols** (Masters and Instances) in the `.ai` file.
+- **Custom Grid Control**: Directly set "Frames per Row" and "Gap Spacing" via the plugin UI.
+- **Layer Organization**: The Illustrator script now creates a **dedicated layer for each artboard**, keeping the workspace organized.
+- **Figma Frame Naming**: Artboard names now use original Figma frame names instead of generic sequences.
+- **Processing Toggles**: New UI checkboxes for "Outline Strokes", "Outline Text", and "Strip Hidden Layers".
+
+### Changed
+- Increased plugin window height to 520px to accommodate professional controls.
+- Improved frame detection logic in the JSX script with a dual-mode fallback to support both old and new export formats.
+- Prefixed internal frame group IDs with `FRAME__` for high-reliability artboard processing.
 
 ## [2.6.0] - 2026-04-14
 
