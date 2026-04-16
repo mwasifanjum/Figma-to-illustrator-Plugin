@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 320, height: 260, title: "Export to Illustrator" });
+figma.showUI(__html__, { width: 320, height: 520, title: "Export to Illustrator" });
 
 var CHUNK = 8192;
 
@@ -39,25 +39,27 @@ function shouldRasterize(node) {
   return hasImageFill(node) || hasComplexEffect(node) || hasBlendMode(node);
 }
 
-// Original collectRasterNodes — no modifications
-function collectRasterNodes(node) {
+// Original collectRasterNodes
+function collectRasterNodes(node, config) {
   var results = [];
+  if (config && config.stripHidden && node.visible === false) return results;
   if (node.type === "TEXT") return results;
   if (shouldRasterize(node)) { results.push(node); return results; }
   if ("children" in node) {
     for (var i = 0; i < node.children.length; i++) {
-      var sub = collectRasterNodes(node.children[i]);
+      var sub = collectRasterNodes(node.children[i], config);
       for (var j = 0; j < sub.length; j++) results.push(sub[j]);
     }
   }
   return results;
 }
 
-function collectTextNodes(node, results) {
+function collectTextNodes(node, results, config) {
   if (!results) results = [];
+  if (config && config.stripHidden && node.visible === false) return results;
   if (node.type === "TEXT") { results.push(node); return results; }
   if ("children" in node)
-    for (var i = 0; i < node.children.length; i++) collectTextNodes(node.children[i], results);
+    for (var i = 0; i < node.children.length; i++) collectTextNodes(node.children[i], results, config);
   return results;
 }
 
@@ -135,6 +137,17 @@ function applyAllTags(svgString, frameNode) {
       while (svgString.indexOf(n2) !== -1) svgString = svgString.replace(n2, r2);
     }
   }
+
+  // 4. Symbols logic
+  var symbolNodes = frameNode.findAll ? frameNode.findAll(function(n) {
+    return n.type === "COMPONENT" || n.type === "INSTANCE";
+  }) : [];
+  if (frameNode.type === "COMPONENT" || frameNode.type === "INSTANCE") symbolNodes.push(frameNode);
+  for (var s = 0; s < symbolNodes.length; s++) {
+    var sname = symbolNodes[s].name.replace(/[^a-zA-Z0-9_\-]/g,"_");
+    svgString = svgString.replace(new RegExp('id="' + escapeRegex(sname) + '(?:__[A-Za-z0-9_]+)?"'), '$&__SYMBOL__');
+  }
+
   return svgString;
 }
 
@@ -237,17 +250,20 @@ function safeFileName(name, index) {
   return "img_"+index+"_"+name.replace(/[^a-zA-Z0-9_\-]/g,"_").slice(0,40)+".png";
 }
 
-async function processNode(node, frameIndex) {
+async function processNode(node, frameIndex, config) {
   var frameAbs = node.absoluteBoundingBox;
   var maskClipIdx = 0;
   var svgBytes = await node.exportAsync({
-    format: "SVG", svgOutlineText: false, svgIdAttribute: true, svgSimplifyStroke: true,
+    format: "SVG", 
+    svgOutlineText: !!config.outlineText, 
+    svgIdAttribute: true, 
+    svgSimplifyStroke: !!config.outlineStrokes,
   });
   var svgString = bytesToString(svgBytes);
   svgString = fixTextBoxes(svgString, node, frameAbs);
   svgString = applyAllTags(svgString, node);
 
-  var rasterNodes = collectRasterNodes(node);
+  var rasterNodes = collectRasterNodes(node, config);
   var imageFiles = [], rasterCount = 0;
 
   var maskNodes = []; // track {x,y,w,h,href} for mask conversion
@@ -262,7 +278,11 @@ async function processNode(node, frameIndex) {
     var h = Math.round(abs.height);
 
     try {
-      var pngBytes = await rNode.exportAsync({format:"PNG",constraint:{type:"SCALE",value:2}});
+      // Intelligent DPI Scaling based on requested output resolution
+      var baseScale = (config.imageDpi || 300) / 72;
+      var targetScale = baseScale * (config.frameScaleFactor || 1);
+      
+      var pngBytes = await rNode.exportAsync({format:"PNG",constraint:{type:"SCALE",value:targetScale}});
       var pngBase64 = toBase64(pngBytes);
       var fileName = safeFileName(rNode.name, frameIndex*100+ri);
       var imgPath = "images/"+fileName;
@@ -360,7 +380,6 @@ async function processNode(node, frameIndex) {
 
 figma.ui.onmessage = async function(msg) {
   if (msg.type === "export-selected") {
-    var widthInches = msg.widthInches || 11; // Default: 11 inches (letter landscape)
     var nodes = figma.currentPage.selection.filter(function(n) {
       return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
     });
@@ -382,10 +401,15 @@ figma.ui.onmessage = async function(msg) {
         return aBox.y - bBox.y;
       });
 
-      var scaleMode = msg.scaleMode || "actual";
-      var targetWidthPoints = (msg.widthInches || 11) * 72;
-      var gap = 72; // 1 inch gap
-      var framesPerRow = 8;
+      var targetWidthPoints = 11 * 72;
+      if (msg.scaleMode === "fixed") {
+          var widthVal = parseFloat(msg.widthVal) || 11;
+          if (msg.widthUnit === "inch") targetWidthPoints = widthVal * 72;
+          else if (msg.widthUnit === "cm") targetWidthPoints = widthVal * 28.34645;
+          else if (msg.widthUnit === "mm") targetWidthPoints = widthVal * 2.83464;
+      }
+      var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72); 
+      var framesPerRow = parseInt(msg.framesPerRow) || 5;
 
       // Calculate grid coordinates for each node
       var gridCoords = [];
@@ -397,7 +421,7 @@ figma.ui.onmessage = async function(msg) {
         var node = nodes[i];
         
         // Determination of scale factor
-        var frameScaleFactor = (scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
+        var frameScaleFactor = (msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
         var scaledW = Math.round(node.width * frameScaleFactor);
         var scaledH = Math.round(node.height * frameScaleFactor);
 
@@ -407,7 +431,7 @@ figma.ui.onmessage = async function(msg) {
           currentX = 0;
           currentRowMaxH = 0;
         } else {
-          currentX += Math.round(nodes[i-1].width * ((scaleMode === "fixed") ? (targetWidthPoints / nodes[i-1].width) : 1.0)) + gap;
+          currentX += Math.round(nodes[i-1].width * ((msg.scaleMode === "fixed") ? (targetWidthPoints / nodes[i-1].width) : 1.0)) + gap;
         }
         
         if (scaledH > currentRowMaxH) {
@@ -426,18 +450,32 @@ figma.ui.onmessage = async function(msg) {
 
       var pageName = figma.currentPage.name.replace(/[^a-zA-Z0-9_\-\s]/g,"").replace(/\s+/g,"_") || "export";
 
-      figma.ui.postMessage({type:"export-start", total:nodes.length, totalW:Math.round(totalW), totalH:Math.round(totalH), fileName:pageName+".svg", targetWidthPoints:targetWidthPoints});
+      figma.ui.postMessage({
+        type:"export-start", 
+        total:nodes.length, 
+        totalW:Math.round(totalW), 
+        totalH:Math.round(totalH), 
+        fileName:pageName+".svg", 
+        targetWidthPoints:targetWidthPoints,
+        colorMode: msg.colorMode
+      });
 
       for (var i = 0; i < nodes.length; i++) {
         var node = nodes[i], ab = node.absoluteBoundingBox;
         figma.ui.postMessage({type:"status", message:(i+1)+"/"+nodes.length+" — "+node.name});
-
-        var processed = await processNode(node, i);
-        var parts = extractSvgParts(processed.svgString);
-        var safeId = node.name.replace(/[^a-zA-Z0-9_\-]/g,"_");
         
         var coords = gridCoords[i];
         var frameScaleFactor = coords.scale;
+
+        var processed = await processNode(node, i, {
+          outlineText: msg.outlineText,
+          outlineStrokes: msg.outlineStrokes,
+          stripHidden: msg.stripHidden,
+          imageDpi: msg.imageDpi,
+          frameScaleFactor: frameScaleFactor
+        });
+        var parts = extractSvgParts(processed.svgString);
+        var safeId = "FRAME__" + node.name.replace(/[^a-zA-Z0-9_\-]/g,"_");
 
         figma.ui.postMessage({
           type:"frame-data", index:i,
