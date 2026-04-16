@@ -115,25 +115,31 @@ function main() {
 
     // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
     var cmykError = "";
-    if (isCmyk && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
+    var docValid = false;
+    try { docValid = (app.documents.length > 0 && doc && doc.documentColorSpace !== null); } catch(e) {}
+
+    if (isCmyk && docValid && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
         try {
-            if (app.documents.length > 0) {
-                app.activeDocument = doc;
-                app.executeMenuCommand('doc-color-cmyk');
-            }
+            app.activeDocument = doc;
+            app.executeMenuCommand('doc-color-cmyk');
         } catch(e) { cmykError = String(e); }
         // Re-acquire doc reference only if documents still exist
-        try { if (app.documents.length > 0) doc = app.activeDocument; } catch(e) {}
+        docValid = false;
+        try { if (app.documents.length > 0) { doc = app.activeDocument; docValid = true; } } catch(e) {}
     }
 
-    var modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB";
-    var styleCount = 0; try { styleCount = doc.characterStyles.length; } catch(e) {}
-    alert("Done!\n\nDoc name: " + docName +
-          "\nArtboards: " + frameGroups.length +
+    var modeStr = "?";
+    var styleCount = 0;
+    if (docValid) {
+        try { modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB"; } catch(e) {}
+        try { styleCount = doc.characterStyles.length; } catch(e) {}
+    }
+
+    alert("Done!\n\nArtboards: " + frameGroups.length +
           "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
           "\nDoc color mode: " + modeStr +
           "\nCharacter styles: " + styleCount +
-          "\nSpot swatches: " + (function(){try{return doc.spots.length;}catch(e){return "?";}})() +
+          "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})() +
           (cmykError ? "\nCMYK conv error: " + cmykError : ""));
 }
 
@@ -447,6 +453,13 @@ function applyNamedStylesToAll(doc) {
                         fc = rgbToCmykColor(fc);
                         try { item.fillColor = fc; } catch(e2) {}
                     }
+                    // Force CMYK values to integers (Illustrator's native conversion may use decimals)
+                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && fc.typename === "CMYKColor") {
+                        fc.cyan = Math.round(fc.cyan);
+                        fc.magenta = Math.round(fc.magenta);
+                        fc.yellow = Math.round(fc.yellow);
+                        fc.black = Math.round(fc.black);
+                    }
                     var id = getColorIdentifier(fc);
                     if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(fc);
                 }
@@ -457,6 +470,13 @@ function applyNamedStylesToAll(doc) {
                     if (doc.documentColorSpace === DocumentColorSpace.CMYK && sc2.typename === "RGBColor") {
                         sc2 = rgbToCmykColor(sc2);
                         try { item.strokeColor = sc2; } catch(e2) {}
+                    }
+                    // Force CMYK values to integers (Illustrator's native conversion may use decimals)
+                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && sc2.typename === "CMYKColor") {
+                        sc2.cyan = Math.round(sc2.cyan);
+                        sc2.magenta = Math.round(sc2.magenta);
+                        sc2.yellow = Math.round(sc2.yellow);
+                        sc2.black = Math.round(sc2.black);
                     }
                     var id = getColorIdentifier(sc2);
                     if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(sc2);
