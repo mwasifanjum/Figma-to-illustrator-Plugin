@@ -7,7 +7,7 @@ Exports a selected Figma frame as an SVG file with **editable text** and all oth
 ## How to Install
 
 1. In Figma desktop app: **Main Menu → Plugins → Development → Import plugin from manifest…**
-2. Navigate to this folder and select `manifest.json`
+2. Navigate to the `figma-plugin/` folder and select `manifest.json`
 3. Plugin will appear under **Plugins → Development → Export to Illustrator**
 
 ## How to Use
@@ -24,7 +24,7 @@ Exports a selected Figma frame as an SVG file with **editable text** and all oth
 After opening the SVG in Illustrator:
 
 1. Go to **File → Scripts → Other Script...**
-2. Select `CreateArtboardsAndMergeText.jsx`
+2. Navigate to the `illustrator-scripts/` folder and select `create-artboards-and-merge-text.jsx`
 3. The script will:
    - Create a separate artboard for each Figma frame (exact size, no white edges)
    - Merge split text frames and apply proper alignment

@@ -23,6 +23,12 @@ This plan outlines the approach for developing the four new features requested.
   - It will automatically create a new Illustrator `Character Style` or `Swatch` with that **exact name** if it doesn't exist yet.
   - It will then link the object directly to that style/swatch, so editing the style in Illustrator updates all instances instantly. [DONE]
 
+### Feature 5: Structural Workspace Refactor [DONE]
+- Segmented the project into `/figma-plugin` and `/illustrator-scripts` subdirectories.
+- Enforced strict kebab-case naming for all code executables.
+- Purged all localized file backups in favor of Git Version Control.
+- Updated documentation (README, CONTEXT) and internal manifest paths.
+
 ## Open Questions
 
 > [!IMPORTANT] 

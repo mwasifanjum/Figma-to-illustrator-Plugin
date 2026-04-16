@@ -151,12 +151,20 @@ function fixTextBoxes(svgString, frameNode, frameAbs) {
     var gStart = svgString.indexOf(gMatch[0]), gEnd = findClosingG(svgString, gStart);
     if (gEnd <= gStart) continue;
     var gc = svgString.slice(gStart, gEnd);
-    var allTspans = [], styleFromFirst = '', fillFromFirst = '', yFromFirst = y, sp = 0;
+    var allTspans = [], origTextAttrs = '', yFromFirst = y, sp = 0;
     var fti = gc.indexOf('<text');
     if (fti !== -1) {
       var fte = gc.indexOf('>', fti), ftTag = gc.slice(fti, fte+1);
-      var sm = ftTag.match(/style="([^"]*)"/); if (sm) styleFromFirst = sm[1];
-      var fm = ftTag.match(/\bfill="([^"]*)"/); if (fm) fillFromFirst = fm[1];
+      // Preserve ALL original <text> attributes (font-family, font-weight, font-size, fill, etc.)
+      // Only strip the ones we'll re-supply ourselves to avoid duplicates
+      origTextAttrs = ftTag
+        .replace(/^<text\s*/, '')          // remove "<text "
+        .replace(/\/?>$/, '')              // remove trailing > or />
+        .replace(/\s*\bid="[^"]*"/, '')    // remove id (we set ours)
+        .replace(/\s*\bx="[^"]*"/, '')     // remove x (we set ours)
+        .replace(/\s*\by="[^"]*"/, '')     // remove y (we set ours)
+        .replace(/\s*\btext-anchor="[^"]*"/, '') // remove text-anchor (we set ours)
+        .trim();
       var ym = ftTag.match(/\by="([^"]*)"/); if (ym) yFromFirst = ym[1];
     }
     while (true) {
@@ -175,10 +183,10 @@ function fixTextBoxes(svgString, frameNode, frameAbs) {
       textAnchor = "end"; textX = Math.round(x + nodeW);
       allTspans = allTspans.map(function(ts){return ts.replace(/\bx="[^"]*"/g,'x="'+textX+'"');});
     }
+    // Build attrs: our positional/id attrs first, then all preserved original attrs
     var attrs = 'id="'+svgId+'" x="'+textX+'" y="'+yFromFirst+'"';
     if (textAnchor) attrs += ' text-anchor="'+textAnchor+'"';
-    if (styleFromFirst) attrs += ' style="'+styleFromFirst+'"';
-    else if (fillFromFirst) attrs += ' fill="'+fillFromFirst+'"';
+    if (origTextAttrs) attrs += ' ' + origTextAttrs;
     svgString = svgString.slice(0,gStart)+'<text '+attrs+'>'+allTspans.join('')+'</text>'+svgString.slice(gEnd);
   }
   return svgString;

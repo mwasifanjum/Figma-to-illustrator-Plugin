@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.1] - 2026-04-16
+
+### Fixed
+- **Font loss on export**: Text elements in certain frames were rendering in Arial instead of the original font in Illustrator. Root cause was `fixTextBoxes()` only preserving `style=""` and `fill=""` attributes when reconstructing `<text>` elements. Figma SVG exports can store font info as direct attributes (`font-family`, `font-weight`, `font-size`) rather than inside `style=""`. The fix now preserves the **entire original attribute string** from the `<text>` tag, stripping only the positional attributes we re-supply (`id`, `x`, `y`, `text-anchor`), so no font metadata is ever lost.
+
 ## [2.6.0] - 2026-04-14
 
 ### Added

@@ -31,6 +31,12 @@ We are shifting the export strategy from "Absolute Positioning" to "Grid-Based L
 - **Scope Awareness:** In ExtendScript, nested functions lose access to variables declared in parent functions if not explicitly passed. Crucial for `doc` object availability.
 - **Point vs Area Text:** Point Text anchors are unstable when justification changes; converting to Area Text is the only reliable way to physically preserve layouts when combining styles and paragraph alignments.
 
+## Workspace Architecture
+The project has been refactored into a clear, production-standard structure:
+- `/figma-plugin/`: Contains all Figma plugin elements (`code.js`, `ui.html`, `manifest.json`).
+- `/illustrator-scripts/`: Contains the JSX post-processing scripts (`create-artboards-and-merge-text.jsx`).
+- Root directory strictly reserved for documentation.
+
 ## Open Considerations
 - Potential support for Paragraph Styles in future updates.
 - Custom gap settings between frames in the grid.
