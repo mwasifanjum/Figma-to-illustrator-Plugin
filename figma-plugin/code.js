@@ -1,8 +1,9 @@
-figma.showUI(__html__, { width: 320, height: 580, title: "Export to Illustrator", resizable: true });
+figma.showUI(__html__, { width: 320, height: 580, title: "Export to Illustrator" });
 
 var CHUNK = 8192;
 
 function bytesToString(bytes) {
+  try { return new TextDecoder('utf-8').decode(bytes); } catch(e) {}
   var str = "";
   for (var i = 0; i < bytes.length; i += CHUNK)
     str += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
@@ -145,7 +146,7 @@ function applyAllTags(svgString, frameNode) {
   if (frameNode.type === "COMPONENT" || frameNode.type === "INSTANCE") symbolNodes.push(frameNode);
   for (var s = 0; s < symbolNodes.length; s++) {
     var sname = symbolNodes[s].name.replace(/[^a-zA-Z0-9_\-]/g,"_");
-    svgString = svgString.replace(new RegExp('id="' + escapeRegex(sname) + '(?:__[A-Za-z0-9_]+)?"'), '$&__SYMBOL__');
+    svgString = svgString.replace(new RegExp('id="(' + escapeRegex(sname) + '(?:__[A-Za-z0-9_]+)?)"'), 'id="$1__SYMBOL__"');
   }
 
   return svgString;
@@ -226,12 +227,15 @@ function spliceLinkedImage(svgString, svgId, x, y, w, h, imgPath) {
 }
 
 function extractSvgParts(svgString) {
-  // Collect ALL <defs> blocks — Figma SVGs often have multiple
-  var allDefs = [], dm, defsRe = /<defs[^>]*>[\s\S]*?<\/defs>/g;
-  while ((dm = defsRe.exec(svgString)) !== null) allDefs.push(dm[0]);
+  // Collect inner content of ALL <defs> blocks — Figma SVGs often have multiple
+  var allDefsContent = [], dm, defsRe = /<defs[^>]*>([\s\S]*?)<\/defs>/g;
+  while ((dm = defsRe.exec(svgString)) !== null) allDefsContent.push(dm[1]);
   var svgOpenEnd = svgString.indexOf('>');
   var svgCloseStart = svgString.lastIndexOf('</svg>');
-  if (svgOpenEnd === -1 || svgCloseStart === -1) return { defs: allDefs.join('\n'), content: svgString };
+  if (svgOpenEnd === -1 || svgCloseStart === -1) {
+    var rawFallback = allDefsContent.join('\n').replace(/<image\b[^>]*xlink:href="data:image[^"]*"[^>]*\/>/g, '');
+    return { defs: rawFallback ? '<defs>\n' + rawFallback + '\n</defs>' : '', content: svgString };
+  }
   // Strip defs from content to avoid duplication
   var content = svgString.slice(svgOpenEnd+1, svgCloseStart).trim();
   content = content.replace(/<defs[^>]*>[\s\S]*?<\/defs>/g, '').trim();
@@ -240,8 +244,10 @@ function extractSvgParts(svgString) {
   // These are orphaned after our splice replaces the <g> group
   content = content.replace(/<use\b[^>]*xlink:href="#image[^"]*"[^>]*\/>/g, '');
 
-  // Remove base64 <image> definitions from defs (they've been replaced by linked files)
-  var cleanDefs = allDefs.join('\n').replace(/<image\b[^>]*xlink:href="data:image[^"]*"[^>]*\/>/g, '');
+  // Merge all defs content into ONE <defs> block to prevent broken XML when stripping wrappers later
+  var rawDefsContent = allDefsContent.join('\n');
+  rawDefsContent = rawDefsContent.replace(/<image\b[^>]*xlink:href="data:image[^"]*"[^>]*\/>/g, '');
+  var cleanDefs = rawDefsContent.trim() ? '<defs>\n' + rawDefsContent + '\n</defs>' : '';
 
   return { defs: cleanDefs, content: content };
 }
@@ -379,6 +385,10 @@ async function processNode(node, frameIndex, config) {
 }
 
 figma.ui.onmessage = async function(msg) {
+  if (msg.type === "resize") {
+    figma.ui.resize(msg.width, msg.height);
+    return;
+  }
   if (msg.type === "export-selected") {
     var nodes = figma.currentPage.selection.filter(function(n) {
       return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
