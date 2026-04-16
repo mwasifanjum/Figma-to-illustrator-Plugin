@@ -234,14 +234,15 @@
 
       const mergedDefs = '<defs>\n' + svgDefs.map(d => d.replace(/^<defs[^>]*>|<\/defs>$/g,'')).join('\n') + '\n</defs>';
 
-      const configInjector = '<g id="__CONFIG_COLOR_MODE_' + svgMeta.colorMode + '__"><rect width="0" height="0"/></g>';
+      // Color mode is encoded in filename (_CMYK / _RGB suffix). No inline marker
+      // needed — Illustrator's SVG importer strips tiny marker shapes anyway.
 
       const svgOut =
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
         ' width="' + canvasW + '" height="' + canvasH + '"' +
         ' viewBox="' + (-halfW) + ' ' + (-halfH) + ' ' + canvasW + ' ' + canvasH + '">\n' +
-        mergedDefs + '\n' + configInjector + '\n' + svgGroups.join('\n') + '\n</svg>';
+        mergedDefs + '\n' + svgGroups.join('\n') + '\n</svg>';
 
       // Sanitize: fix any bare & in attribute values that would break XML parsing
       // (e.g. font-family="AT&T Font" → font-family="AT&amp;T Font")

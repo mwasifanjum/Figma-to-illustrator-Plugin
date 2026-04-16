@@ -14,32 +14,14 @@ function main() {
     
     var doc = app.activeDocument;
 
-    // ─── STEP 1: Detect CMYK Config & Re-initialize Document if Required ───
-    var isCmyk = false;
-    for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
-        if (doc.layers[0].pageItems[i].name === "__CONFIG_COLOR_MODE_CMYK__") isCmyk = true;
-    }
+    // ─── STEP 1: Detect CMYK Config via Filename ───
+    // Color mode encoded in filename (_CMYK / _RGB suffix). Conversion deferred to
+    // end of script so a menu-command failure can't corrupt earlier processing state.
+    var docName = ""; try { docName = doc.name || ""; } catch(e) {}
+    var isCmyk = docName.toUpperCase().indexOf("CMYK") !== -1;
 
-    if (isCmyk && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
-        var newDoc = app.documents.add(DocumentColorSpace.CMYK);
-        app.activeDocument = doc; // swap back momentarily just in case
-        
-        for (var k = doc.layers[0].pageItems.length - 1; k >= 0; k--) {
-            var item = doc.layers[0].pageItems[k];
-            if (item.name.indexOf("__CONFIG_COLOR_MODE_") === -1) {
-                item.duplicate(newDoc.layers[0], ElementPlacement.PLACEATEND);
-            }
-        }
-        doc.close(SaveOptions.DONOTSAVECHANGES);
-        app.activeDocument = newDoc;
-        doc = newDoc;
-    } else {
-        for (var i = doc.layers[0].pageItems.length - 1; i >= 0; i--) {
-            if (doc.layers[0].pageItems[i].name.indexOf("__CONFIG_COLOR_MODE_") !== -1) {
-                doc.layers[0].pageItems[i].remove();
-            }
-        }
-    }
+    // Strip any legacy config marker groups (from older exports) as a safety net
+    removeConfigMarkers(doc);
 
     // ─── STEP 2: Create Artboards & Sort Layers ───
     var frameGroups = [];
@@ -131,7 +113,66 @@ function main() {
     applyNamedStylesToAll(doc);
     convertFigmaSymbols(doc);
 
-    alert("Done!\n\nProcessed " + frameGroups.length + " artboards, applied true CMYK configs natively, tracked fonts, and established Symbol instances natively.");
+    // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
+    var cmykError = "";
+    if (isCmyk && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
+        try {
+            if (app.documents.length > 0) {
+                app.activeDocument = doc;
+                app.executeMenuCommand('doc-color-cmyk');
+            }
+        } catch(e) { cmykError = String(e); }
+        // Re-acquire doc reference only if documents still exist
+        try { if (app.documents.length > 0) doc = app.activeDocument; } catch(e) {}
+    }
+
+    var modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB";
+    var styleCount = 0; try { styleCount = doc.characterStyles.length; } catch(e) {}
+    alert("Done!\n\nDoc name: " + docName +
+          "\nArtboards: " + frameGroups.length +
+          "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
+          "\nDoc color mode: " + modeStr +
+          "\nCharacter styles: " + styleCount +
+          "\nSpot swatches: " + (function(){try{return doc.spots.length;}catch(e){return "?";}})() +
+          (cmykError ? "\nCMYK conv error: " + cmykError : ""));
+}
+
+function detectColorModeConfig(container, mode) {
+    var marker = "__CONFIG_COLOR_MODE_" + mode + "__";
+    if (container.typename === "Document") {
+        for (var l = 0; l < container.layers.length; l++) {
+            if (detectColorModeConfig(container.layers[l], mode)) return true;
+        }
+        return false;
+    }
+    try {
+        for (var i = 0; i < container.pageItems.length; i++) {
+            var item = container.pageItems[i];
+            try { if ((item.name || "") === marker) return true; } catch(e) {}
+            if (item.typename === "GroupItem") {
+                if (detectColorModeConfig(item, mode)) return true;
+            }
+        }
+    } catch(e) {}
+    return false;
+}
+
+function removeConfigMarkers(container) {
+    if (container.typename === "Document") {
+        for (var l = 0; l < container.layers.length; l++) removeConfigMarkers(container.layers[l]);
+        return;
+    }
+    try {
+        for (var i = container.pageItems.length - 1; i >= 0; i--) {
+            var item = container.pageItems[i];
+            var nm = ""; try { nm = item.name || ""; } catch(e) {}
+            if (nm.indexOf("__CONFIG_COLOR_MODE_") !== -1) {
+                try { item.remove(); } catch(e) {}
+                continue;
+            }
+            if (item.typename === "GroupItem") removeConfigMarkers(item);
+        }
+    } catch(e) {}
 }
 
 function mergeTextFrames(doc) {
@@ -460,12 +501,21 @@ function applyNamedStylesToAll(doc) {
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
             var styleName = extractName(itemName, "__STYLE_");
             if (!styleName) {
-                // Fallback: __STYLE__ may be on the parent <g> wrapper when fixTextBoxes
-                // couldn't match the node (e.g. special characters in name)
-                try {
-                    var parentName = (item.parent && item.parent.name) ? item.parent.name : "";
-                    styleName = extractName(parentName, "__STYLE_");
-                } catch(e) {}
+                // Walk ancestor chain — Illustrator nests text inside several
+                // wrapper <g>s (clip groups, style groups). The __STYLE_ tag may be
+                // anywhere up the tree, not just on the immediate parent.
+                var p = item.parent, depth = 0;
+                while (p && depth < 12) {
+                    try {
+                        var pname = p.name || "";
+                        if (pname.indexOf("__STYLE_") !== -1) {
+                            styleName = extractName(pname, "__STYLE_");
+                            if (styleName) break;
+                        }
+                        p = p.parent;
+                    } catch(e) { break; }
+                    depth++;
+                }
             }
             if (!styleName) {
                 var attr = item.textRange.characterAttributes;
@@ -539,15 +589,18 @@ function extractName(fullName, prefix) {
 
 function getOrCreateCharacterStyle(doc, name, sampleFrame) {
     try { return doc.characterStyles.getByName(name); } catch (e) { }
+    var newStyle = null;
+    try { newStyle = doc.characterStyles.add(name); } catch (e) { return null; }
+    if (!newStyle) return null;
+    // Copy attrs in independent try blocks so any one failure doesn't void the style
     try {
-        var newStyle = doc.characterStyles.add(name);
         var attr = newStyle.characterAttributes;
         var sampleAttr = sampleFrame.textRange.characterAttributes;
         try { attr.size = sampleAttr.size; } catch(e) {}
         try { attr.textFont = sampleAttr.textFont; } catch (e) { }
         try { attr.fillColor = sampleAttr.fillColor; } catch (e) { }
-        return newStyle;
-    } catch (e) { return null; }
+    } catch(e) {}
+    return newStyle;
 }
 
 main();

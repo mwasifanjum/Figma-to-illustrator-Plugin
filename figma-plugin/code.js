@@ -459,6 +459,9 @@ figma.ui.onmessage = async function(msg) {
       var totalH = currentY + currentRowMaxH;
 
       var pageName = figma.currentPage.name.replace(/[^a-zA-Z0-9_\-\s]/g,"").replace(/\s+/g,"_") || "export";
+      // Encode color mode in filename — doc.name is readable from JSX, marker groups get stripped
+      var modeSuffix = (msg.colorMode === "CMYK") ? "_CMYK" : "_RGB";
+      pageName = pageName + modeSuffix;
 
       figma.ui.postMessage({
         type:"export-start", 
