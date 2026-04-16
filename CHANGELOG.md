@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.1] - 2026-04-17
+
+### Fixed
+- **CMYK Mode Detection**: Switched from unreliable SVG marker groups (stripped by Illustrator's importer) to filename-based detection using `_CMYK`/`_RGB` suffix. Menu command `doc-color-cmyk` now deferred to end of script to prevent cascade failures if dialog is dismissed.
+- **Character Styles Not Applied**: Fixed ancestor chain walk to search up to 12 levels instead of just immediate parent. Illustrator's SVG import creates deeply nested clip groups and style wrappers; the `__STYLE_` tag now found anywhere in hierarchy.
+- **Robust Style Creation**: Separated character style creation from attribute copying. A failed font or color assignment no longer voids the entire style—each attribute is wrapped in its own try/catch.
+- **SVG Content Not Visible**: Ensured viewBox dimensions match actual frame boundaries (fixed in 2.7.0 but confirmed working end-to-end).
+
+### Changed
+- CMYK conversion moved to Step 5 (end of script) with `app.documents.length` guards to prevent "no document" errors.
+- Removed dependency on inline SVG marker groups; filename suffix is sole source of truth for color mode.
+
 ## [2.7.0] - 2026-04-16
 
 ### Added
