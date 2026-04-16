@@ -29,75 +29,88 @@
   .section-title { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #333; padding-bottom: 4px; margin-top: 8px; margin-bottom: 8px; }
   hr { border: none; border-top: 1px solid #333; margin: 4px 0; }
   select.input-field { appearance: none; background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23999%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E"); background-repeat: no-repeat; background-position: right 8px center; background-size: 8px auto; padding-right: 20px; }
+  
+  html, body { height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 0; }
+  .content { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .footer { padding: 12px 16px 16px; background: #1e1e1e; border-top: 1px solid #333; }
 </style>
 </head>
 <body>
-<div class="title">Export to Illustrator</div>
-<div id="frameInfo" class="frame-info empty"><span>◻</span><span id="frameName">No frames selected</span></div>
-<div class="section-title">Grid Configuration</div>
-<div class="grid-2">
-  <div class="input-group">
-    <div class="input-label">Frames per Row</div>
-    <input type="number" id="framesPerRow" class="input-field" value="5" min="1" max="100" style="width:100%">
+<div class="content">
+  <div class="title">Export to Illustrator</div>
+  <div id="frameInfo" class="frame-info empty"><span>◻</span><span id="frameName">No frames selected</span></div>
+  
+  <div class="section-title">Grid Configuration</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Frames per Row</div>
+      <input type="number" id="framesPerRow" class="input-field" value="5" min="1" max="100" style="width:100%">
+    </div>
+    <div class="input-group">
+      <div class="input-label">Gap Spacing (pt)</div>
+      <input type="number" id="gapSpacing" class="input-field" value="72" min="0" style="width:100%">
+    </div>
   </div>
-  <div class="input-group">
-    <div class="input-label">Gap Spacing (pt)</div>
-    <input type="number" id="gapSpacing" class="input-field" value="72" min="0" style="width:100%">
+
+  <div class="section-title">Sizing & Format</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Size Mode</div>
+      <select id="scaleMode" class="input-field" style="width:100%">
+        <option value="actual">Actual Size (1x)</option>
+        <option value="fixed" selected>Custom Width</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <div class="input-label">Color Mode</div>
+      <select id="colorMode" class="input-field" style="width:100%">
+        <option value="RGB">RGB (Digital)</option>
+        <option value="CMYK">CMYK (Print)</option>
+      </select>
+    </div>
   </div>
+
+  <div class="input-group" id="widthGroup" style="margin-top: 4px;">
+    <div class="input-row">
+      <input type="number" id="widthInput" class="input-field" value="11" min="0.1" step="0.1" style="width:80px">
+      <select id="widthUnit" class="input-field" style="width:80px">
+        <option value="inch">Inches</option>
+        <option value="cm">CM</option>
+        <option value="mm">MM</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section-title">Output Processing</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Image DPI (Linked)</div>
+      <select id="imageDpi" class="input-field" style="width:100%">
+        <option value="72">72 PPI (Web)</option>
+        <option value="150">150 PPI (Draft)</option>
+        <option value="300" selected>300 DPI (Print)</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <label class="checkbox-label" style="margin-top: 10px;"><input type="checkbox" id="outlineStrokes" checked> Outline Strokes</label>
+      <label class="checkbox-label"><input type="checkbox" id="outlineText"> Outline Text</label>
+      <label class="checkbox-label"><input type="checkbox" id="stripHidden" checked> Strip Hidden</label>
+    </div>
+  </div>
+  
+  <div class="legend">
+    <div class="legend-item"><div class="dot green"></div>Text layers — fully editable with Character Styles</div>
+    <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths & swatches</div>
+    <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
+  </div>
+  
+  <div id="message" class="message"></div>
 </div>
 
-<div class="section-title">Sizing & Format</div>
-<div class="grid-2">
-  <div class="input-group">
-    <div class="input-label">Size Mode</div>
-    <select id="scaleMode" class="input-field" style="width:100%">
-      <option value="actual">Actual Size (1x)</option>
-      <option value="fixed">Custom Width</option>
-    </select>
-  </div>
-  <div class="input-group">
-    <div class="input-label">Color Mode</div>
-    <select id="colorMode" class="input-field" style="width:100%">
-      <option value="RGB">RGB (Digital)</option>
-      <option value="CMYK">CMYK (Print)</option>
-    </select>
-  </div>
+<div class="footer">
+  <button id="exportBtn" class="btn" disabled>Export Selected as SVG</button>
 </div>
-
-<div class="input-group" id="widthGroup" style="display: none; margin-top: 4px;">
-  <div class="input-row">
-    <input type="number" id="widthInput" class="input-field" value="11" min="0.1" step="0.1" style="width:80px">
-    <select id="widthUnit" class="input-field" style="width:80px">
-      <option value="inch">Inches</option>
-      <option value="cm">CM</option>
-      <option value="mm">MM</option>
-    </select>
-  </div>
-</div>
-
-<div class="section-title">Output Processing</div>
-<div class="grid-2">
-  <div class="input-group">
-    <div class="input-label">Image DPI (Linked)</div>
-    <select id="imageDpi" class="input-field" style="width:100%">
-      <option value="72">72 PPI (Web)</option>
-      <option value="150">150 PPI (Draft)</option>
-      <option value="300" selected>300 DPI (Print)</option>
-    </select>
-  </div>
-  <div class="input-group">
-    <label class="checkbox-label" style="margin-top: 10px;"><input type="checkbox" id="outlineStrokes" checked> Outline Strokes</label>
-    <label class="checkbox-label"><input type="checkbox" id="outlineText"> Outline Text</label>
-    <label class="checkbox-label"><input type="checkbox" id="stripHidden" checked> Strip Hidden</label>
-  </div>
-</div>
-<div class="legend">
-  <div class="legend-item"><div class="dot green"></div>Text layers — fully editable with Character Styles</div>
-  <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths & swatches</div>
-  <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
-</div>
-<div id="message" class="message"></div>
-<button id="exportBtn" class="btn" disabled>Export Selected as SVG</button>
 
 <script>
   const btn = document.getElementById("exportBtn");
