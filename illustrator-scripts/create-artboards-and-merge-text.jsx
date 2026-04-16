@@ -109,15 +109,17 @@ function main() {
     var bgLayer = doc.layers[0];
     bgLayer.name = firstFrame.name + " Content";
     firstFrame.item.move(bgLayer, ElementPlacement.PLACEATEND);
+    try { firstFrame.item.name = firstFrame.name; } catch(e) {} // strip FRAME__ prefix
 
     for (var i = 1; i < frameGroups.length; i++) {
         var frame = frameGroups[i];
         doc.artboards.add([frame.x, frame.y + frame.height, frame.x + frame.width, frame.y]);
         doc.artboards[i].name = frame.name;
-        
+
         var newLayer = doc.layers.add();
         newLayer.name = frame.name + " Content";
         frame.item.move(newLayer, ElementPlacement.PLACEATEND);
+        try { frame.item.name = frame.name; } catch(e) {} // strip FRAME__ prefix
     }
     app.redraw();
 
@@ -225,6 +227,15 @@ function processGroup(group, doc) {
     }
 
     if (allText) {
+        // Collect __STYLE__ tag from any item before merge — topmost may not carry it
+        var inheritedStyle = "";
+        for (var jj = 0; jj < items.length; jj++) {
+            try {
+                var sm = (items[jj].name || "").match(/__STYLE_[A-Za-z0-9_]+/);
+                if (sm && !inheritedStyle) { inheritedStyle = sm[0]; break; }
+            } catch(e) {}
+        }
+
         items.sort(function (a, b) { return b.top - a.top; });
         var target = items[0];
         try { target.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { return; }
@@ -238,6 +249,13 @@ function processGroup(group, doc) {
                 src.remove();
             } catch (e) { }
         }
+
+        // Inject inherited __STYLE__ into target name if it's missing
+        try {
+            if (inheritedStyle && (target.name || "").indexOf("__STYLE_") === -1) {
+                target.name = target.name + inheritedStyle;
+            }
+        } catch(e) {}
 
         if (align) {
             try {
@@ -382,14 +400,25 @@ function applyNamedStylesToAll(doc) {
             pathItems.push(item);
             try {
                 if (item.filled && item.fillColor) {
-                    var id = getColorIdentifier(item.fillColor);
-                    if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(item.fillColor);
+                    var fc = item.fillColor;
+                    // SVG always imports as RGB; convert to CMYK when doc is CMYK
+                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && fc.typename === "RGBColor") {
+                        fc = rgbToCmykColor(fc);
+                        try { item.fillColor = fc; } catch(e2) {}
+                    }
+                    var id = getColorIdentifier(fc);
+                    if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(fc);
                 }
             } catch(e) {}
             try {
                 if (item.stroked && item.strokeColor) {
-                    var id = getColorIdentifier(item.strokeColor);
-                    if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(item.strokeColor);
+                    var sc2 = item.strokeColor;
+                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && sc2.typename === "RGBColor") {
+                        sc2 = rgbToCmykColor(sc2);
+                        try { item.strokeColor = sc2; } catch(e2) {}
+                    }
+                    var id = getColorIdentifier(sc2);
+                    if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(sc2);
                 }
             } catch(e) {}
         }
@@ -430,6 +459,14 @@ function applyNamedStylesToAll(doc) {
             if (item.typename !== "TextFrame") continue;
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
             var styleName = extractName(itemName, "__STYLE_");
+            if (!styleName) {
+                // Fallback: __STYLE__ may be on the parent <g> wrapper when fixTextBoxes
+                // couldn't match the node (e.g. special characters in name)
+                try {
+                    var parentName = (item.parent && item.parent.name) ? item.parent.name : "";
+                    styleName = extractName(parentName, "__STYLE_");
+                } catch(e) {}
+            }
             if (!styleName) {
                 var attr = item.textRange.characterAttributes;
                 var fontName = "Font"; try { fontName = attr.textFont.name; } catch (e) { }
@@ -476,6 +513,18 @@ function rgbToHex(rgbColor) {
 
 function cmykToString(cmykColor) {
     return "C" + Math.round(cmykColor.cyan) + " M" + Math.round(cmykColor.magenta) + " Y" + Math.round(cmykColor.yellow) + " K" + Math.round(cmykColor.black);
+}
+
+function rgbToCmykColor(rgb) {
+    var r = rgb.red / 255, g = rgb.green / 255, b = rgb.blue / 255;
+    var k = 1 - Math.max(r, g, b);
+    var c = new CMYKColor();
+    if (k >= 1) { c.cyan = 0; c.magenta = 0; c.yellow = 0; c.black = 100; return c; }
+    c.cyan    = Math.round(((1 - r - k) / (1 - k)) * 100);
+    c.magenta = Math.round(((1 - g - k) / (1 - k)) * 100);
+    c.yellow  = Math.round(((1 - b - k) / (1 - k)) * 100);
+    c.black   = Math.round(k * 100);
+    return c;
 }
 
 function extractName(fullName, prefix) {
