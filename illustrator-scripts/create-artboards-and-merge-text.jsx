@@ -45,10 +45,29 @@ function main() {
     var frameGroups = [];
     centerArtwork(doc.layers[0]);
     
+    // First pass: look for groups with FRAME__ prefix (new export format)
+    var hasPrefixedFrames = false;
     for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
         var item = doc.layers[0].pageItems[i];
         if (item.typename === "GroupItem" && item.name.indexOf("FRAME__") === 0) {
-            var frameData = { item: item, width: 0, height: 0, x: 0, y: 0, found: false, name: item.name.replace("FRAME__", "") };
+            hasPrefixedFrames = true;
+            break;
+        }
+    }
+
+    // Build frame list — use prefix detection if available, else fall back to ALL GroupItems
+    for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
+        var item = doc.layers[0].pageItems[i];
+        // Skip config marker groups
+        if (item.name && item.name.indexOf("__CONFIG_") === 0) continue;
+        
+        var isFrame = hasPrefixedFrames
+            ? (item.typename === "GroupItem" && item.name.indexOf("FRAME__") === 0)
+            : (item.typename === "GroupItem");
+
+        if (isFrame) {
+            var rawName = item.name.replace(/^FRAME__/, "").replace(/__SYMBOL__$/, "");
+            var frameData = { item: item, width: 0, height: 0, x: 0, y: 0, found: false, name: rawName };
             
             if (item.pageItems.length > 0) {
                 var clipGroup = item.pageItems[0];
@@ -67,11 +86,14 @@ function main() {
                 frameData.width = bounds[2] - bounds[0]; frameData.height = bounds[1] - bounds[3];
                 frameData.x = bounds[0]; frameData.y = bounds[3];
             }
-            frameGroups.push(frameData);
+            // Only add frames with real dimensions
+            if (frameData.width > 0 && frameData.height > 0) {
+                frameGroups.push(frameData);
+            }
         }
     }
 
-    if (frameGroups.length === 0) return alert("No Figma frames detected.");
+    if (frameGroups.length === 0) return alert("No Figma frames detected.\n\nMake sure you're using the SVG exported from the Figma plugin.");
 
     frameGroups.sort(function (a, b) {
         var yDiff = Math.abs(a.y - b.y);
