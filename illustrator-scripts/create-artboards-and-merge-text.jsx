@@ -431,60 +431,66 @@ function getColorIdentifier(color) {
         return rgbToHex(color);
     } else if (color.typename === "CMYKColor") {
         return cmykToString(color);
+    } else if (color.typename === "SpotColor") {
+        return color.spot.name;
     }
     return null;
 }
 
 function applyNamedStylesToAll(doc) {
+    var docName = ""; try { docName = doc.name || ""; } catch(e) {}
+    var isTargetCmyk = docName.toUpperCase().indexOf("CMYK") !== -1;
+
     var allItems = [];
     collectAllItems(doc, allItems);
     var uniqueColors = {};
-    var pathItems = [];
-    
-    // Pass 1: Parse True Vector Integer Colors
+    var colorAssignments = [];
+    var textItems = [];
+
+    // Pass 1: Parse Colors & Build Assignments without mutating objects
+    function recordColorMapping(obj, prop) {
+        try {
+            var rawCol = obj[prop];
+            if (!rawCol || rawCol.typename === "NoColor") return;
+
+            var virtualCol = rawCol;
+            // Only covert if the target file is supposed to be CMYK
+            if (isTargetCmyk && virtualCol.typename === "RGBColor") {
+                virtualCol = rgbToCmykColor(virtualCol);
+            }
+            if (isTargetCmyk && virtualCol.typename === "CMYKColor") {
+                virtualCol.cyan = Math.round(virtualCol.cyan);
+                virtualCol.magenta = Math.round(virtualCol.magenta);
+                virtualCol.yellow = Math.round(virtualCol.yellow);
+                virtualCol.black = Math.round(virtualCol.black);
+            }
+            
+            var id = getColorIdentifier(virtualCol);
+            if (!id) return;
+
+            if (!uniqueColors[id]) {
+                uniqueColors[id] = cloneProperColor(virtualCol);
+            }
+            
+            colorAssignments.push({ obj: obj, prop: prop, id: id });
+        } catch(e) {}
+    }
+
+    // Traverse items and record mappings securely
     for (var i = 0; i < allItems.length; i++) {
         var item = allItems[i];
         if (!isValid(item)) continue;
         var tn = ""; try { tn = item.typename; } catch(e) { continue; }
         
         if (tn === "PathItem" || tn === "CompoundPathItem") {
-            pathItems.push(item);
+            try { if (item.filled) recordColorMapping(item, "fillColor"); } catch(e) {}
+            try { if (item.stroked) recordColorMapping(item, "strokeColor"); } catch(e) {}
+        } else if (tn === "TextFrame") {
+            textItems.push(item);
             try {
-                if (item.filled && item.fillColor) {
-                    var fc = item.fillColor;
-                    // SVG always imports as RGB; convert to CMYK when doc is CMYK
-                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && fc.typename === "RGBColor") {
-                        fc = rgbToCmykColor(fc);
-                        try { item.fillColor = fc; } catch(e2) {}
-                    }
-                    // Force CMYK values to integers (Illustrator's native conversion may use decimals)
-                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && fc.typename === "CMYKColor") {
-                        fc.cyan = Math.round(fc.cyan);
-                        fc.magenta = Math.round(fc.magenta);
-                        fc.yellow = Math.round(fc.yellow);
-                        fc.black = Math.round(fc.black);
-                    }
-                    var id = getColorIdentifier(fc);
-                    if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(fc);
-                }
-            } catch(e) {}
-            try {
-                if (item.stroked && item.strokeColor) {
-                    var sc2 = item.strokeColor;
-                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && sc2.typename === "RGBColor") {
-                        sc2 = rgbToCmykColor(sc2);
-                        try { item.strokeColor = sc2; } catch(e2) {}
-                    }
-                    // Force CMYK values to integers (Illustrator's native conversion may use decimals)
-                    if (doc.documentColorSpace === DocumentColorSpace.CMYK && sc2.typename === "CMYKColor") {
-                        sc2.cyan = Math.round(sc2.cyan);
-                        sc2.magenta = Math.round(sc2.magenta);
-                        sc2.yellow = Math.round(sc2.yellow);
-                        sc2.black = Math.round(sc2.black);
-                    }
-                    var id = getColorIdentifier(sc2);
-                    if (id && !uniqueColors[id]) uniqueColors[id] = cloneProperColor(sc2);
-                }
+                var attr = item.textRange.characterAttributes;
+                if (attr.fillColor) recordColorMapping(attr, "fillColor");
+                if (attr.strokeColor) recordColorMapping(attr, "strokeColor");
             } catch(e) {}
         }
     }
@@ -508,20 +514,22 @@ function applyNamedStylesToAll(doc) {
         } catch(e) {}
     }
 
-    // Pass 3: Apply Swatches back to Paths
-    for (var pi = 0; pi < pathItems.length; pi++) {
-        var item = pathItems[pi];
-        if (!isValid(item)) continue;
-        try { if (item.filled && item.fillColor) { var cid = getColorIdentifier(item.fillColor); if (cid && swatchMap[cid]) item.fillColor = swatchMap[cid]; } } catch(e) {}
-        try { if (item.stroked && item.strokeColor) { var cid = getColorIdentifier(item.strokeColor); if (cid && swatchMap[cid]) item.strokeColor = swatchMap[cid]; } } catch(e) {}
+    // Pass 3: Apply Swatches directly using the assignments (O(1) lookup!)
+    for (var a = 0; a < colorAssignments.length; a++) {
+        try {
+            var assignment = colorAssignments[a];
+            var swatch = swatchMap[assignment.id];
+            if (swatch) {
+                 assignment.obj[assignment.prop] = swatch;
+            }
+        } catch(e) {}
     }
 
     // Pass 4: Typography and Text Formatting
-    for (var ti = 0; ti < allItems.length; ti++) {
-        var item = allItems[ti];
+    for (var ti2 = 0; ti2 < textItems.length; ti2++) {
+        var item = textItems[ti2];
         if (!isValid(item)) continue;
         try {
-            if (item.typename !== "TextFrame") continue;
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
             var styleName = extractName(itemName, "__STYLE_");
             if (!styleName) {
@@ -546,6 +554,7 @@ function applyNamedStylesToAll(doc) {
                 var fontName = "Font"; try { fontName = attr.textFont.name; } catch (e) { }
                 var size = Math.round((attr.size || 12) * 10) / 10;
                 var colorStr = "";
+                // Because Pass 3 is already complete, attr.fillColor IS the swatched SpotColor now!
                 try { if (attr.fillColor) { var cid = getColorIdentifier(attr.fillColor); if (cid) colorStr = " " + cid; } } catch(e) {}
                 styleName = fontName + " " + size + "pt" + colorStr;
             }
