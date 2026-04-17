@@ -396,7 +396,23 @@ function main() {
     });
 
     var firstFrame = frameGroups[0];
-    doc.artboards[0].artboardRect = [firstFrame.x, firstFrame.y + firstFrame.height, firstFrame.x + firstFrame.width, firstFrame.y];
+    
+    // Illustrator canvas limit is ±16383pt — clamp artboard rects to prevent 'AOoC' Error 1200
+    var CANVAS_MAX = 16383;
+    function clampRect(left, top, right, bottom) {
+        return [
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, left)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, top)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, right)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, bottom))
+        ];
+    }
+    
+    try {
+        doc.artboards[0].artboardRect = clampRect(firstFrame.x, firstFrame.y + firstFrame.height, firstFrame.x + firstFrame.width, firstFrame.y);
+    } catch(e) {
+        doc.artboards[0].artboardRect = clampRect(0, firstFrame.height, firstFrame.width, 0);
+    }
     doc.artboards[0].name = firstFrame.name;
 
     // Distribute into dedicated Layers intelligently
@@ -407,8 +423,12 @@ function main() {
 
     for (var i = 1; i < frameGroups.length; i++) {
         var frame = frameGroups[i];
-        doc.artboards.add([frame.x, frame.y + frame.height, frame.x + frame.width, frame.y]);
-        doc.artboards[i].name = frame.name;
+        try {
+            doc.artboards.add(clampRect(frame.x, frame.y + frame.height, frame.x + frame.width, frame.y));
+        } catch(e) {
+            try { doc.artboards.add(clampRect(0, (i + 1) * frame.height, frame.width, i * frame.height)); } catch(e2) {}
+        }
+        try { doc.artboards[i].name = frame.name; } catch(e) {}
 
         var newLayer = doc.layers.add();
         newLayer.name = frame.name + " Content";
