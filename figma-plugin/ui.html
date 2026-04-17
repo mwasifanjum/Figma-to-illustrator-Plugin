@@ -901,15 +901,28 @@ function cmykToString(cmykColor) {
 }
 
 function rgbToCmykColor(rgb) {
-    var r = rgb.red / 255, g = rgb.green / 255, b = rgb.blue / 255;
-    var k = 1 - Math.max(r, g, b);
-    var c = new CMYKColor();
-    if (k >= 1) { c.cyan = 0; c.magenta = 0; c.yellow = 0; c.black = 100; return c; }
-    c.cyan    = Math.round(((1 - r - k) / (1 - k)) * 100);
-    c.magenta = Math.round(((1 - g - k) / (1 - k)) * 100);
-    c.yellow  = Math.round(((1 - b - k) / (1 - k)) * 100);
-    c.black   = Math.round(k * 100);
-    return c;
+    try {
+        // Attempt native high-fidelity ICC color profile conversion
+        var rgbArray = [rgb.red, rgb.green, rgb.blue];
+        var cmykArray = app.convertSampleColor(ImageColorSpace.RGB, rgbArray, ImageColorSpace.CMYK, ColorConvertPurpose.defaultpurpose);
+        var c = new CMYKColor();
+        c.cyan = Math.round(cmykArray[0]);
+        c.magenta = Math.round(cmykArray[1]);
+        c.yellow = Math.round(cmykArray[2]);
+        c.black = Math.round(cmykArray[3]);
+        return c;
+    } catch(e) {
+        // Fallback backward-compatible linear math if native API isn't supported
+        var r = rgb.red / 255, g = rgb.green / 255, b = rgb.blue / 255;
+        var k = 1 - Math.max(r, g, b);
+        var c = new CMYKColor();
+        if (k >= 1) { c.cyan = 0; c.magenta = 0; c.yellow = 0; c.black = 100; return c; }
+        c.cyan    = Math.round(((1 - r - k) / (1 - k)) * 100);
+        c.magenta = Math.round(((1 - g - k) / (1 - k)) * 100);
+        c.yellow  = Math.round(((1 - b - k) / (1 - k)) * 100);
+        c.black   = Math.round(k * 100);
+        return c;
+    }
 }
 
 function extractName(fullName, prefix) {
