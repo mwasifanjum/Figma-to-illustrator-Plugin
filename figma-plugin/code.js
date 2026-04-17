@@ -256,18 +256,95 @@ function safeFileName(name, index) {
   return "img_"+index+"_"+name.replace(/[^a-zA-Z0-9_\-]/g,"_").slice(0,40)+".png";
 }
 
+function fixMissingFillNone(svgStr) {
+  // SVG spec: default fill is black. Figma sometimes omits fill="none" on stroke-only
+  // shapes. Illustrator applies the black default literally, creating unwanted fills.
+  // Fix: add fill="none" to any shape element that has a stroke but no fill attribute.
+  var shapeRe = /(<(?:path|rect|circle|ellipse|polygon|polyline|line)\b)((?:[^>'"]*|'[^']*'|"[^"]*")*>)/g;
+  return svgStr.replace(shapeRe, function(match, tag, rest) {
+    if (rest.indexOf('fill=') !== -1) return match;
+    if (rest.indexOf('stroke=') === -1) return match;
+    if (rest.indexOf('stroke="none"') !== -1) return match;
+    return tag + ' fill="none"' + rest;
+  });
+}
+
 async function processNode(node, frameIndex, config) {
   var frameAbs = node.absoluteBoundingBox;
   var maskClipIdx = 0;
-  var svgBytes = await node.exportAsync({
+
+  var exportNode = node;
+  var isCloned = false;
+
+  if (config.outlineStrokes) {
+    exportNode = node.clone();
+    isCloned = true;
+
+    function detachAndOutline(n) {
+      if (n.type === "INSTANCE") {
+        try { n = n.detachInstance(); } catch(e) {}
+      }
+      
+      if ("children" in n) {
+        var children = n.children.slice();
+        for (var i = 0; i < children.length; i++) {
+          detachAndOutline(children[i]);
+        }
+      }
+
+      var outlineableTypes = ["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "LINE", "BOOLEAN_OPERATION"];
+      if (outlineableTypes.indexOf(n.type) !== -1) {
+        if ("strokes" in n && n.strokes && n.strokes.length > 0) {
+          try {
+            if (typeof n.outlineStroke === "function") {
+              var oldX = n.x;
+              var oldY = n.y;
+              var outlined = n.outlineStroke();
+              
+              if (outlined) {
+                // Ensure it gets reparented if Figma orphaned it or placed it on currentPage
+                if (n.parent && outlined.parent !== n.parent) {
+                  n.parent.appendChild(outlined);
+                  // Restore identical layout constraints for visual alignment
+                  outlined.x = oldX;
+                  outlined.y = oldY;
+                }
+                
+                // Inherit name for SVG parsing algorithms
+                outlined.name = n.name + "_stroke";
+
+                // Neutralize the original stroke so it doesn't double-layer
+                n.strokes = [];
+                if (!n.fills || n.fills.length === 0) {
+                  n.visible = false;
+                }
+              }
+            }
+          } catch(e) {}
+        }
+      }
+      return n;
+    }
+    
+    exportNode = detachAndOutline(exportNode);
+  }
+
+  var svgBytes = await exportNode.exportAsync({
     format: "SVG", 
     svgOutlineText: !!config.outlineText, 
     svgIdAttribute: true, 
-    svgSimplifyStroke: !!config.outlineStrokes,
+    svgSimplifyStroke: false, 
   });
+  
   var svgString = bytesToString(svgBytes);
+  
+  if (isCloned) {
+    exportNode.remove();
+  }
+
   svgString = fixTextBoxes(svgString, node, frameAbs);
   svgString = applyAllTags(svgString, node);
+  svgString = fixMissingFillNone(svgString);
 
   var rasterNodes = collectRasterNodes(node, config);
   var imageFiles = [], rasterCount = 0;

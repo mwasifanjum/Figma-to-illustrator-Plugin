@@ -19,6 +19,7 @@ function main() {
     // end of script so a menu-command failure can't corrupt earlier processing state.
     var docName = ""; try { docName = doc.name || ""; } catch(e) {}
     var isCmyk = docName.toUpperCase().indexOf("CMYK") !== -1;
+    var isOutlineStrokes = docName.toUpperCase().indexOf("_OL") !== -1;
 
     // Strip any legacy config marker groups (from older exports) as a safety net
     removeConfigMarkers(doc);
@@ -112,6 +113,9 @@ function main() {
     cleanupUnwantedSwatches(doc);
     applyNamedStylesToAll(doc);
     convertFigmaSymbols(doc);
+
+    // ─── STEP 4b: Outline Strokes ───
+    // Handled natively in Figma before export via outlineStroke() API
 
     // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
     var cmykError = "";
@@ -605,6 +609,31 @@ function extractName(fullName, prefix) {
         return stylePart.replace(/_/g, " ");
     }
     return null;
+}
+
+function outlineAllStrokes(doc) {
+    // Illustrator's Object > Expand converts stroke attributes to filled path shapes.
+    // svgSimplifyStroke:false only affects complex strokes in Figma; simple strokes
+    // must be expanded inside Illustrator itself.
+    try {
+        app.selection = null;
+        var allItems = [];
+        collectAllItems(doc, allItems);
+        for (var i = 0; i < allItems.length; i++) {
+            var item = allItems[i];
+            if (!isValid(item)) continue;
+            try {
+                if (item.stroked && item.strokeColor && item.strokeWeight > 0) {
+                    item.selected = true;
+                }
+            } catch(e) {}
+        }
+        var sel = null; try { sel = app.activeDocument.selection; } catch(e) {}
+        if (sel && sel.length > 0) {
+            app.executeMenuCommand('expand'); // Object > Expand — strokes become filled paths
+        }
+        app.selection = null;
+    } catch(e) {}
 }
 
 function getOrCreateCharacterStyle(doc, name, sampleFrame) {

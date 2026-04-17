@@ -38,4 +38,4 @@ This document compiles potential advanced features and improvements to elevate t
 *   **Font Manifest Generator (`fonts.txt`):** The plugin could scan all text layers on export and dynamically bundle a `fonts.txt` inside the ZIP file. This serves as a checklist declaring exactly which font families/weights must be installed prior to opening the SVG to prevent "Missing Font" bugs in Illustrator.
 *   **Live Export Progress Bar:** Currently, the UI updates with the frame's name (e.g., "3/10 — Home Screen"). Implement a true visual loading bar protecting the user experience during large 40+ frame batch jobs.
 *   **Font Risk Warning System:** Implement a pre-export scanner verifying `node.characters` and throwing warnings explicitly highlighting specific proprietary fonts flagged during the audit.
-*   **Version Auto-Updater Trigger:** Build a minimal ping function retrieving version variables from the root repository notifying users immediately if they are running a deprecated version of the plugin.
+
