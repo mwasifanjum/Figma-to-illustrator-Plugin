@@ -6,8 +6,10 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Inter, -apple-system, sans-serif; font-size: 12px; background: #1e1e1e; color: #e5e5e5; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .title-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
-  .title { font-size: 14px; font-weight: 600; color: #fff; }
+  .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .title-group { display: flex; align-items: center; gap: 8px; }
+  .brand-icon { width: 22px; height: 22px; flex-shrink: 0; }
+  .title { font-size: 14px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
   .version { font-size: 10px; color: #666; margin-left: 6px; font-weight: 400; }
   .how-to-link { font-size: 11px; color: #0d99ff; text-decoration: underline; cursor: pointer; }
   .how-to-link:hover { color: #1aa8ff; }
@@ -119,14 +121,12 @@
 </div>
 
 <div class="content">
-  <div class="title-row">
-    <div>
-      <span class="title">Export to Illustrator</span>
-      <span class="version">v2.8.0</span>
+  <div id="frameInfo" class="frame-info empty">
+    <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
+      <span>◻</span><span id="frameName">No frames selected</span>
     </div>
     <div class="how-to-link" id="showHowTo">How to Use</div>
   </div>
-  <div id="frameInfo" class="frame-info empty"><span>◻</span><span id="frameName">No frames selected</span></div>
   
   <div class="section-title">Grid Configuration</div>
   <div class="grid-2">
