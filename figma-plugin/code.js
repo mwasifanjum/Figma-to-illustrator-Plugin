@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 320, height: 580, title: "Export to Illustrator" });
+figma.showUI(__html__, { width: 320, height: 750, title: "Export to Illustrator v2.8.0" });
 
 var CHUNK = 8192;
 
@@ -528,6 +528,11 @@ figma.ui.onmessage = async function(msg) {
           if (msg.widthUnit === "inch") targetWidthPoints = widthVal * 72;
           else if (msg.widthUnit === "cm") targetWidthPoints = widthVal * 28.34645;
           else if (msg.widthUnit === "mm") targetWidthPoints = widthVal * 2.83464;
+          else if (msg.widthUnit === "scale") {
+            // Special Case: "Multiplier" mode. We need the first node's width to establish a baseline if we want to use the generic loop logic
+            // but cleaner to just use the multiplier directly in the factor calculation later.
+            targetWidthPoints = (nodes[0] ? nodes[0].width : 1) * widthVal;
+          }
       }
       var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72); 
       var framesPerRow = parseInt(msg.framesPerRow) || 5;
@@ -581,18 +586,41 @@ figma.ui.onmessage = async function(msg) {
         totalH:Math.round(totalH), 
         fileName:pageName+".svg", 
         targetWidthPoints:targetWidthPoints,
-        colorMode: msg.colorMode
+        colorMode: msg.colorMode,
+        showFonts: true
       });
+
+      var activeFonts = {};
+      var missingFonts = [];
 
       var tempPage = figma.createPage();
       tempPage.name = "[Temp] Illustrator Export";
 
       for (var i = 0; i < nodes.length; i++) {
-        var node = nodes[i], ab = node.absoluteBoundingBox;
-        figma.ui.postMessage({type:"status", message:(i+1)+"/"+nodes.length+" — "+node.name});
+        var node = nodes[i];
+        figma.ui.postMessage({
+          type: "progress", 
+          current: i + 1, 
+          total: nodes.length, 
+          message: "Processing: " + node.name 
+        });
         
         var coords = gridCoords[i];
         var frameScaleFactor = coords.scale;
+
+        // Font scanning
+        var textNodesInFrame = [];
+        collectTextNodes(node, textNodesInFrame, {stripHidden: msg.stripHidden});
+        for (var tn = 0; tn < textNodesInFrame.length; tn++) {
+          var txt = textNodesInFrame[tn];
+          if (txt.fontName !== figma.mixed) {
+            var fKey = txt.fontName.family + " " + txt.fontName.style;
+            activeFonts[fKey] = true;
+          }
+          if (txt.hasMissingFont) {
+            missingFonts.push(txt.name + " (in " + node.name + ")");
+          }
+        }
 
         var processed = await processNode(node, i, {
           outlineText: msg.outlineText,
@@ -628,6 +656,30 @@ figma.ui.onmessage = async function(msg) {
       // Cleanup backstage page
       tempPage.remove();
 
+      var fontList = Object.keys(activeFonts).sort();
+      var fontManifest = "FONT MANIFEST - " + pageName + "\n";
+      fontManifest += "========================================\n\n";
+      fontManifest += "USED FONTS:\n";
+      if (fontList.length === 0) fontManifest += "- No text layers found.\n";
+      for (var fl = 0; fl < fontList.length; fl++) {
+        fontManifest += "- " + fontList[fl] + "\n";
+      }
+      
+      if (missingFonts.length > 0) {
+        fontManifest += "\n!!! WARNING: MISSING FONTS DETECTED !!!\n";
+        fontManifest += "Illustrator will substitute these fonts unless they are installed:\n";
+        for (var mf = 0; mf < missingFonts.length; mf++) {
+          fontManifest += "- " + missingFonts[mf] + "\n";
+        }
+      }
+
+      figma.ui.postMessage({
+        type: "export-complete", 
+        fontManifest: fontManifest,
+        hasMissingFonts: missingFonts.length > 0
+      });
+
+      figma.ui.postMessage({type:"status", message:"Finalizing ZIP package..."});
       figma.ui.postMessage({type:"export-end", totalW:Math.round(totalW), totalH:Math.round(totalH), frameCount:nodes.length, fileName:pageName+".svg"});
     } catch(err) {
       figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});

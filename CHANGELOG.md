@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-04-19
+
+### Added
+- **Live Progress Bar**: Real-time percentage and status updates during the export cycle.
+- **Font Manifest Generator**: Automatically creates `fonts.txt` in the ZIP root listing all used fonts.
+- **Font Risk Warning**: UI alert and manifest logging for missing fonts in the Figma document.
+- **Improved "How to Use" Guide**: A concise, 4-step modal for faster onboarding.
+- **Scale Multiplier**: New unit in Custom Width to allow scaling by a simple multiplier (e.g. 2x, 1.5x).
+- **Auto Layout Z-index Fix**: Resolved bug where outlined strokes shifted positions in Auto Layout stacks.
+
+### Changed
+- Increased UI window height to 750px for better visibility of status messages.
+
 ## [2.7.1] - 2026-04-17
 
 ### Fixed

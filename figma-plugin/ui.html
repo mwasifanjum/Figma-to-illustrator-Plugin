@@ -6,7 +6,26 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Inter, -apple-system, sans-serif; font-size: 12px; background: #1e1e1e; color: #e5e5e5; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .title-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
   .title { font-size: 14px; font-weight: 600; color: #fff; }
+  .version { font-size: 10px; color: #666; margin-left: 6px; font-weight: 400; }
+  .how-to-link { font-size: 11px; color: #0d99ff; text-decoration: underline; cursor: pointer; }
+  .how-to-link:hover { color: #1aa8ff; }
+  
+  /* Progress Bar */
+  .progress-container { display: none; background: #333; border-radius: 100px; height: 12px; position: relative; overflow: hidden; margin: 4px 0 8px 0; }
+  .progress-fill { background: #0d99ff; width: 0%; height: 100%; transition: width 0.3s ease; }
+  .progress-text { font-size: 10px; color: #999; text-align: center; margin-bottom: 2px; }
+
+  /* Modal Styles */
+  #howToModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; padding: 20px; box-sizing: border-box; }
+  .modal-content { background: #222; border: 1px solid #444; border-radius: 8px; height: 100%; overflow-y: auto; padding: 20px; color: #eee; font-size: 12px; line-height: 1.5; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #444; padding-bottom: 10px; margin-bottom: 15px; }
+  .modal-title { font-weight: 600; font-size: 14px; color: #fff; }
+  .close-modal { color: #888; font-size: 20px; cursor: pointer; line-height: 1; }
+  .close-modal:hover { color: #fff; }
+  .step-box { background: #1a1a1a; padding: 10px; border-radius: 4px; border-left: 3px solid #0d99ff; margin: 10px 0; }
+  
   .frame-info { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #ccc; min-height: 36px; display: flex; align-items: center; gap: 8px; }
   .frame-info.empty { color: #666; font-style: italic; }
   .legend { display: flex; flex-direction: column; gap: 4px; }
@@ -39,8 +58,39 @@
 </style>
 </head>
 <body>
+<div id="howToModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div class="modal-title">How to Use Export to Illustrator</div>
+      <div class="close-modal" id="closeModal">&times;</div>
+    </div>
+    <div class="step-box">
+      <strong>1. Export</strong><br>
+      Select frames and click Export. You'll get a ZIP file.
+    </div>
+    <div class="step-box">
+      <strong>2. Open SVG</strong><br>
+      Extract ZIP and open the <strong>SVG</strong> file in Adobe Illustrator.
+    </div>
+    <div class="step-box">
+      <strong>3. Run Script</strong><br>
+      In Illustrator, go to <strong>File > Scripts > Other Script...</strong> and select the <code>.jsx</code> file inside.
+    </div>
+    <div class="step-box">
+      <strong>4. Success</strong><br>
+      Wait for the script to finish—your artboards and text are ready!
+    </div>
+  </div>
+</div>
+
 <div class="content">
-  <div class="title">Export to Illustrator</div>
+  <div class="title-row">
+    <div>
+      <span class="title">Export to Illustrator</span>
+      <span class="version">v2.8.0</span>
+    </div>
+    <div class="how-to-link" id="showHowTo">How to Use</div>
+  </div>
   <div id="frameInfo" class="frame-info empty"><span>◻</span><span id="frameName">No frames selected</span></div>
   
   <div class="section-title">Grid Configuration</div>
@@ -80,6 +130,7 @@
         <option value="inch">Inches</option>
         <option value="cm">CM</option>
         <option value="mm">MM</option>
+        <option value="scale">Multiplier (x)</option>
       </select>
     </div>
   </div>
@@ -107,6 +158,12 @@
     <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
   </div>
   
+  <div id="progressArea" style="display: none;">
+    <div class="progress-text" id="progressText">Processing frames...</div>
+    <div class="progress-container" style="display: block;">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
   <div id="message" class="message"></div>
 </div>
 
@@ -122,20 +179,33 @@
   const messageEl = document.getElementById("message");
   const widthGroup = document.getElementById("widthGroup");
   const sizeMode = document.getElementById("scaleMode");
+  const showHowTo = document.getElementById("showHowTo");
+  const closeModal = document.getElementById("closeModal");
+  const howToModal = document.getElementById("howToModal");
+  const progressArea = document.getElementById("progressArea");
+  const progressFill = document.getElementById("progressFill");
+  const progressText = document.getElementById("progressText");
+
+  showHowTo.onclick = () => howToModal.style.display = "block";
+  closeModal.onclick = () => howToModal.style.display = "none";
 
   sizeMode.addEventListener('change', (e) => {
     widthGroup.style.display = e.target.value === 'fixed' ? 'block' : 'none';
   });
 
-  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [];
+  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [], fontManifest = "";
 
   function showMessage(text, type) {
     messageEl.className = "message " + type;
     messageEl.textContent = text;
     if (type === "success") setTimeout(() => { messageEl.className = "message"; }, 6000);
   }
-  function resetBtn() { btn.disabled = false; btn.textContent = "Export Selected as SVG"; }
-  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allFigmaMeta = []; }
+  function resetBtn() { 
+    btn.disabled = false; 
+    btn.textContent = "Export Selected as SVG"; 
+    progressArea.style.display = "none";
+  }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allFigmaMeta = []; fontManifest = ""; }
   function base64ToUint8(b64) {
     const bin = atob(b64); const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -165,6 +235,22 @@
                   folderName: msg.fileName.replace('.svg',''),
                   targetWidthPoints: msg.targetWidthPoints, colorMode: msg.colorMode,
                   scaleFactor: msg.scaleFactor || 1 };
+      progressArea.style.display = "block";
+      progressFill.style.width = "0%";
+    }
+
+    if (msg.type === "progress") {
+      const pct = Math.round((msg.current / msg.total) * 100);
+      progressFill.style.width = pct + "%";
+      progressText.textContent = msg.message;
+      btn.textContent = "Exporting (" + pct + "%)";
+    }
+
+    if (msg.type === "export-complete") {
+      fontManifest = msg.fontManifest;
+      if (msg.hasMissingFonts) {
+        showMessage("⚠️ Missing fonts detected. Check fonts.txt in ZIP.", "error");
+      }
     }
 
     if (msg.type === "status") { btn.disabled = true; btn.textContent = msg.message; }
@@ -345,6 +431,11 @@
         zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", jsxContent);
       }
 
+      // Add Font Manifest
+      if (fontManifest) {
+        zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
+      }
+
       try {
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
         const url = URL.createObjectURL(blob);
@@ -426,7 +517,7 @@ function main() {
 
     // ─── STEP 2: Create Artboards & Sort Layers ───
     var frameGroups = [];
-    centerArtwork(doc.layers[0]);
+    // centerArtwork(doc.layers[0]); // REMOVED: Artboards are centered natively in SVG. Invoking translate() corrupts SVG Clipping Masks and causes severe distortion.
     
     // First pass: look for groups with FRAME__ prefix (new export format)
     var hasPrefixedFrames = false;
@@ -859,8 +950,10 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     
     // ----- META DATA OVERRIDE -----
     if (meta) {
-        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE);
-        boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + 12;
+        var metaWidth = (meta.w * GLOBAL_FIGMA_SCALE);
+        // Ensure boxWidth is wide enough to contain ALL merged lines to prevent Illustrator overset 
+        boxWidth = Math.max(actualWidth + 2, metaWidth);
+        boxHeight = Math.max(safeNumber(pointFrame.height), (meta.h * GLOBAL_FIGMA_SCALE)) + 12;
         
         // Targeted Safety: Only widen big, right-aligned headers (100pt+)
         // This prevents overset text without affecting the rest of the layout.
@@ -871,14 +964,11 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             boxLeft = rightEdge - boxWidth;
         } else if (meta.a === "RIGHT") {
             var rightEdge = actualLeft + actualWidth;
-            boxWidth += 2; // Stable baseline buffer
             boxLeft = rightEdge - boxWidth;
         } else if (meta.a === "CENTER") {
             var centerPoint = actualLeft + (actualWidth / 2);
-            boxWidth += 2;
             boxLeft = centerPoint - (boxWidth / 2);
         } else {
-            boxWidth += 2;
             boxLeft = actualLeft;
         }
     }
