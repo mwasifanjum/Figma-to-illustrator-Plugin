@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 320, height: 750, title: "Export to Illustrator v2.8.0" });
+figma.showUI(__html__, { width: 320, height: 700, title: "Export to Illustrator v2.8.0" });
 
 var CHUNK = 8192;
 
