@@ -320,12 +320,25 @@ async function processNode(node, frameIndex, config) {
               var outlined = n.outlineStroke();
               
               if (outlined) {
-                // Ensure it gets reparented if Figma orphaned it or placed it on currentPage
-                if (n.parent && outlined.parent !== n.parent) {
-                  n.parent.appendChild(outlined);
-                  // Restore identical layout constraints for visual alignment
-                  outlined.x = oldX;
-                  outlined.y = oldY;
+                // Determine original node's true index perfectly in the layer stack
+                if (n.parent) {
+                  try {
+                    var index = n.parent.children.indexOf(n);
+                    if (index !== -1) {
+                      n.parent.insertChild(index + 1, outlined);
+                    } else if (outlined.parent !== n.parent) {
+                      n.parent.appendChild(outlined);
+                    }
+                  } catch(e) {
+                    if (outlined.parent !== n.parent) n.parent.appendChild(outlined);
+                  }
+                  
+                  // Inherit AutoLayout sizing constraints (Fill Container, etc.)
+                  try { if ("layoutAlign" in n) outlined.layoutAlign = n.layoutAlign; } catch(e){}
+                  try { if ("layoutGrow" in n) outlined.layoutGrow = n.layoutGrow; } catch(e){}
+
+                  // Restore identical layout absolute constraints for visual alignment
+                  try { outlined.x = oldX; outlined.y = oldY; } catch(e){}
                 }
                 
                 // Inherit name for SVG parsing algorithms
@@ -334,7 +347,7 @@ async function processNode(node, frameIndex, config) {
                 // Neutralize the original stroke so it doesn't double-layer
                 n.strokes = [];
                 if (!n.fills || n.fills.length === 0) {
-                  n.visible = false;
+                  n.visible = false; // AutoLayout will natively collapse it
                 }
               }
             }
