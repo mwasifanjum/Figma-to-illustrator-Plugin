@@ -152,57 +152,40 @@ function applyAllTags(svgString, frameNode) {
   return svgString;
 }
 
-function fixTextBoxes(svgString, frameNode, frameAbs) {
+// We no longer attempt to hack the SVG text nodes with fragile regex.
+// Figma's SVG exporter natively outputs text beautifully with proper inline styles.
+// We allow Illustrator to import it natively, and then use ExtendScript to reconstruct 
+// Area Text perfectly using the exact Figma bounding box data injected below.
+function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
   var textNodes = collectTextNodes(frameNode);
+  var prefix = (frameIndex !== undefined) ? ('f' + frameIndex + '_') : '';
+  
+  // Build Metadata for JSX to rebuild Area Boxes perfectly
+  var metaList = [];
   for (var i = 0; i < textNodes.length; i++) {
     var tn = textNodes[i], abs = tn.absoluteBoundingBox;
     if (!abs || !frameAbs) continue;
-    var x = Math.round(abs.x - frameAbs.x), y = Math.round(abs.y - frameAbs.y);
-    var svgId = tn.name, eid = escapeRegex(svgId);
-    var gOpenRe = new RegExp('<g\\b[^>]*\\bid="'+eid+'"[^>]*>');
-    var gMatch = svgString.match(gOpenRe);
-    if (!gMatch) continue;
-    var gStart = svgString.indexOf(gMatch[0]), gEnd = findClosingG(svgString, gStart);
-    if (gEnd <= gStart) continue;
-    var gc = svgString.slice(gStart, gEnd);
-    var allTspans = [], origTextAttrs = '', yFromFirst = y, sp = 0;
-    var fti = gc.indexOf('<text');
-    if (fti !== -1) {
-      var fte = gc.indexOf('>', fti), ftTag = gc.slice(fti, fte+1);
-      // Preserve ALL original <text> attributes (font-family, font-weight, font-size, fill, etc.)
-      // Only strip the ones we'll re-supply ourselves to avoid duplicates
-      origTextAttrs = ftTag
-        .replace(/^<text\s*/, '')          // remove "<text "
-        .replace(/\/?>$/, '')              // remove trailing > or />
-        .replace(/\s*\bid="[^"]*"/, '')    // remove id (we set ours)
-        .replace(/\s*\bx="[^"]*"/, '')     // remove x (we set ours)
-        .replace(/\s*\by="[^"]*"/, '')     // remove y (we set ours)
-        .replace(/\s*\btext-anchor="[^"]*"/, '') // remove text-anchor (we set ours)
-        .trim();
-      var ym = ftTag.match(/\by="([^"]*)"/); if (ym) yFromFirst = ym[1];
-    }
-    while (true) {
-      var ts = gc.indexOf('<tspan', sp); if (ts===-1) break;
-      var te = gc.indexOf('</tspan>', ts); if (te===-1) break;
-      te += 8; allTspans.push(gc.slice(ts, te)); sp = te;
-    }
-    if (allTspans.length === 0) continue;
-    var nodeAlign = "LEFT";
-    try { if (tn.textAlignHorizontal) nodeAlign = tn.textAlignHorizontal; } catch(e) {}
-    var textX = x, textAnchor = "", nodeW = Math.round(abs.width);
-    if (nodeAlign === "CENTER") {
-      textAnchor = "middle"; textX = Math.round(x + nodeW/2);
-      allTspans = allTspans.map(function(ts){return ts.replace(/\bx="[^"]*"/g,'x="'+textX+'"');});
-    } else if (nodeAlign === "RIGHT") {
-      textAnchor = "end"; textX = Math.round(x + nodeW);
-      allTspans = allTspans.map(function(ts){return ts.replace(/\bx="[^"]*"/g,'x="'+textX+'"');});
-    }
-    // Build attrs: our positional/id attrs first, then all preserved original attrs
-    var attrs = 'id="'+svgId+'" x="'+textX+'" y="'+yFromFirst+'"';
-    if (textAnchor) attrs += ' text-anchor="'+textAnchor+'"';
-    if (origTextAttrs) attrs += ' ' + origTextAttrs;
-    svgString = svgString.slice(0,gStart)+'<text '+attrs+'>'+allTspans.join('')+'</text>'+svgString.slice(gEnd);
+    var align = "LEFT";
+    try { if (tn.textAlignHorizontal) align = tn.textAlignHorizontal; } catch(e) {}
+    // We store a perfectly stripped ID as the key to prevent Illustrator from mismatching Mangled Names
+    var key = prefix + "TID_" + tn.id.replace(/[:;]/g, "_");
+    
+    metaList.push({
+      k: key,
+      x: abs.x - frameAbs.x,
+      y: abs.y - frameAbs.y,
+      w: abs.width,
+      h: abs.height,
+      a: align
+    });
   }
+  var encodedMeta = encodeURIComponent(JSON.stringify(metaList));
+  var svgCloseStart = svgString.lastIndexOf('</svg>');
+  if (svgCloseStart !== -1) {
+    var metaTag = '<text id="__FIGMA_META__" display="none">' + encodedMeta + '</text>';
+    svgString = svgString.slice(0, svgCloseStart) + metaTag + svgString.slice(svgCloseStart);
+  }
+  
   return svgString;
 }
 
@@ -273,13 +256,27 @@ async function processNode(node, frameIndex, config) {
   var frameAbs = node.absoluteBoundingBox;
   var maskClipIdx = 0;
 
-  var exportNode = node;
-  var isCloned = false;
+  // Unconditionally clone the node so we can safely mutate it (rename text layers)
+  // without creating unexpected UNDO history in the user's active document.
+  var exportNode = node.clone();
+  var isCloned = true;
+
+  // Guarantee 100% unique names for text layers so SVG ids never clash
+  // and metadata maps perfectly to the correct object in Illustrator.
+  function prepareTextNames(n) {
+    if (n.type === "TEXT") {
+      var base = n.name.replace(/[^a-zA-Z0-9_$]/g, "_");
+      n.name = "TID_" + n.id.replace(/:/g, "_") + "__" + base;
+    }
+    if ("children" in n) {
+      for (var i = 0; i < n.children.length; i++) {
+        prepareTextNames(n.children[i]);
+      }
+    }
+  }
+  prepareTextNames(exportNode);
 
   if (config.outlineStrokes) {
-    exportNode = node.clone();
-    isCloned = true;
-
     function detachAndOutline(n) {
       if (n.type === "INSTANCE") {
         try { n = n.detachInstance(); } catch(e) {}
@@ -338,13 +335,14 @@ async function processNode(node, frameIndex, config) {
   
   var svgString = bytesToString(svgBytes);
   
+  // Inject metadata for JSX, but leave the native SVG text structure untouched
+  svgString = injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
+  svgString = applyAllTags(svgString, node);
+  svgString = fixMissingFillNone(svgString);
+
   if (isCloned) {
     exportNode.remove();
   }
-
-  svgString = fixTextBoxes(svgString, node, frameAbs);
-  svgString = applyAllTags(svgString, node);
-  svgString = fixMissingFillNone(svgString);
 
   var rasterNodes = collectRasterNodes(node, config);
   var imageFiles = [], rasterCount = 0;

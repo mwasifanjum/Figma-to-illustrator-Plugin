@@ -163,7 +163,8 @@
       zip = new JSZip();
       svgMeta = { totalW: msg.totalW, totalH: msg.totalH, fileName: msg.fileName,
                   folderName: msg.fileName.replace('.svg',''),
-                  targetWidthPoints: msg.targetWidthPoints, colorMode: msg.colorMode };
+                  targetWidthPoints: msg.targetWidthPoints, colorMode: msg.colorMode,
+                  scaleFactor: msg.scaleFactor || 1 };
     }
 
     if (msg.type === "status") { btn.disabled = true; btn.textContent = msg.message; }
@@ -173,6 +174,8 @@
 
       const prefix = 'f' + msg.index + '_';
       const scaleFactor = msg.scaleFactor || 1;
+      // Store scaleFactor for __FIGMA_SCALE__ tag (use the first frame's value)
+      if (!svgMeta.scaleFactor || svgMeta.scaleFactor === 1) svgMeta.scaleFactor = scaleFactor;
       const scaledOffsetX = Math.round(msg.offsetX); // Grid coordinates are already scaled
       const scaledOffsetY = Math.round(msg.offsetY);
       const scaledFrameW = Math.round(msg.frameW * scaleFactor);
@@ -204,6 +207,69 @@
       }
 
       if (msg.defs) svgDefs.push(ns(msg.defs));
+
+      var parser = new DOMParser();
+      var doc = parser.parseFromString("<svg xmlns='http://www.w3.org/2000/svg'>" + msg.content + "</svg>", "image/svg+xml");
+      var groups = doc.querySelectorAll('g[id*="TID_"]');
+      for (var i = 0; i < groups.length; i++) {
+          var g = groups[i];
+          var texts = [];
+          for (var c = 0; c < g.childNodes.length; c++) {
+              if (g.childNodes[c].nodeName === "text") texts.push(g.childNodes[c]);
+          }
+          if (texts.length > 1) {
+              var tspans = [];
+              for (var tIdx = 0; tIdx < texts.length; tIdx++) {
+                  var t = texts[tIdx];
+                  var children = t.querySelectorAll('tspan');
+                  if (children.length === 0 && t.textContent.trim()) {
+                      var dummy = doc.createElementNS("http://www.w3.org/2000/svg", "tspan");
+                      dummy.textContent = t.textContent;
+                      dummy.setAttribute('x', t.getAttribute('x') || "0");
+                      dummy.setAttribute('y', t.getAttribute('y') || "0");
+                      tspans.push({ node: dummy, parent: t, x: parseFloat(t.getAttribute('x')||0), y: parseFloat(t.getAttribute('y')||0) });
+                  } else {
+                      for(var cIdx=0; cIdx<children.length; cIdx++) {
+                          var span = children[cIdx];
+                          tspans.push({ node: span, parent: t, x: parseFloat(span.getAttribute('x')||0), y: parseFloat(span.getAttribute('y')||0) });
+                      }
+                  }
+              }
+              
+              tspans.sort(function(a,b) {
+                  var yDiff = a.y - b.y;
+                  if (Math.abs(yDiff) > 5) return yDiff; 
+                  return a.x - b.x; 
+              });
+              
+              var newText = doc.createElementNS("http://www.w3.org/2000/svg", "text");
+              var firstText = texts[0];
+              for(var attrIdx=0; attrIdx<firstText.attributes.length; attrIdx++) {
+                  var attr = firstText.attributes[attrIdx];
+                  if (attr.name !== 'fill' && attr.name !== 'x' && attr.name !== 'y') {
+                      newText.setAttribute(attr.name, attr.value);
+                  }
+              }
+              
+              for(var sIdx=0; sIdx<tspans.length; sIdx++) {
+                  var item = tspans[sIdx];
+                  var span = item.node.cloneNode(true);
+                  if (item.parent.hasAttribute('fill')) {
+                      span.setAttribute('fill', item.parent.getAttribute('fill'));
+                  }
+                  if (item.parent.hasAttribute('class')) {
+                      span.setAttribute('class', item.parent.getAttribute('class'));
+                  }
+                  newText.appendChild(span);
+              }
+              
+              for (var tx = 0; tx < texts.length; tx++) {
+                  g.removeChild(texts[tx]);
+              }
+              g.appendChild(newText);
+          }
+      }
+      msg.content = doc.documentElement.innerHTML;
 
       const group =
         '<g id="' + msg.safeId + '" transform="translate(' + scaledOffsetX + ',' + scaledOffsetY + ') scale(' + scaleFactor + ')">\n' +
@@ -242,7 +308,9 @@
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
         ' width="' + canvasW + '" height="' + canvasH + '"' +
         ' viewBox="' + (-halfW) + ' ' + (-halfH) + ' ' + canvasW + ' ' + canvasH + '">\n' +
-        mergedDefs + '\n' + svgGroups.join('\n') + '\n</svg>';
+        mergedDefs + '\n' +
+        '<text id="__FIGMA_SCALE__" display="none">' + svgMeta.scaleFactor + '</text>\n' +
+        svgGroups.join('\n') + '\n</svg>';
 
       // Sanitize: fix any bare & in attribute values that would break XML parsing
       // (e.g. font-family="AT&T Font" → font-family="AT&amp;T Font")
@@ -322,7 +390,7 @@ function main() {
         alert("Please open the exported SVG file first.");
         return;
     }
-
+    
     var doc = app.activeDocument;
 
     // ─── STEP 1: Detect CMYK Config via Filename ───
@@ -338,7 +406,7 @@ function main() {
     // ─── STEP 2: Create Artboards & Sort Layers ───
     var frameGroups = [];
     centerArtwork(doc.layers[0]);
-
+    
     // First pass: look for groups with FRAME__ prefix (new export format)
     var hasPrefixedFrames = false;
     for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
@@ -354,7 +422,7 @@ function main() {
         var item = doc.layers[0].pageItems[i];
         // Skip config marker groups
         if (item.name && item.name.indexOf("__CONFIG_") === 0) continue;
-
+        
         var isFrame = hasPrefixedFrames
             ? (item.typename === "GroupItem" && item.name.indexOf("FRAME__") === 0)
             : (item.typename === "GroupItem");
@@ -362,7 +430,7 @@ function main() {
         if (isFrame) {
             var rawName = item.name.replace(/^FRAME__/, "").replace(/__SYMBOL__$/, "");
             var frameData = { item: item, width: 0, height: 0, x: 0, y: 0, found: false, name: rawName };
-
+            
             if (item.pageItems.length > 0) {
                 var clipGroup = item.pageItems[0];
                 if (clipGroup.typename === "GroupItem" && clipGroup.pageItems.length > 0) {
@@ -411,10 +479,11 @@ function main() {
     try {
         doc.artboards[0].artboardRect = clampRect(firstFrame.x, firstFrame.y + firstFrame.height, firstFrame.x + firstFrame.width, firstFrame.y);
     } catch(e) {
+        // Fallback: reset artboard to a safe default size at origin
         doc.artboards[0].artboardRect = clampRect(0, firstFrame.height, firstFrame.width, 0);
     }
     doc.artboards[0].name = firstFrame.name;
-
+    
     // Distribute into dedicated Layers intelligently
     var bgLayer = doc.layers[0];
     bgLayer.name = firstFrame.name + " Content";
@@ -426,6 +495,7 @@ function main() {
         try {
             doc.artboards.add(clampRect(frame.x, frame.y + frame.height, frame.x + frame.width, frame.y));
         } catch(e) {
+            // If artboard creation fails, try at origin offset
             try { doc.artboards.add(clampRect(0, (i + 1) * frame.height, frame.width, i * frame.height)); } catch(e2) {}
         }
         try { doc.artboards[i].name = frame.name; } catch(e) {}
@@ -439,7 +509,7 @@ function main() {
 
     // ─── STEP 3: Merge Text Frames ───
     mergeTextFrames(doc);
-
+    
     // ─── STEP 4: Reconstruction ───
     cleanupUnwantedSwatches(doc);
     applyNamedStylesToAll(doc);
@@ -516,8 +586,43 @@ function removeConfigMarkers(container) {
     } catch(e) {}
 }
 
+// ─── FIGMA METADATA EXTRACTOR ───
+var FIGMA_META_MAP = {};
+var GLOBAL_FIGMA_SCALE = 1;
+
+function extractFigmaMeta(doc) {
+    try {
+        var scaleFrame = doc.textFrames.getByName("__FIGMA_SCALE__");
+        GLOBAL_FIGMA_SCALE = parseFloat(scaleFrame.contents) || 1;
+        try { scaleFrame.remove(); } catch(e) {}
+    } catch(e) {}
+
+    try {
+        for (var i = doc.textFrames.length - 1; i >= 0; i--) {
+            var tf = doc.textFrames[i];
+            var tfn = "";
+            try { tfn = tf.name || ""; } catch(e) {}
+            // Match by name suffix (Illustrator prepends frame prefix like f0_, f1_)
+            // or by content pattern (URL-encoded JSON array with "k" key)
+            if (tfn.indexOf("__FIGMA_META__") > -1 || tf.contents.indexOf('%5B%7B%22k%22') > -1 || tf.contents.indexOf('%5B%7B%22n%22') > -1) {
+                try {
+                    var decoded = decodeURIComponent(tf.contents);
+                    var dataList = eval("(" + decoded + ")");
+                    for (var j = 0; j < dataList.length; j++) {
+                        var d = dataList[j];
+                        var key = d.k || d.n || "";
+                        if (key) FIGMA_META_MAP[key] = d;
+                    }
+                } catch(e) {}
+                try { tf.remove(); } catch(e) {}
+            }
+        }
+    } catch(e) {}
+}
+
 function mergeTextFrames(doc) {
     app.coordinateSystem = CoordinateSystem.ARTBOARDCOORDINATESYSTEM;
+    extractFigmaMeta(doc);
     var allGroups = [];
     collectGroups(doc, allGroups);
     for (var i = allGroups.length - 1; i >= 0; i--) processGroup(allGroups[i], doc);
@@ -526,7 +631,7 @@ function mergeTextFrames(doc) {
 function convertFigmaSymbols(doc) {
     var allGroups = [];
     collectGroups(doc, allGroups);
-    var symbolMap = {};
+    var symbolMap = {}; 
     for(var i=allGroups.length-1; i>=0; i--) {
         var g = allGroups[i];
         if (g.name && g.name.indexOf("__SYMBOL__") !== -1) {
@@ -574,42 +679,39 @@ function collectGroups(container, result) {
     } catch(e) {}
 }
 
-function getAlignFromName(name) {
-    if (!name) return null;
-    var up = name.toUpperCase();
-    if (up.indexOf("__ALIGN_CENTER") !== -1) return "CENTER";
-    if (up.indexOf("__ALIGN_RIGHT") !== -1) return "RIGHT";
+// getAlignFromName and fitAreaTextToAlignment have been removed and replaced by FIGMA_META_MAP driven assignment.
+
+function unescapeAIName(name) {
+    if (!name) return "";
+    return name.replace(/_x5F_/g, "_").replace(/_x3B_/g, "_").replace(/_x(?:[0-9A-Fa-f]{2})_/g, "_");
+}
+
+function findMeta(tfName, groupName) {
+    var nm = unescapeAIName(tfName);
+    var groupNm = unescapeAIName(groupName);
+    for (var key in FIGMA_META_MAP) {
+        if ((nm && nm.indexOf(key) > -1) || (groupNm && groupNm.indexOf(key) > -1)) {
+            return FIGMA_META_MAP[key];
+        }
+    }
     return null;
 }
 
 function processGroup(group, doc) {
     if (!isValid(group)) return;
-    var groupName = "";
-    try { groupName = group.name || ""; } catch (e) { }
-    var align = getAlignFromName(groupName);
-
-    var groupCenterX = 0;
-    try { groupCenterX = group.left + (group.width / 2); } catch (e) { }
-    var groupRight = 0;
-    try { groupRight = group.left + group.width; } catch (e) { }
-    var groupBounds = { left: 0, top: 0, width: 0, height: 0 };
-    try { groupBounds.left = group.left; } catch (e) { }
-    try { groupBounds.top = group.top; } catch (e) { }
-    try { groupBounds.width = group.width; } catch (e) { }
-    try { groupBounds.height = group.height; } catch (e) { }
-
+    
     var items = [];
     for (var i = 0; i < group.pageItems.length; i++) {
         if (isValid(group.pageItems[i])) items.push(group.pageItems[i]);
     }
 
-    var allText = items.length >= 2;
+    var allText = (items.length >= 2);
     for (var j = 0; j < items.length; j++) {
         if (items[j].typename !== "TextFrame") { allText = false; break; }
     }
 
     if (allText) {
-        // Collect __STYLE__ tag from any item before merge — topmost may not carry it
+        // Collect __STYLE__ tag from any item before merge
         var inheritedStyle = "";
         for (var jj = 0; jj < items.length; jj++) {
             try {
@@ -618,51 +720,57 @@ function processGroup(group, doc) {
             } catch(e) {}
         }
 
-        items.sort(function (a, b) { return b.top - a.top; });
+        // Illustrator's importer may split styled text inside a `<g>` into multiple TextFrames.
+        // We sort them intuitively (top-to-bottom, then left-to-right) and merge them perfectly.
+        items.sort(function (a, b) {
+            var yDiff = b.top - a.top; 
+            if (Math.abs(yDiff) > 5) return yDiff;
+            return a.left - b.left; 
+        });
+        
         var target = items[0];
+        var lastTop = target.top;
         try { target.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { return; }
 
         for (var k = 1; k < items.length; k++) {
             var src = items[k];
             if (!isValid(src)) continue;
             try {
-                src.textRange.contents = "\r" + src.textRange.contents;
+                if (Math.abs(lastTop - src.top) > 5) {
+                    src.textRange.contents = "\r" + src.textRange.contents;
+                }
+                lastTop = src.top;
+                
+                // move() preserves character-level styling exactly!
                 src.textRange.move(target, ElementPlacement.PLACEATEND);
                 src.remove();
             } catch (e) { }
         }
 
-        // Inject inherited __STYLE__ into target name if it's missing
         try {
             if (inheritedStyle && (target.name || "").indexOf("__STYLE_") === -1) {
                 target.name = target.name + inheritedStyle;
             }
         } catch(e) {}
+        
+        var meta = findMeta(target.name || "", group.name || "");
+        var areaFrame = rebuildAsAreaText(doc, group, target, meta);
 
-        if (align) {
-            try {
-                var areaFrame = rebuildAsAreaText(doc, group, target, groupBounds);
-                applyParagraphJustification(areaFrame, align);
-                fitAreaTextToAlignment(areaFrame, align, groupCenterX, groupRight);
-                var tag = (align === "CENTER") ? "__ALIGN_CENTER" : "__ALIGN_RIGHT";
-                if (areaFrame.name.toUpperCase().indexOf(tag) === -1) areaFrame.name += tag;
-            } catch (e) { }
-        }
         if (isValid(group)) { try { group.remove(); } catch (e) { } }
-    } else if (align) {
+        
+    } else {
+        // For groups with mixed content, or single text frames wrapped in a group
         var frames = [];
         collectTextFrames(group, frames);
         for (var fi = 0; fi < frames.length; fi++) {
             var tf = frames[fi];
-            try {
-                var tfBounds = { left: tf.left, top: tf.top, width: tf.width, height: tf.height };
-                var areaFrame = rebuildAsAreaText(doc, group, tf, tfBounds);
-                applyParagraphJustification(areaFrame, align);
-                fitAreaTextToAlignment(areaFrame, align, groupCenterX, groupRight);
-                var tag = (align === "CENTER") ? "__ALIGN_CENTER" : "__ALIGN_RIGHT";
-                if (areaFrame.name.toUpperCase().indexOf(tag) === -1) areaFrame.name += tag;
-            } catch (e) {
-                repositionPointText(tf, align, groupCenterX, groupRight);
+            
+            // Illustrator applies the SVG <g id="..."> to the GroupItem, not the TextFrame inside it.
+            // If the text frame has no name, we must check its parent group's name.
+            var meta = findMeta(tf.name || "", group.name || "");
+            
+            if (meta) {
+                var areaFrame = rebuildAsAreaText(doc, group, tf, meta);
             }
         }
     }
@@ -677,21 +785,32 @@ function collectTextFrames(container, result) {
     }
 }
 
-function repositionPointText(textFrame, align, groupCenterX, groupRight) {
-    if (!isValid(textFrame)) return;
-    try {
-        var w = textFrame.width;
-        if (align === "CENTER") textFrame.left = groupCenterX - (w / 2);
-        else if (align === "RIGHT") textFrame.left = groupRight - w;
-    } catch (e) { }
-}
-
-function rebuildAsAreaText(doc, group, pointFrame, bounds) {
+function rebuildAsAreaText(doc, group, pointFrame, meta) {
     if (!isValid(pointFrame)) return pointFrame;
-    var boxLeft = bounds.left;
-    var boxTop = bounds.top;
-    var boxWidth = Math.max(bounds.width, safeNumber(pointFrame.width)) + 2;
-    var boxHeight = Math.max(bounds.height, safeNumber(pointFrame.height)) + 6;
+    
+    var boxLeft = pointFrame.left;
+    var boxTop = pointFrame.top;
+    var boxWidth = safeNumber(pointFrame.width) + 2;
+    var boxHeight = safeNumber(pointFrame.height) + 6;
+    
+    // ----- META DATA OVERRIDE -----
+    if (meta) {
+        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE) + 2; // small epsilon for anti-aliasing diffs
+        boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + 8;
+        
+        // Align the new Area Text bounding box perfectly over the visual point
+        if (meta.a === "RIGHT") {
+            var rightEdge = pointFrame.left + pointFrame.width;
+            boxLeft = rightEdge - boxWidth;
+        } else if (meta.a === "CENTER") {
+            var centerPoint = pointFrame.left + (pointFrame.width / 2);
+            boxLeft = centerPoint - (boxWidth / 2);
+        } else {
+            boxLeft = pointFrame.left; // Left aligned
+        }
+    }
+    // ------------------------------
+
     var areaFrame = null;
     var textPath = null;
     try {
@@ -702,6 +821,9 @@ function rebuildAsAreaText(doc, group, pointFrame, bounds) {
         try { areaFrame.name = pointFrame.name; } catch (e) { }
         pointFrame.textRange.move(areaFrame, ElementPlacement.PLACEATEND);
         pointFrame.remove();
+        
+        if (meta && meta.a) applyParagraphJustification(areaFrame, meta.a);
+        
         return areaFrame;
     } catch (e) {
         if (isValid(areaFrame)) try { areaFrame.remove(); } catch (e) { }
@@ -710,23 +832,26 @@ function rebuildAsAreaText(doc, group, pointFrame, bounds) {
     areaFrame = pointFrame;
     try { areaFrame = pointFrame.convertPointObjectToAreaObject(); } catch (e) { }
     try { areaFrame.left = boxLeft; areaFrame.top = boxTop; } catch (e) { }
+    if (meta && meta.a) applyParagraphJustification(areaFrame, meta.a);
     return areaFrame;
 }
 
 function applyParagraphJustification(textFrame, align) {
     if (!isValid(textFrame)) return;
-    var just = (align === "CENTER") ? Justification.CENTER : Justification.RIGHT;
+    var just = Justification.LEFT;
+    if (align === "CENTER") just = Justification.CENTER;
+    if (align === "RIGHT") just = Justification.RIGHT;
+    if (align === "JUSTIFIED") just = Justification.FULLJUSTIFY;
+    
     try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
-    try { for (var i = 0; i < textFrame.paragraphs.length; i++) textFrame.paragraphs[i].paragraphAttributes.justification = just; } catch (e) { }
-}
-
-function fitAreaTextToAlignment(textFrame, align, groupCenterX, groupRight) {
-    if (!isValid(textFrame)) return;
-    try {
-        if (align === "CENTER") textFrame.left = groupCenterX - (textFrame.width / 2);
-        else if (align === "RIGHT") textFrame.left = groupRight - textFrame.width;
+    try { 
+        for (var i = 0; i < textFrame.paragraphs.length; i++) {
+            textFrame.paragraphs[i].paragraphAttributes.justification = just; 
+        }
     } catch (e) { }
 }
+
+// fitAreaTextToAlignment removed
 
 function safeNumber(value) { return (typeof value !== "number" || isNaN(value)) ? 0 : value; }
 
@@ -755,6 +880,7 @@ function cleanupUnwantedSwatches(doc) {
         } catch(e) {}
     }
 }
+
 function getColorIdentifier(color) {
     if (!color) return null;
     if (color.typename === "RGBColor") {
@@ -863,7 +989,9 @@ function applyNamedStylesToAll(doc) {
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
             var styleName = extractName(itemName, "__STYLE_");
             if (!styleName) {
-                // Walk ancestor chain
+                // Walk ancestor chain — Illustrator nests text inside several
+                // wrapper <g>s (clip groups, style groups). The __STYLE_ tag may be
+                // anywhere up the tree, not just on the immediate parent.
                 var p = item.parent, depth = 0;
                 while (p && depth < 12) {
                     try {
@@ -962,6 +1090,9 @@ function extractName(fullName, prefix) {
 }
 
 function outlineAllStrokes(doc) {
+    // Illustrator's Object > Expand converts stroke attributes to filled path shapes.
+    // svgSimplifyStroke:false only affects complex strokes in Figma; simple strokes
+    // must be expanded inside Illustrator itself.
     try {
         app.selection = null;
         var allItems = [];
@@ -977,7 +1108,7 @@ function outlineAllStrokes(doc) {
         }
         var sel = null; try { sel = app.activeDocument.selection; } catch(e) {}
         if (sel && sel.length > 0) {
-            app.executeMenuCommand('expand');
+            app.executeMenuCommand('expand'); // Object > Expand — strokes become filled paths
         }
         app.selection = null;
     } catch(e) {}

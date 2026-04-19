@@ -207,8 +207,32 @@ function removeConfigMarkers(container) {
     } catch(e) {}
 }
 
+// ─── FIGMA METADATA EXTRACTOR ───
+var FIGMA_META_MAP = {};
+
+function extractFigmaMeta(doc) {
+    try {
+        for (var i = doc.textFrames.length - 1; i >= 0; i--) {
+            var tf = doc.textFrames[i];
+            if (tf.name === "__FIGMA_META__" || tf.contents.indexOf('%5B%7B%22n%22') > -1) {
+                try {
+                    // ExtendScript eval for decoding JSON
+                    var decoded = decodeURIComponent(tf.contents);
+                    var dataList = eval("(" + decoded + ")");
+                    for (var k = 0; k < dataList.length; k++) {
+                        var d = dataList[k];
+                        FIGMA_META_MAP[d.n] = d; 
+                    }
+                } catch(e) {}
+                tf.remove();
+            }
+        }
+    } catch(e) {}
+}
+
 function mergeTextFrames(doc) {
     app.coordinateSystem = CoordinateSystem.ARTBOARDCOORDINATESYSTEM;
+    extractFigmaMeta(doc);
     var allGroups = [];
     collectGroups(doc, allGroups);
     for (var i = allGroups.length - 1; i >= 0; i--) processGroup(allGroups[i], doc);
@@ -383,6 +407,23 @@ function rebuildAsAreaText(doc, group, pointFrame, bounds) {
     var boxTop = bounds.top;
     var boxWidth = Math.max(bounds.width, safeNumber(pointFrame.width)) + 2;
     var boxHeight = Math.max(bounds.height, safeNumber(pointFrame.height)) + 6;
+    
+    // ----- META DATA OVERRIDE -----
+    var meta = null;
+    try {
+        var nm = pointFrame.name || "";
+        var baseName = nm.replace(/__ALIGN_RIGHT|__ALIGN_CENTER|__STYLE_[A-Za-z0-9_]+/g, "");
+        meta = FIGMA_META_MAP[nm] || FIGMA_META_MAP[baseName];
+    } catch(e) {}
+    
+    if (meta) {
+        boxWidth = meta.w + 2; // small epsilon for rendering differences
+        boxHeight = meta.h + 8;
+        if (meta.a === "RIGHT") boxLeft = pointFrame.left - boxWidth;
+        else if (meta.a === "CENTER") boxLeft = pointFrame.left - (boxWidth / 2);
+    }
+    // ------------------------------
+
     var areaFrame = null;
     var textPath = null;
     try {

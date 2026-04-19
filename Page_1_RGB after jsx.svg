@@ -1,0 +1,912 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 792 445.5">
+  <!-- Generator: Adobe Illustrator 30.3.0, SVG Export Plug-In . SVG Version: 2.1.3 Build 182)  -->
+  <defs>
+    <style>
+      .st0 {
+        clip-path: url(#clippath-6);
+      }
+
+      .st1 {
+        clip-path: url(#clippath-7);
+      }
+
+      .st2 {
+        fill: #1c8e10;
+      }
+
+      .st3 {
+        fill: #005adf;
+        font-family: Inter-Medium, Inter;
+      }
+
+      .st3, .st4, .st5, .st6, .st7, .st8, .st9, .st10, .st11, .st12, .st13, .st14, .st15 {
+        isolation: isolate;
+      }
+
+      .st3, .st5, .st16, .st17 {
+        font-weight: 500;
+      }
+
+      .st3, .st18, .st19 {
+        font-size: 12.4px;
+        letter-spacing: 0em;
+      }
+
+      .st20 {
+        fill: #f20000;
+      }
+
+      .st21 {
+        clip-path: url(#clippath-4);
+      }
+
+      .st22 {
+        mask: url(#mask-1);
+      }
+
+      .st4, .st7, .st23, .st11, .st15 {
+        font-family: AktivGrotesk-Regular, 'Aktiv Grotesk';
+      }
+
+      .st4, .st7, .st15 {
+        fill: #566232;
+      }
+
+      .st4, .st13 {
+        font-size: 8.2px;
+      }
+
+      .st24, .st25 {
+        fill: #fc1022;
+      }
+
+      .st26 {
+        fill: #07723a;
+      }
+
+      .st27 {
+        fill: #00534e;
+      }
+
+      .st28 {
+        clip-path: url(#clippath-9);
+      }
+
+      .st29 {
+        fill: #053768;
+      }
+
+      .st30 {
+        clip-path: url(#clippath-10);
+      }
+
+      .st31 {
+        fill: #ea0004;
+      }
+
+      .st32, .st33, .st34, .st35, .st10, .st18, .st14, .st36 {
+        fill: #fff;
+      }
+
+      .st33, .st8, .st35, .st12, .st36 {
+        font-weight: 300;
+      }
+
+      .st33, .st16 {
+        font-size: 24.8px;
+        letter-spacing: 0em;
+      }
+
+      .st33, .st35, .st36 {
+        font-family: Inter-Light, Inter;
+      }
+
+      .st37 {
+        mask: url(#mask);
+      }
+
+      .st38 {
+        fill: #2c2c6f;
+      }
+
+      .st39 {
+        fill: #062572;
+      }
+
+      .st5 {
+        font-size: 48.3px;
+        letter-spacing: 0em;
+      }
+
+      .st5, .st16, .st19, .st13, .st40, .st17 {
+        fill: #124a45;
+      }
+
+      .st5, .st16, .st17 {
+        font-family: PlusJakartaSans-Medium, 'Plus Jakarta Sans';
+      }
+
+      .st41 {
+        fill: #fc9130;
+      }
+
+      .st34, .st25 {
+        fill-rule: evenodd;
+      }
+
+      .st42 {
+        fill: #c60540;
+      }
+
+      .st6 {
+        font-family: AktivGroteskCd-Regular, 'Aktiv Grotesk Cd';
+        font-size: 49.5px;
+        letter-spacing: 0em;
+      }
+
+      .st6, .st23, .st11 {
+        fill: #2a371d;
+      }
+
+      .st43 {
+        clip-path: url(#clippath-11);
+      }
+
+      .st44 {
+        fill: #eb7400;
+      }
+
+      .st45 {
+        fill: none;
+      }
+
+      .st7, .st15 {
+        font-size: 5.8px;
+      }
+
+      .st8 {
+        letter-spacing: 0em;
+      }
+
+      .st8, .st12 {
+        fill: #865937;
+        font-family: AktivGrotesk-Light, 'Aktiv Grotesk';
+        font-size: 29.7px;
+      }
+
+      .st46 {
+        fill: #02471e;
+      }
+
+      .st47 {
+        fill: #e50303;
+      }
+
+      .st23 {
+        font-size: 10.7px;
+        letter-spacing: 0em;
+      }
+
+      .st48 {
+        clip-path: url(#clippath-1);
+      }
+
+      .st49 {
+        fill: #dfa45e;
+      }
+
+      .st50 {
+        fill: #ffbe29;
+      }
+
+      .st51 {
+        clip-path: url(#clippath-5);
+      }
+
+      .st52 {
+        fill: #f0c71c;
+        fill-opacity: .7;
+      }
+
+      .st53 {
+        clip-path: url(#clippath-8);
+      }
+
+      .st35 {
+        font-size: 14.8px;
+        letter-spacing: 0em;
+      }
+
+      .st10 {
+        font-size: 6.6px;
+      }
+
+      .st10, .st18, .st14 {
+        font-family: Inter-Regular, Inter;
+      }
+
+      .st54 {
+        clip-path: url(#clippath-3);
+      }
+
+      .st55 {
+        fill: #8d153a;
+      }
+
+      .st11 {
+        font-size: 16.5px;
+        letter-spacing: 0em;
+      }
+
+      .st56 {
+        clip-path: url(#clippath-12);
+      }
+
+      .st57 {
+        clip-path: url(#clippath-14);
+      }
+
+      .st12 {
+        letter-spacing: 0em;
+      }
+
+      .st58 {
+        fill: #dc143c;
+      }
+
+      .st59 {
+        fill: #d30d33;
+      }
+
+      .st60 {
+        fill: #f0e8da;
+      }
+
+      .st61 {
+        fill: #25603c;
+      }
+
+      .st62 {
+        font-family: MyriadPro-Regular, 'Myriad Pro';
+      }
+
+      .st63 {
+        fill: #566232;
+      }
+
+      .st64 {
+        fill: #000075;
+      }
+
+      .st13, .st65 {
+        font-family: PlusJakartaSans-Regular, 'Plus Jakarta Sans';
+      }
+
+      .st14 {
+        font-size: 4.9px;
+        letter-spacing: .2em;
+      }
+
+      .st66 {
+        fill: #2c2c6f;
+      }
+
+      .st67 {
+        fill: #134944;
+      }
+
+      .st68 {
+        clip-path: url(#clippath-2);
+      }
+
+      .st69 {
+        fill: #003893;
+      }
+
+      .st70 {
+        clip-path: url(#clippath-13);
+      }
+
+      .st36 {
+        font-size: 38.7px;
+        letter-spacing: 0em;
+      }
+
+      .st71 {
+        fill: #fffde9;
+      }
+
+      .st72 {
+        clip-path: url(#clippath);
+      }
+
+      .st17 {
+        font-size: 14.8px;
+        letter-spacing: 0em;
+      }
+
+      .st73 {
+        fill: #ffce00;
+      }
+
+      .st15 {
+        letter-spacing: 0em;
+      }
+
+      .st74 {
+        fill: #002387;
+      }
+    </style>
+    <clipPath id="clippath">
+      <rect class="st45" x="864" width="792" height="445.5"/>
+    </clipPath>
+    <clipPath id="clippath-1">
+      <rect class="st45" x="1599.1" y="410" width="17.3" height="17.3"/>
+    </clipPath>
+    <clipPath id="clippath-2">
+      <rect class="st45" x="912.5" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <mask id="mask" x="903" y="-162.6" width="1317.5" height="396.7" maskUnits="userSpaceOnUse">
+      <g id="f1_mask0_292_4311">
+        <g id="f1_clippath">
+          <path id="f1_Vector_30" class="st32" d="M2220-143.4c-.7-3.6-2.2-6.9-4.4-9.7-.5-.6-1-1.2-1.5-1.8-1.8-1.9-3.8-3.6-6.1-4.8-3.4-1.9-7.3-2.9-11.5-2.9s-8,1.1-11.5,2.9c-1.3.7-2.6,1.6-3.7,2.5-.5.5-1.1.9-1.6,1.4-.3.3-.6.6-.8.9-.5.6-1,1.2-1.5,1.8-2.1,2.8-3.6,6.1-4.4,9.7-.3,1.6-.5,3.2-.5,4.8s.2,3.3.5,4.8c.7,3.6,2.2,6.9,4.4,9.7.5.6,1,1.2,1.5,1.8.3.3.5.6.8.9.5.5,1,1,1.6,1.4,1.2,1,2.4,1.8,3.7,2.5,3.4,1.9,7.3,2.9,11.5,2.9s8-1.1,11.5-2.9c2.3-1.3,4.4-2.9,6.1-4.8.5-.6,1-1.2,1.5-1.8,2.1-2.8,3.6-6.1,4.4-9.7.3-1.6.5-3.2.5-4.8s-.2-3.3-.5-4.8h0Z"/>
+        </g>
+      </g>
+    </mask>
+    <clipPath id="clippath-3">
+      <rect class="st45" x="971.3" y="186.2" width="48.3" height="47.8"/>
+    </clipPath>
+    <mask id="mask-1" x="961.3" y="-162.3" width="1318.4" height="396.7" maskUnits="userSpaceOnUse">
+      <g id="f1_mask1_292_4311">
+        <g id="f1_clippath_2">
+          <path id="f1_Vector_42" class="st32" d="M2279.2-143.1c-.7-3.6-2.2-6.8-4.4-9.6-.5-.6-1-1.2-1.5-1.8-1.8-1.9-3.8-3.5-6.2-4.8-3.4-1.9-7.3-2.9-11.5-2.9s-8.1,1.1-11.5,2.9c-1.3.7-2.6,1.6-3.8,2.5-.5.5-1.1.9-1.6,1.4-.3.3-.6.6-.8.9-.5.6-1,1.2-1.5,1.8-2.1,2.8-3.6,6.1-4.4,9.6-.3,1.6-.5,3.2-.5,4.8s.2,3.3.5,4.8c.7,3.6,2.2,6.8,4.4,9.6.5.6,1,1.2,1.5,1.8.3.3.5.6.8.9.5.5,1,1,1.6,1.4,1.2,1,2.4,1.8,3.8,2.5,3.4,1.9,7.3,2.9,11.5,2.9s8.1-1.1,11.5-2.9c2.3-1.3,4.4-2.9,6.2-4.8.5-.6,1-1.2,1.5-1.8,2.1-2.8,3.6-6.1,4.4-9.6.3-1.6.5-3.2.5-4.8s-.2-3.3-.5-4.8h0Z"/>
+        </g>
+      </g>
+    </mask>
+    <clipPath id="clippath-4">
+      <rect class="st45" x="1030.3" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-5">
+      <rect class="st45" x="1089.1" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-6">
+      <rect class="st45" x="1147.9" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-7">
+      <rect class="st45" x="1206.7" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-8">
+      <rect class="st45" x="1265.6" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-9">
+      <rect class="st45" x="1324.4" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-10">
+      <rect class="st45" x="1383.2" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-11">
+      <rect class="st45" x="1442" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-12">
+      <rect class="st45" x="1500.9" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-13">
+      <rect class="st45" x="1559.7" y="186" width="48.1" height="48.1"/>
+    </clipPath>
+    <clipPath id="clippath-14">
+      <rect class="st45" x="1728" width="792" height="445.5"/>
+    </clipPath>
+  </defs>
+  <g id="FRAME__Frame_Content">
+    <g id="FRAME__Frame">
+      <g id="f0_Frame">
+        <rect width="792" height="445.5"/>
+        <g id="f0_Footer__STYLE_Footer__SYMBOL">
+          <g id="f0_x5F_TID_x5F_I292_x5F_4283_x3B_2_x5F_874_x5F__x5F_Footer" class="st9">
+            <text class="st14" transform="translate(602.2 415.5)"><tspan x="0" y="0">AAMAL STUDIO</tspan></text>
+          </g>
+        </g>
+        <g id="f0_x5F_Slide_number_x5F__x5F_ALIGN_x5F_RIGHT_x5F__x5F_STYLE_x5F_Note">
+          <g id="f0_x5F_TID_x5F_I292_x5F_4284_x3B_2_x5F_875_x5F__x5F_Slide_x5F_number" class="st9">
+            <text class="st10" transform="translate(720.9 415.9)"><tspan x="0" y="0">3 / 106</tspan></text>
+          </g>
+        </g>
+        <g id="f0_108__SYMBOL">
+          <g id="f0_x5F_TID_x5F_I292_x5F_4285_x3B_122_x5F_6831_x5F__x5F_Footer" class="st9">
+            <text class="st14" transform="translate(217 415.5)"><tspan x="0" y="0">VISUAL IDENTITY</tspan></text>
+          </g>
+        </g>
+        <g id="f0_109__SYMBOL">
+          <g id="f0_x5F_TID_x5F_I292_x5F_4286_x3B_122_x5F_6833_x5F__x5F_Footer" class="st9">
+            <text class="st14" transform="translate(536.2 415.5)"><tspan x="0" y="0">2026</tspan></text>
+          </g>
+        </g>
+        <g id="f0_107__SYMBOL">
+          <g id="f0_x5F_TID_x5F_I292_x5F_4287_x3B_122_x5F_6829_x5F__x5F_Footer" class="st9">
+            <text class="st14" transform="translate(85 413.9)"><tspan x="0" y="0">YASHFEEN HOSPITAL</tspan></text>
+          </g>
+        </g>
+        <text class="st33" transform="translate(25.8 50.3)"><tspan x="0" y="0">First, Let’s have a quick look on </tspan><tspan x="0" y="29.7">the summary.</tspan></text>
+        <text class="st18" transform="translate(39.9 153.6)"><tspan x="0" y="0">Name inspired from Quran, Shariah-</tspan><tspan x="0" y="14.8">compliant health management </tspan><tspan x="0" y="29.7">company </tspan><tspan x="0" y="44.5"> </tspan><tspan x="0" y="59.4">Parent company is Yashfeen and </tspan><tspan x="0" y="74.2">under that is Hospital </tspan></text>
+        <g id="f0_TID_292_4290__Intangible" class="st9">
+          <text class="st3" transform="translate(28.5 120.3)"><tspan x="0" y="0">INTANGIBLE</tspan></text>
+        </g>
+        <g id="f0_TID_292_4291__We_ve_incorporated_the_idea_of_Bimaristan_in_Brand_Idea">
+          <text class="st36" transform="translate(398.1 61.9)"><tspan x="0" y="0">We’ve incorporated the </tspan><tspan x="0" y="46.4">idea of Bimaristan in </tspan><tspan x="0" y="92.9">Brand Idea</tspan></text>
+        </g>
+        <text class="st35" transform="translate(44.2 296.8)"><tspan x="0" y="0">We used multiple concepts </tspan><tspan x="0" y="17.8">layering in the logo. The </tspan><tspan x="0" y="35.6">logomark captures the </tspan><tspan x="0" y="53.4">traditional yet modern vibe.</tspan></text>
+        <text class="st35" transform="translate(300.1 199.3)"><tspan x="0" y="0">We used multiple concepts </tspan><tspan x="0" y="17.8">layering in the logo.</tspan></text>
+        <g id="f0_TID_292_4294__Subtitle">
+          <text class="st35" transform="translate(306.9 296.8)"><tspan x="0" y="0">We used multiple concepts </tspan><tspan x="0" y="17.8">layering in the logo. The logomark </tspan><tspan x="0" y="35.6">captures the traditional yet </tspan><tspan x="0" y="53.4">modern vibe.</tspan></text>
+        </g>
+        <g id="f0_TID_292_4295__Subtitle">
+          <text class="st35" transform="translate(561.7 279.1)"><tspan x="0" y="0">Inspired by the legacy of </tspan><tspan x="0" y="17.8">Islamic Bimaristans, this </tspan><tspan x="0" y="35.6">logomark symbolizes Holistic </tspan><tspan x="0" y="53.4">Wellbeing, where physical, </tspan><tspan x="0" y="71.1">mental, and spiritual care </tspan><tspan x="0" y="88.9">coexist in balance.</tspan></text>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g id="FRAME__Frame_Content1" data-name="FRAME__Frame_Content">
+    <g id="FRAME__Frame1" data-name="FRAME__Frame">
+      <g class="st72">
+        <g id="f1_Frame">
+          <rect class="st32" x="864" width="792" height="445.5"/>
+          <rect id="f1_x5F_Rectangle_1" class="st60" x="863.2" y="-2.5" width="793.6" height="450.4"/>
+          <rect id="f1_x5F_Rectangle_2" class="st52" x="864" y="254.1" width="792" height="202.5"/>
+          <text class="st16" transform="translate(1329.3 53.9)"><tspan x="0" y="0">A Strong Network Across </tspan><tspan x="0" y="29.7">Regions That Matter</tspan></text>
+          <g id="f1_Footer__SYMBOL">
+            <g id="f1_x5F_TID_x5F_I292_x5F_4315_x3B_18_x5F_248_x5F__x5F_Note" class="st9">
+              <text class="st13" transform="translate(895.8 422.1)"><tspan x="0" y="0">AEES Global</tspan></text>
+            </g>
+            <g id="f1_x5F_TID_x5F_I292_x5F_4315_x3B_18_x5F_255_x5F__x5F_Note" class="st9">
+              <text class="st13" transform="translate(991 422.1)"><tspan x="0" y="0">Company Profile</tspan></text>
+            </g>
+            <g id="f1_x5F_TID_x5F_I292_x5F_4315_x3B_18_x5F_256_x5F__x5F_Note" class="st9">
+              <text class="st13" transform="translate(1102.8 422.1)"><tspan x="0" y="0">2026</tspan></text>
+            </g>
+            <g class="st48">
+              <g id="f1_Isolation_Mode">
+                <g id="f1_Group">
+                  <path id="f1_Vector" class="st67" d="M1604.5,422.8l-4.6-.5c.1.3.2.5.4.7l4.2.5v-.7h0Z"/>
+                  <path id="f1_Vector_2" class="st67" d="M1603.9,417.8l-2.9-4.6c-.2.2-.4.5-.5.7l2.7,4.3.7-.5h0Z"/>
+                  <path id="f1_Vector_3" class="st67" d="M1601.9,419l.6-.4-2.5-4c-.1.2-.2.5-.3.8l2.2,3.6Z"/>
+                  <path id="f1_Vector_4" class="st67" d="M1608.9,423.8l-3.3,3.3c.3,0,.5.1.8.2l3-3-.5-.5h0Z"/>
+                  <path id="f1_Vector_5" class="st67" d="M1604.3,424.2l-3.5-.4c.1.2.3.4.5.6l3,.4v-.5Z"/>
+                  <path id="f1_Vector_6" class="st67" d="M1600.1,420.2l-1-1.7c0,0,0,.1,0,.2,0,.2,0,.3,0,.5l.7,1.2.3-.2Z"/>
+                  <path id="f1_Vector_7" class="st67" d="M1600.8,419.7l.4-.3-1.9-3c0,.2-.1.5-.2.7l1.6,2.6Z"/>
+                  <path id="f1_Vector_8" class="st67" d="M1604.3,410.7c-.2,0-.4.2-.7.3l-1,2.8.5.2,1.2-3.3h0Z"/>
+                  <path id="f1_Vector_9" class="st67" d="M1615.6,420.6h-.3s.2,2,.2,2c0-.2.2-.4.3-.6v-1.4c-.1,0-.1,0-.1,0Z"/>
+                  <path id="f1_Vector_10" class="st67" d="M1613.9,420.8l.4,3.5c.2-.2.3-.4.5-.6l-.3-3h-.5Z"/>
+                  <path id="f1_Vector_11" class="st67" d="M1614,412.7l-4.8,1.7.3.8,5.1-1.8c-.2-.2-.4-.5-.6-.7h0Z"/>
+                  <path id="f1_Vector_12" class="st67" d="M1612,417.1l-.5.7,4.6,2.9c0-.3.1-.6.2-.9l-4.3-2.7Z"/>
+                  <path id="f1_Vector_13" class="st67" d="M1616.4,418.1l-3.5-2.3-.4.6,3.9,2.5v-.2c0-.2,0-.4,0-.6h0Z"/>
+                  <path id="f1_Vector_14" class="st67" d="M1613.3,415.2l3,1.9c0-.2-.1-.5-.2-.7l-2.5-1.6-.3.4h0Z"/>
+                  <path id="f1_Vector_15" class="st67" d="M1608.3,423.2l-.6-.6-3.9,3.8c.3.1.6.3.8.4l3.6-3.6h0Z"/>
+                  <path id="f1_Vector_16" class="st67" d="M1611.7,421.1h-.9c0,0,.6,5.5.6,5.5.3-.1.6-.3.8-.4l-.5-5.1h0Z"/>
+                  <path id="f1_Vector_17" class="st67" d="M1610.9,425.8l-1.4,1.4c.2,0,.4,0,.6-.2l1-1-.2-.2Z"/>
+                  <path id="f1_Vector_18" class="st67" d="M1604.7,421.1l-5.4-.6c0,.3.1.6.2.9l5,.6v-.9h.1Z"/>
+                  <path id="f1_Vector_19" class="st67" d="M1612.4,421l.5,4.6c.2-.2.4-.3.6-.5l-.4-4.2h-.7Z"/>
+                  <path id="f1_Vector_20" class="st67" d="M1601.8,413.6l.7-1.9c-.2.1-.3.3-.5.4l-.5,1.3h.3Z"/>
+                  <path id="f1_Vector_21" class="st67" d="M1614.1,413.8l-.2.3,1.7,1.1c0-.2-.2-.4-.3-.6l-1.2-.8Z"/>
+                  <path id="f1_Vector_22" class="st67" d="M1604.1,425.6l-2-.2c.2.1.3.3.5.4l1.4.2v-.3s0,0,0,0Z"/>
+                  <path id="f1_Vector_23" class="st67" d="M1609.9,424.9l-2.5,2.5c.1,0,.2,0,.3,0s.3,0,.4,0l2.1-2.1-.4-.4h0Z"/>
+                  <path id="f1_Vector_24" class="st67" d="M1609.9,410.3c-.2,0-.4-.1-.7-.1l-1.3.5v.3c.1,0,2-.6,2-.6Z"/>
+                  <path id="f1_Vector_25" class="st67" d="M1605.2,410.4l-1.4,4,.6.2,1.6-4.4c-.3,0-.5.1-.8.2h0Z"/>
+                  <path id="f1_Vector_26" class="st67" d="M1607.9,410h-.1c-.3,0-.5,0-.8,0l-1.7,4.8.8.3,1.8-5.1Z"/>
+                  <path id="f1_Vector_27" class="st67" d="M1611.8,411c-.2-.1-.4-.2-.7-.3l-2.9,1,.2.5,3.3-1.2h0Z"/>
+                  <path id="f1_Vector_28" class="st67" d="M1608.9,413.6l4.4-1.5c-.2-.2-.4-.3-.7-.5l-4,1.4.2.7Z"/>
+                </g>
+                <path id="f1_Vector_29" class="st40" d="M1607.7,420.8l-2,2,.3-2.8-2.7-.3,2.4-1.5-1.5-2.4,2.6.9.9-2.6.9,2.6,2.6-.9-1.5,2.3,2.4,1.5-2.8.3.3,2.8-1.9-2Z"/>
+              </g>
+            </g>
+            <g id="f1_x5F_TID_x5F_I292_x5F_4315_x3B_18_x5F_263_x5F__x5F_Slide_x5F_number" class="st9">
+              <text class="st13" transform="translate(1621.3 422.1)"><tspan x="0" y="0">5</tspan></text>
+            </g>
+          </g>
+          <g id="f1_TID_292_4316_" class="st9">
+            <text class="st5" transform="translate(924.4 324.5)"><tspan x="0" y="0">650+</tspan></text>
+          </g>
+          <text class="st17" transform="translate(911.8 355.8)"><tspan x="0" y="0">global institutional </tspan><tspan x="0" y="17.8">partnerships</tspan></text>
+          <g id="f1_TID_292_4318__16_Years" class="st9">
+            <text class="st5" transform="translate(1452.4 324.5)"><tspan x="0" y="0">16 Years </tspan></text>
+          </g>
+          <text class="st17" transform="translate(1445.6 355.8)"><tspan x="0" y="0">of sustained recruitment </tspan><tspan x="0" y="17.8">ecosystem</tspan></text>
+          <g id="f1_TID_292_4320__Thousands" class="st9">
+            <text class="st5" transform="translate(1130.9 324.5)"><tspan x="0" y="0">Thousands</tspan></text>
+          </g>
+          <text class="st17" transform="translate(1169.7 355.8)"><tspan x="0" y="0">of successful student </tspan><tspan x="0" y="17.8">placements</tspan></text>
+          <text class="st19" transform="translate(915.2 48)"><tspan class="st65"><tspan x="0" y="0">AEES Global serves students and skilled migrants </tspan></tspan><tspan class="st65"><tspan x="0" y="14.8">across South Asia and the Middle East, connecting </tspan></tspan><tspan class="st65"><tspan x="0" y="29.7">them with top-tier universities in Australia, UK, USA, </tspan></tspan><tspan class="st65" x="0" y="44.5">Canada, New Zealand and Malaysia.</tspan><tspan class="st62" x="204.2" y="44.5"> </tspan><tspan class="st65"><tspan x="0" y="59.4"> </tspan></tspan><tspan class="st65"><tspan x="0" y="74.2">Our network is built on long-term credibility, regional </tspan></tspan><tspan class="st65"><tspan x="0" y="89.1">expertise and ethical recruitment.</tspan></tspan></text>
+          <g id="f1_x5F_Frame_18">
+            <g class="st68">
+              <g id="f1_Isolation_Mode_2">
+                <g id="f1_x5F_Clip_path_group">
+                  <g class="st37">
+                    <g id="f1_Group_2">
+                      <g id="f1_Group_3">
+                        <path id="f1_Vector_31" class="st39" d="M970,186.1h-67v48.1h67v-48.1Z"/>
+                        <path id="f1_Vector_32" class="st32" d="M970,202.6h-28.3v-16.6h-10.4v16.6h-28.3v14.9h28.3v16.6h10.4v-16.6h28.3v-14.9Z"/>
+                        <path id="f1_Vector_33" class="st32" d="M970.1,191.4l-15.7,11.3h-12.6v-1.7l20.8-14.9h7.5s0,5.3,0,5.3Z"/>
+                        <path id="f1_Vector_34" class="st32" d="M941.7,219l20.8,15.1h7.5s0-5.5,0-5.5l-15.6-11h-12.7v1.4Z"/>
+                        <path id="f1_Vector_35" class="st32" d="M903,228.6l15.6-11.1h12.8v1.7l-20.7,14.9h-7.6v-5.5Z"/>
+                        <path id="f1_Vector_36" class="st32" d="M903,191.4v-5.4s7.5,0,7.5,0l20.8,14.9v1.7h-12.8l-15.5-11.2Z"/>
+                        <path id="f1_Vector_37" class="st59" d="M946.9,217.5h5l18.1,13v3.6s-23.1-16.6-23.1-16.6Z"/>
+                        <path id="f1_Vector_38" class="st59" d="M970,186.1h-5.1s-23.1,16.6-23.1,16.6h5.1l23.1-16.6Z"/>
+                        <path id="f1_Vector_39" class="st59" d="M903,186.1v3.6l18.1,13h4.9l-23-16.6Z"/>
+                        <path id="f1_Vector_40" class="st59" d="M903,234.1l23.1-16.6h4.9l-23.1,16.6h-5Z"/>
+                        <path id="f1_Vector_41" class="st59" d="M970,205.2h-30.1v-19.2h-6.7v19.2h-30.1v9.7h30.1v19.2h6.7v-19.2h30.1v-9.7Z"/>
+                      </g>
+                    </g>
+                  </g>
+                </g>
+              </g>
+            </g>
+            <g class="st54">
+              <g id="f1_Isolation_Mode_3">
+                <g id="f1_x5F_Clip_path_group_x5F_2">
+                  <g class="st22">
+                    <g id="f1_Group_4">
+                      <g id="f1_Group_5">
+                        <g id="f1_Group_6">
+                          <path id="f1_Vector_43" class="st42" d="M1019.5,186.3h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_44" class="st32" d="M1019.5,190h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_45" class="st42" d="M1019.5,193.7h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_46" class="st32" d="M1019.5,197.4h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_47" class="st42" d="M1019.5,201.1h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_48" class="st32" d="M1019.5,204.8h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_49" class="st42" d="M1019.5,208.5h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_50" class="st32" d="M1019.5,212.2h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_51" class="st42" d="M1019.5,215.9h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_52" class="st32" d="M1019.5,219.6h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_53" class="st42" d="M1019.5,223.3h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_54" class="st32" d="M1019.5,227h-47.8v3.7h47.8v-3.7Z"/>
+                          <path id="f1_Vector_55" class="st42" d="M1019.5,230.6h-47.8v3.7h47.8v-3.7Z"/>
+                        </g>
+                        <g id="f1_Group_7">
+                          <path id="f1_Vector_56" class="st29" d="M995.7,186.3h-34.4v25.9h34.4v-25.9Z"/>
+                          <g id="f1_Group_8">
+                            <g id="f1_Group_9">
+                              <path id="f1_Vector_57" class="st32" d="M972.8,190.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_58" class="st32" d="M972.8,195.6l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_59" class="st32" d="M972.8,200.4l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_60" class="st32" d="M972.8,205.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                            <g id="f1_Group_10">
+                              <path id="f1_Vector_61" class="st32" d="M978.5,190.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_62" class="st32" d="M978.5,195.6l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_63" class="st32" d="M978.5,200.4l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_64" class="st32" d="M978.5,205.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                            <g id="f1_Group_11">
+                              <path id="f1_Vector_65" class="st32" d="M984.2,190.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_66" class="st32" d="M984.2,195.6l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_67" class="st32" d="M984.2,200.4l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_68" class="st32" d="M984.2,205.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                            <g id="f1_Group_12">
+                              <path id="f1_Vector_69" class="st32" d="M990,190.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_70" class="st32" d="M990,195.6l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_71" class="st32" d="M990,200.4l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_72" class="st32" d="M990,205.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                            <g id="f1_Group_13">
+                              <path id="f1_Vector_73" class="st32" d="M975.6,188.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_74" class="st32" d="M975.6,193.1l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_75" class="st32" d="M975.6,198l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_76" class="st32" d="M975.6,202.8l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_77" class="st32" d="M975.6,207.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                            <g id="f1_Group_14">
+                              <path id="f1_Vector_78" class="st32" d="M981.4,188.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_79" class="st32" d="M981.4,193.1l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_80" class="st32" d="M981.4,198l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_81" class="st32" d="M981.4,202.8l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_82" class="st32" d="M981.4,207.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                            <g id="f1_Group_15">
+                              <path id="f1_Vector_83" class="st32" d="M987.1,188.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_84" class="st32" d="M987.1,193.1l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_85" class="st32" d="M987.1,198l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_86" class="st32" d="M987.1,202.8l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_87" class="st32" d="M987.1,207.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                            <g id="f1_Group_16">
+                              <path id="f1_Vector_88" class="st32" d="M992.8,188.3l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_89" class="st32" d="M992.8,193.1l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_90" class="st32" d="M992.8,198l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_91" class="st32" d="M992.8,202.8l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                              <path id="f1_Vector_92" class="st32" d="M992.8,207.7l.3,1h1l-.8.6.3,1-.8-.6-.8.6.3-1-.8-.6h1l.3-1Z"/>
+                            </g>
+                          </g>
+                        </g>
+                      </g>
+                    </g>
+                  </g>
+                </g>
+              </g>
+            </g>
+            <g class="st21">
+              <g id="f1_Isolation_Mode_4">
+                <g id="f1_Group_17">
+                  <path id="f1_Vector_93" class="st74" d="M1078.4,210.1v.2c0,2.6-.5,5.2-1.3,7.5,0,.1,0,.2-.1.3,0,.2-.1.3-.2.5,0,0,0,.1,0,.2-.2.6-.5,1.1-.7,1.7-.2.4-.4.8-.6,1.2,0,.2-.2.3-.3.5,0,0,0,0,0,0-1.2,2.1-2.7,4-4.5,5.6-4.3,4-10,6.4-16.3,6.4s-5.2-.4-7.6-1.2c-3.3-1.1-6.2-2.9-8.7-5.1-1.3-1.2-2.4-2.5-3.5-4-.4-.5-.7-1.1-1.1-1.7,0,0,0,0,0,0,0-.2-.2-.3-.3-.5-.2-.4-.4-.8-.6-1.2-.3-.5-.5-1.1-.7-1.7,0,0,0-.1,0-.2,0-.2-.1-.3-.2-.5,0-.1,0-.2-.1-.3-.2-.7-.4-1.4-.6-2.1-.4-1.7-.6-3.5-.6-5.4v-.4h0c0,0,0,0,0,0,0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5.3-.4.7-.9,1.1-1.3.4-.5.9-1,1.3-1.4.1-.1.3-.3.4-.4.7-.6,1.4-1.3,2.2-1.8,2-1.4,4.1-2.6,6.5-3.3.1,0,.3,0,.4-.1,1.1-.3,2.2-.6,3.3-.8,1.2-.2,2.5-.3,3.8-.3h.4c6.2,0,11.8,2.5,16.1,6.4,1.8,1.6,3.3,3.5,4.5,5.6,0,0,0,0,0,0,0,.2.2.3.3.5.2.4.4.8.6,1.2.3.5.5,1.1.7,1.7,0,0,0,.1,0,.2,0,.2.1.3.2.5,0,.1,0,.2.1.3.8,2.4,1.2,4.9,1.3,7.5v.2h0Z"/>
+                  <path id="f1_Vector_94" class="st74" d="M1054.6,186v23.8h-24.3c0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5.3-.4.7-.9,1.1-1.3.4-.5.9-1,1.3-1.4.1-.1.3-.3.4-.4.7-.6,1.4-1.3,2.2-1.8,2-1.4,4.1-2.6,6.5-3.3.1,0,.3,0,.4-.1,1.1-.3,2.2-.6,3.3-.8,1.2-.2,2.5-.3,3.8-.3h.4Z"/>
+                  <path id="f1_Vector_95" class="st32" d="M1054.6,194.2v7.4h-19.9v8.2h-4.4c0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5.3-.4.7-.9,1.1-1.3h18.3,0Z"/>
+                  <path id="f1_Vector_96" class="st32" d="M1054.6,186.1v2.6l-11,5.6h-7.3c.4-.5.9-1,1.3-1.4.1-.1.3-.3.4-.4.7-.6,1.4-1.3,2.2-1.8l6.9-3.5c1.1-.3,2.2-.6,3.3-.8,1.2-.2,2.5-.3,3.8-.3h.4Z"/>
+                  <path id="f1_Vector_97" class="st32" d="M1054.6,207v2.8h0s-5.3,0-5.3,0l-14.6-7.5v-.7h8.9l10.9,5.4Z"/>
+                  <path id="f1_Vector_98" class="st59" d="M1054.6,208v1.8h0s-16.2-8.2-16.2-8.2h3.5l12.6,6.4Z"/>
+                  <path id="f1_Vector_99" class="st59" d="M1054.6,186h0s-16.2,8.2-16.2,8.2h-2.1c.4-.5.9-1,1.3-1.4l12.8-6.5c1.2-.2,2.5-.3,3.8-.3h.4Z"/>
+                  <path id="f1_Vector_100" class="st59" d="M1054.6,195.5v4.8h-21.1v9.5h-3.2c0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5h19.4,0Z"/>
+                </g>
+                <path id="f1_Vector_101" class="st32" d="M1042.4,213.5l1.2,3.1,3.2-1-1.7,2.9,2.7,1.9-3.3.5.2,3.3-2.4-2.3-2.4,2.3.2-3.3-3.3-.5,2.7-1.9-1.7-2.9,3.2,1,1.2-3.1Z"/>
+                <g id="f1_Group_18">
+                  <path id="f1_Vector_102" class="st32" d="M1068.6,216.7l.4,1.1,1.1-.3-.6,1,.9.6-1.1.2v1.1c0,0-.8-.8-.8-.8l-.8.8v-1.1c0,0-1.1-.2-1.1-.2l.9-.6-.6-1,1.1.3.4-1.1Z"/>
+                  <path id="f1_Vector_103" class="st32" d="M1074.5,203.8l.4,1.1,1.1-.3-.6,1,.9.6-1.1.2v1.1c0,0-.8-.8-.8-.8l-.8.8v-1.1c0,0-1.1-.2-1.1-.2l.9-.6-.6-1,1.1.3.4-1.1Z"/>
+                  <path id="f1_Vector_104" class="st32" d="M1061.9,205.6l.4,1.1,1.1-.3-.6,1,.9.6-1.1.2v1.1c0,0-.8-.8-.8-.8l-.8.8v-1.1c0,0-1.1-.2-1.1-.2l.9-.6-.6-1,1.1.3.4-1.1Z"/>
+                  <path id="f1_Vector_105" class="st32" d="M1068.5,198l.4,1.1,1.1-.3-.6,1,.9.6-1.1.2v1.1c0,0-.8-.8-.8-.8l-.8.8v-1.1c0,0-1.1-.2-1.1-.2l.9-.6-.6-1,1.1.3.4-1.1Z"/>
+                  <path id="f1_Vector_106" class="st32" d="M1071.2,209.3l.3.9h.9l-.7.5.3.9-.7-.5-.7.5.3-.9-.7-.5h.9l.3-.9Z"/>
+                </g>
+              </g>
+            </g>
+            <g class="st51">
+              <g id="f1_Isolation_Mode_5">
+                <path id="f1_Vector_107" class="st34" d="M1130.8,193.8v32.6c-1.8,1.9-3.9,3.6-6.2,4.8-3.4,1.9-7.3,2.9-11.5,2.9s-8.1-1.1-11.5-2.9c-2.3-1.3-4.4-2.9-6.2-4.8v-32.6c1.8-1.9,3.9-3.6,6.2-4.8,3.4-1.9,7.3-2.9,11.5-2.9s8.1,1.1,11.5,2.9c2.3,1.3,4.4,2.9,6.2,4.8Z"/>
+                <path id="f1_Vector_108" class="st25" d="M1137.2,210.1c0,6.3-2.4,12-6.4,16.3-1.8,1.9-3.9,3.6-6.2,4.8v-42.2c2.3,1.3,4.4,2.9,6.2,4.8,4,4.3,6.4,10,6.4,16.3h0Z"/>
+                <path id="f1_Vector_109" class="st24" d="M1117.8,213.8c-.1.1-.2.3-.2.4l.3,1.1h0c0,0,0,0,0,0h0c0,.1,0,.2,0,.2l-4.3-.5s0,0,0,0c0,0,0,0,0,0,0,0,0,0,0,0l-.2.2s0,0,0,0v4.7c.1,0-.7,0-.7,0v-4.7c.1,0,0,0,0,0l-.2-.2s0,0,0,0c0,0,0,0,0,0,0,0,0,0,0,0l-4.3.5s0,0,0,0h0c0-.1,0-.1,0-.1l.2-.6.2-.6c0-.2,0-.4-.2-.5l-4.2-3.5s0,0,0,0h-.1c0,0,0-.1,0-.1l.7-.3h.2c0-.1,0-.1,0-.1,0,0,0,0,0,0h0c.1,0,.2-.2.2-.3,0,0,0-.2,0-.3l-.8-2.8s0,0,0,0l2.4.5h.2s0,0,0,0c.2,0,.3,0,.4-.2,0,0,0,0,0,0l.3-1.1s0,0,0,0l.2.3,1.7,2c.1.1.2.2.4.2.1,0,.2,0,.3-.2,0,0,0-.2,0-.3l-.9-4.8s0,0,0,0l1.3.7c.3.1.5,0,.6-.1l1.6-3.1s0,0,0,0l1.6,3.1c.2.2.4.2.7,0l1.2-.6s0,0,0,0l-.9,4.9h0c0,.1,0,.2,0,.2,0,.1.2.2.3.2.1,0,.3,0,.4-.2l1.9-2.1s0,0,0,0h0c0-.1,0-.1,0-.1l.3,1.1c0,0,0,.2.1.2,0,0,.2,0,.3,0,0,0,0,0,0,0h.5c0-.1,2-.6,2-.6,0,0,0,0,0,0l-.8,2.9s0,0,0,0c0,0,0,0,0,0,0,.1,0,.3.2.3l.9.4s0,0,0,0l-4.4,3.7h0Z"/>
+                <path id="f1_Vector_110" class="st25" d="M1101.6,189v42.2c-2.3-1.3-4.4-2.9-6.2-4.8-4-4.3-6.4-10-6.4-16.3s2.4-12,6.4-16.3c1.8-1.9,3.9-3.6,6.2-4.8Z"/>
+              </g>
+            </g>
+            <g class="st0">
+              <g id="f1_Isolation_Mode_6">
+                <g id="f1_Group_19">
+                  <path id="f1_Vector_111" class="st74" d="M1196,210.1v.2c0,2.6-.5,5.2-1.3,7.5,0,.1,0,.2-.1.3,0,.2-.1.3-.2.5,0,0,0,.1,0,.2-.2.6-.5,1.1-.7,1.7-.2.4-.4.8-.6,1.2,0,.2-.2.3-.3.5,0,0,0,0,0,0-1.2,2.1-2.7,4-4.5,5.6-4.3,4-10,6.4-16.3,6.4s-5.2-.4-7.7-1.2c-3.3-1.1-6.2-2.9-8.7-5.1-1.3-1.2-2.5-2.5-3.5-4-.4-.5-.7-1.1-1.1-1.7,0,0,0,0,0,0,0-.2-.2-.3-.3-.5-.2-.4-.4-.8-.6-1.2-.3-.5-.5-1.1-.7-1.7,0,0,0-.1,0-.2,0-.2-.1-.3-.2-.5,0-.1,0-.2-.1-.3-.2-.7-.4-1.4-.6-2.1-.4-1.7-.6-3.5-.7-5.4v-.4h0c0,0,0,0,0,0,0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5.3-.4.7-.9,1.1-1.3.4-.5.9-1,1.3-1.4.1-.1.3-.3.4-.4.7-.6,1.4-1.2,2.2-1.8,2-1.4,4.1-2.6,6.5-3.3.1,0,.3,0,.4-.1,1.1-.3,2.2-.6,3.3-.8,1.2-.2,2.5-.3,3.8-.3h.4c6.2,0,11.8,2.5,16.1,6.4,1.8,1.6,3.3,3.5,4.5,5.6,0,0,0,0,0,0,0,.2.2.3.3.5.2.4.4.8.6,1.2.3.5.5,1.1.7,1.7,0,0,0,.1,0,.2,0,.2.1.3.2.5,0,.1,0,.2.1.3.8,2.4,1.2,4.9,1.3,7.5v.2h0Z"/>
+                  <path id="f1_Vector_112" class="st74" d="M1172.2,186v23.8h-24.3c0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5.3-.4.7-.9,1.1-1.3.4-.5.9-1,1.3-1.4.1-.1.3-.3.4-.4.7-.6,1.4-1.2,2.2-1.8,2-1.4,4.1-2.6,6.5-3.3.1,0,.3,0,.4-.1,1.1-.3,2.2-.6,3.3-.8,1.2-.2,2.5-.3,3.8-.3h.4Z"/>
+                  <path id="f1_Vector_113" class="st32" d="M1172.2,194.2v7.4h-19.9v8.2h-4.4c0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5.3-.4.7-.9,1.1-1.3h18.3Z"/>
+                  <path id="f1_Vector_114" class="st32" d="M1172.2,186.1v2.6l-11,5.6h-7.3c.4-.5.9-1,1.3-1.4.1-.1.3-.3.4-.4.7-.6,1.4-1.2,2.2-1.8l6.9-3.5c1.1-.3,2.2-.6,3.3-.8,1.2-.2,2.5-.3,3.8-.3h.4s0,0,0,0Z"/>
+                  <path id="f1_Vector_115" class="st32" d="M1172.2,207v2.8h0s-5.3,0-5.3,0l-14.6-7.5v-.7h8.9l10.9,5.4Z"/>
+                  <path id="f1_Vector_116" class="st59" d="M1172.2,208v1.8h0s-16.2-8.2-16.2-8.2h3.5l12.6,6.4Z"/>
+                  <path id="f1_Vector_117" class="st59" d="M1172.2,186h0s-16.2,8.2-16.2,8.2h-2.1c.4-.5.9-1,1.3-1.4l12.8-6.5c1.2-.2,2.5-.3,3.8-.3h.4,0Z"/>
+                  <path id="f1_Vector_118" class="st59" d="M1172.2,195.5v4.8h-21.1v9.5h-3.2c0-2.6.5-5.1,1.3-7.4,0-.1,0-.2.1-.3,0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,.5-.9,1.1-1.7,1.7-2.5h19.4Z"/>
+                </g>
+                <g id="f1_Group_20">
+                  <g id="f1_Group_21">
+                    <path id="f1_Vector_119" class="st32" d="M1184.9,202.4l-1.3,1,.5-1.6-1.3-1h1.7l.5-1.6.5,1.6h1.7l-1.3,1,.5,1.6-1.3-1Z"/>
+                    <path id="f1_Vector_120" class="st59" d="M1184.9,200.1l.3,1h1.1l-.9.6.3,1-.9-.6-.9.6.3-1-.9-.6h1.1l.3-1Z"/>
+                  </g>
+                  <g id="f1_Group_22">
+                    <path id="f1_Vector_121" class="st32" d="M1190.7,207.6l-1.3,1,.5-1.6-1.3-1h1.7l.5-1.6.5,1.6h1.7l-1.3,1,.5,1.6-1.3-1Z"/>
+                    <path id="f1_Vector_122" class="st59" d="M1190.7,205.2l.3,1h1.1l-.9.6.3,1-.9-.6-.9.6.3-1-.9-.6h1.1l.3-1Z"/>
+                  </g>
+                  <g id="f1_Group_23">
+                    <path id="f1_Vector_123" class="st32" d="M1178.2,209.2l-1.3,1,.5-1.6-1.3-1h1.7l.5-1.6.5,1.6h1.7l-1.3,1,.5,1.6-1.3-1Z"/>
+                    <path id="f1_Vector_124" class="st59" d="M1178.2,206.8l.3,1h1.1l-.9.6.3,1-.9-.6-.9.6.3-1-.9-.6h1.1l.3-1Z"/>
+                  </g>
+                  <g id="f1_Group_24">
+                    <path id="f1_Vector_125" class="st32" d="M1184.9,220l-1.5,1.1.6-1.8-1.5-1.1h1.9l.6-1.8.6,1.8h1.9l-1.5,1.1.6,1.8-1.5-1.1Z"/>
+                    <path id="f1_Vector_126" class="st59" d="M1184.9,217.4l.4,1.1h1.2l-1,.7.4,1.1-1-.7-1,.7.4-1.1-1-.7h1.2l.4-1.1Z"/>
+                  </g>
+                </g>
+              </g>
+            </g>
+            <g class="st1">
+              <g id="f1_Isolation_Mode_7">
+                <g id="f1_Group_25">
+                  <path id="f1_Vector_127" class="st47" d="M1243.2,189.5h-24.8c2-1.2,4.2-2.1,6.5-2.7.3,0,.6-.1.9-.2,1-.2,2-.4,3-.4h2c0,0,.7,0,.7,0,0,0,.1,0,.2,0,4.2.1,8.2,1.4,11.6,3.4h0Z"/>
+                  <path id="f1_Vector_128" class="st32" d="M1247.6,192.9h-33.7c.2-.2.5-.5.7-.7,1.1-1,2.4-2,3.7-2.8h24.8c1.6,1,3.1,2.1,4.4,3.4Z"/>
+                  <path id="f1_Vector_129" class="st47" d="M1250.5,196.3h-39.5c.6-.8,1.2-1.7,1.9-2.4.3-.3.6-.7,1-1h33.7c1.1,1.1,2,2.2,2.9,3.4h0Z"/>
+                  <path id="f1_Vector_130" class="st32" d="M1252.5,199.8h-43.5c.6-1.2,1.2-2.4,2-3.4h39.5c.8,1.1,1.4,2.2,2,3.4h0Z"/>
+                  <path id="f1_Vector_131" class="st47" d="M1253.8,203.2h-46.1c.1-.4.2-.8.4-1.1,0,0,0,0,0,0,.3-.8.6-1.5.9-2.2h43.5c.3.7.6,1.4.9,2.2,0,0,0,0,0,0,.1.4.3.8.4,1.1Z"/>
+                  <path id="f1_Vector_132" class="st32" d="M1254.6,206.7h-47.6c.2-1.2.4-2.3.8-3.4h46.1c.3,1.1.6,2.3.8,3.4Z"/>
+                  <path id="f1_Vector_133" class="st47" d="M1254.8,210.1h-48.1c0-1.2,0-2.3.2-3.4h47.6c.2,1.1.2,2.3.2,3.4Z"/>
+                  <path id="f1_Vector_134" class="st32" d="M1254.8,210.1c0,1.2,0,2.3-.2,3.4h-47.6c-.2-1.1-.2-2.3-.2-3.4h48.1Z"/>
+                  <path id="f1_Vector_135" class="st47" d="M1254.6,213.5c-.2,1.2-.4,2.3-.8,3.4h-46.1c-.3-1.1-.6-2.3-.8-3.4h47.6Z"/>
+                  <path id="f1_Vector_136" class="st32" d="M1253.8,217c0,.3-.2.6-.3.9h0c0,0,0,.2,0,.3,0,0,0,0,0,0,0,.1-.1.3-.2.4-.2.6-.5,1.2-.8,1.8h-43.5c-.1-.3-.3-.6-.4-.9h0c-.2-.4-.4-.9-.5-1.3,0,0,0,0,0,0,0-.1,0-.3-.1-.4h0c0-.3-.2-.5-.2-.8h46.1Z"/>
+                  <path id="f1_Vector_137" class="st47" d="M1252.5,220.4c-.6,1.2-1.2,2.4-2,3.4h-39.5c-.8-1.1-1.4-2.2-2-3.4h43.5,0Z"/>
+                  <path id="f1_Vector_138" class="st32" d="M1250.5,223.8c-.9,1.2-1.8,2.4-2.9,3.4h-33.7c-.4-.4-.8-.8-1.2-1.2-.6-.7-1.2-1.4-1.7-2.2h39.5Z"/>
+                  <path id="f1_Vector_139" class="st47" d="M1247.6,227.3c-1.3,1.3-2.8,2.5-4.4,3.4h-24.8c-1.3-.8-2.6-1.7-3.7-2.8-.2-.2-.5-.4-.7-.7h33.7Z"/>
+                  <path id="f1_Vector_140" class="st32" d="M1243.2,230.7c-3.4,2.1-7.5,3.3-11.7,3.4h-2.7c-1-.2-2-.3-3-.5-.3,0-.6-.1-.9-.2-2.3-.6-4.5-1.5-6.5-2.7h24.8Z"/>
+                </g>
+                <g id="f1_Group_26">
+                  <path id="f1_Vector_141" class="st64" d="M1231.6,186v27.5h-24.6c-.2-1.1-.2-2.3-.2-3.4s0-2.3.2-3.4c.2-1.2.4-2.3.8-3.4.1-.4.2-.8.4-1.1,0,0,0,0,0,0,.3-.8.6-1.5.9-2.2.6-1.2,1.2-2.4,2-3.4.6-.8,1.2-1.7,1.9-2.4.3-.3.6-.7,1-1,.2-.2.5-.5.7-.7,1.1-1,2.4-2,3.7-2.8,2-1.2,4.2-2.1,6.5-2.7.3,0,.6-.1.9-.2,1-.2,2-.4,3-.4h2c0,0,.7,0,.7,0,0,0,.1,0,.2,0h0Z"/>
+                  <g id="f1_Group_27">
+                    <path id="f1_Vector_142" class="st73" d="M1219.7,207.8c.9,0,1.7-.2,2.4-.5-1.1.8-2.4,1.3-3.8,1.3-3.5,0-6.4-2.9-6.4-6.4s2.9-6.4,6.4-6.4,2.8.5,3.8,1.3c-.7-.4-1.6-.5-2.4-.5-3.1,0-5.7,2.5-5.7,5.7s2.5,5.7,5.7,5.7h0Z"/>
+                    <path id="f1_Vector_143" class="st73" d="M1226.6,206.7l-1.6-2.1-.6,2.6-.5-2.6-1.6,2.1.6-2.5-2.4,1.1,1.7-2h-2.6s2.4-1.1,2.4-1.1l-2.4-1.1h2.6s-1.6-2-1.6-2l2.3,1.2-.6-2.6,1.6,2.1.6-2.6.5,2.6,1.6-2.1-.6,2.5,2.4-1.1-1.7,2h2.6s-2.4,1.1-2.4,1.1l2.4,1.1h-2.6s1.6,2,1.6,2l-2.3-1.2.6,2.6Z"/>
+                  </g>
+                </g>
+              </g>
+            </g>
+            <g class="st53">
+              <g id="f1_Isolation_Mode_8">
+                <path id="f1_Vector_144" class="st61" d="M1313.7,210.1v.2c0,2.9-.6,5.7-1.5,8.3-.4,1-.9,2.1-1.4,3,0,.2-.2.3-.3.5-1.2,2.1-2.7,4-4.5,5.7-4.1,3.8-9.5,6.1-15.4,6.4h-1.9c-5.9-.2-11.3-2.6-15.4-6.4-1.8-1.6-3.3-3.5-4.5-5.7,0-.2-.2-.3-.3-.5-.5-1-1-2-1.4-3-1-2.6-1.5-5.4-1.5-8.3v-.4c0-2.9.6-5.7,1.5-8.3.4-1,.9-2.1,1.4-3,0-.2.2-.3.3-.5,1.2-2.1,2.7-4,4.5-5.7,4.1-3.8,9.5-6.1,15.4-6.4h1.9c5.9.2,11.3,2.6,15.4,6.4,1.8,1.6,3.3,3.5,4.5,5.7,0,.2.2.3.3.5.5,1,1,2,1.4,3,1,2.6,1.5,5.4,1.5,8.3v.2h0Z"/>
+                <path id="f1_Vector_145" class="st31" d="M1299.2,219.6c5.3-5.3,5.3-13.8,0-19.1-5.3-5.3-13.8-5.3-19.1,0-5.3,5.3-5.3,13.8,0,19.1,5.3,5.3,13.8,5.3,19.1,0Z"/>
+              </g>
+            </g>
+            <g class="st28">
+              <g id="f1_Isolation_Mode_9">
+                <path id="f1_Vector_146" class="st46" d="M1372.5,209.9v.4c0,2.7-.5,5.4-1.4,7.8,0,.2-.1.3-.2.5-.4,1-.9,2.1-1.4,3,0,.2-.2.3-.3.5-.3.5-.6,1-.9,1.4-1,1.6-2.3,3-3.6,4.2-2.2,2.1-4.9,3.7-7.8,4.8,0,0,0,0,0,0,0,0-.1,0-.2,0,0,0-.2,0-.3,0,0,0-.2,0-.3,0-.2,0-.4.1-.5.2-2.3.7-4.7,1.1-7.2,1.1s-2.9-.1-4.3-.4c-.6-.1-1.2-.2-1.8-.4-.4,0-.7-.2-1.1-.3-.3,0-.6-.2-.9-.3,0,0-.1,0-.2,0-1.2-.4-2.3-.9-3.3-1.5-.3-.1-.5-.3-.8-.5-1.4-.8-2.7-1.8-3.9-2.9-.9-.8-1.7-1.7-2.5-2.7v-30c.8-1,1.6-1.8,2.5-2.7,1.2-1.1,2.5-2.1,3.9-2.9.3-.2.5-.3.8-.5,1.6-.9,3.3-1.6,5.1-2.1,0,0,0,0,.1,0,0,0,.2,0,.3,0,.6-.2,1.2-.3,1.8-.4.4,0,.7-.1,1.1-.2,1.1-.1,2.2-.2,3.3-.2s.9,0,1.3,0c0,0,0,0,.1,0,0,0,.2,0,.3,0,.1,0,.2,0,.3,0,0,0,.2,0,.3,0,0,0,.2,0,.3,0,0,0,.1,0,.2,0,.2,0,.4,0,.5,0,0,0,.2,0,.3,0,0,0,.2,0,.3,0,0,0,.1,0,.2,0,0,0,.2,0,.2,0,.2,0,.3,0,.5,0,.5.1,1.1.2,1.6.4,0,0,.1,0,.2,0,3.7,1,7,2.9,9.8,5.5,1.8,1.6,3.3,3.5,4.5,5.6,0,.1.1.3.2.4,0,0,0,0,0,.1,0,0,.1.2.2.3.1.2.2.4.3.6,0,.2.2.3.2.5.2.5.5,1.1.7,1.6,0,.2.1.3.2.5.2.5.3,1,.5,1.5,0,0,0,0,0,.1.1.4.2.9.3,1.3,0,.2,0,.4.1.6,0,.1,0,.3,0,.4,0,.1,0,.3,0,.4,0,0,0,0,0,0,0,.3,0,.6.1,1,0,0,0,0,0,0,0,.8.1,1.6.1,2.4h0Z"/>
+                <path id="f1_Vector_147" class="st32" d="M1336,189.5v41.2c-1.4-.8-2.7-1.8-3.9-2.9-.9-.8-1.7-1.7-2.5-2.7-.5-.6-.9-1.2-1.3-1.8,0-.1-.2-.3-.2-.4-.2-.3-.3-.5-.5-.8,0-.2-.2-.3-.3-.5-.5-1-1-2-1.4-3,0-.2-.1-.3-.2-.5-.9-2.5-1.3-5.1-1.4-7.8v-.4c0-2.7.5-5.4,1.4-7.8,0-.2.1-.3.2-.5.4-1,.8-1.9,1.3-2.8,0,0,0-.1,0-.2,0,0,0,0,0,0,0-.2.2-.3.3-.5.6-1,1.3-2,2-3,.8-1,1.6-1.8,2.5-2.7,1.2-1.1,2.5-2.1,3.9-2.9h0Z"/>
+                <g id="f1_Group_28">
+                  <path id="f1_Vector_148" class="st32" d="M1364.6,214.3c-1.7,4.2-5.8,7.1-10.6,7.1s-11.5-5.2-11.5-11.5,3.6-9.8,8.5-11.1c-2.7,1.9-4.5,5-4.5,8.6,0,5.8,4.7,10.4,10.4,10.4s5.9-1.3,7.8-3.5h0Z"/>
+                  <path id="f1_Vector_149" class="st32" d="M1357.9,201.6l1.8,2,2.5-1.1-1.4,2.4,1.8,2-2.7-.6-1.4,2.4-.3-2.7-2.7-.6,2.5-1.1-.3-2.7Z"/>
+                </g>
+              </g>
+            </g>
+            <g class="st30">
+              <g id="f1_Isolation_Mode_10">
+                <g id="f1_Group_29">
+                  <path id="f1_Vector_150" class="st41" d="M1429.9,202.1h-45.4c0-.2.1-.3.2-.5,0,0,0-.1,0-.2.2-.6.5-1.1.7-1.7.2-.4.4-.8.6-1.2,0-.2.2-.3.3-.5,0,0,0,0,0,0,1.2-2.1,2.7-4,4.5-5.6,4.3-4,10-6.4,16.3-6.4s12,2.4,16.3,6.4c1.8,1.6,3.3,3.5,4.5,5.6h0c0,.2.2.3.3.5.2.4.4.8.6,1.2.3.5.5,1.1.7,1.7,0,0,0,.1,0,.2,0,.2.1.3.2.5h0Z"/>
+                  <path id="f1_Vector_151" class="st32" d="M1431.3,210.1v.2c0,2.6-.5,5.2-1.3,7.5,0,.1,0,.2-.1.3h-45.4c0-.1,0-.2-.1-.3-.8-2.4-1.2-4.9-1.3-7.5v-.4c0-2.6.5-5.2,1.3-7.5,0-.1,0-.2.1-.3h45.4c0,.1,0,.2.1.3.8,2.4,1.2,4.9,1.3,7.5v.2h0Z"/>
+                  <path id="f1_Vector_152" class="st2" d="M1429.9,218.1c0,.2-.1.3-.2.5,0,0,0,.1,0,.2-.2.6-.5,1.1-.7,1.7-.2.4-.4.8-.6,1.2,0,.2-.2.3-.3.5h0c-1.2,2.1-2.7,4-4.5,5.6-4.3,4-10,6.4-16.3,6.4s-12-2.4-16.3-6.4c-1.8-1.6-3.3-3.5-4.5-5.6h0c0-.2-.2-.3-.3-.5-.2-.4-.4-.8-.6-1.2-.3-.5-.5-1.1-.7-1.7,0,0,0-.1,0-.2,0-.2-.1-.3-.2-.5h45.4Z"/>
+                </g>
+                <g id="f1_Group_30">
+                  <path id="f1_Vector_153" class="st38" d="M1413.8,207.3c-.4-.8-.9-1.6-1.5-2.2-.6-.6-1.4-1.2-2.2-1.5-.9-.4-1.8-.6-2.7-.6s-1.9.2-2.7.6c-.8.4-1.6.9-2.2,1.5-.6.6-1.2,1.4-1.5,2.2-.4.9-.6,1.8-.6,2.7s.2,1.9.6,2.7c.4.8.9,1.6,1.5,2.2.6.6,1.4,1.2,2.2,1.5.9.4,1.8.6,2.7.6s1.9-.2,2.7-.6c.8-.4,1.6-.9,2.2-1.5.6-.6,1.2-1.4,1.5-2.2.4-.9.6-1.8.6-2.7s-.2-1.9-.6-2.7ZM1413.4,210.6s0,0,0,0c-.1,0-.3.1-.3.3s.1.2.2.3c0,.4-.2.7-.3,1,0,0,0,0,0,0-.1,0-.3,0-.3.2,0,.1,0,.3.2.3-.2.3-.3.6-.5.9,0,0,0,0,0,0-.1,0-.3,0-.4,0,0,.1,0,.3,0,.3-.1.1-.2.3-.4.4-.1.1-.3.2-.4.4,0,0,0,0,0,0-.1-.1-.3-.1-.4,0,0,0-.1.2,0,.3-.3.2-.6.4-.9.5,0,0,0,0,0,0,0-.1-.2-.2-.4,0-.1,0-.2.2-.1.3-.3.1-.7.2-1,.3,0,0,0,0,0,0,0-.1-.2-.2-.3-.2-.1,0-.2.2-.2.3-.2,0-.4,0-.5,0s-.4,0-.5,0c0,0,0,0,0,0,0-.1-.1-.3-.3-.3s-.2.1-.3.2c-.4,0-.7-.2-1-.3,0,0,0,0,0,0,0-.1,0-.3-.2-.3-.1,0-.3,0-.3.2-.3-.2-.6-.3-.9-.5,0,0,0,0,0,0,0-.1,0-.3,0-.4-.1,0-.3,0-.3,0-.1-.1-.3-.2-.4-.4-.1-.1-.2-.3-.4-.4,0,0,0,0,0,0,.1-.1.1-.3,0-.4,0,0-.2-.1-.3,0-.2-.3-.4-.6-.5-.9,0,0,0,0,0,0,.1,0,.2-.2,0-.4,0-.1-.2-.2-.3-.1-.1-.3-.2-.7-.3-1,0,0,0,0,0,0,.1,0,.2-.2.2-.3,0-.1-.2-.2-.3-.2,0-.2,0-.4,0-.5s0-.4,0-.5c0,0,0,0,0,0,.1,0,.3-.1.3-.3s0-.2-.2-.3c0-.4.2-.7.3-1,0,0,0,0,0,0,.1,0,.3,0,.3-.2,0-.1,0-.3-.2-.3.2-.3.3-.6.5-.9,0,0,0,0,0,0,.1,0,.3,0,.4,0,0-.1,0-.3,0-.3.1-.1.2-.3.4-.4.1-.1.3-.2.4-.4,0,0,0,0,0,0,.1.1.3.1.4,0,0,0,.1-.2,0-.3.3-.2.6-.4.9-.5,0,0,0,0,0,0,0,.1.2.2.4,0,.1,0,.2-.2.1-.3.3-.1.7-.2,1-.3,0,0,0,0,0,0,0,.1.2.2.3.2.1,0,.2-.2.2-.3.2,0,.4,0,.5,0s.4,0,.5,0h0c0,.2.1.3.3.3s.2-.1.3-.2c.4,0,.7.2,1,.3,0,0,0,0,0,0,0,.1,0,.3.2.3.1,0,.3,0,.3-.2.3.2.6.3.9.5,0,0,0,0,0,0,0,.1,0,.3,0,.4.1,0,.3,0,.3,0,.1.1.3.2.4.4.1.1.2.3.4.4,0,0,0,0,0,0-.1.1-.1.3,0,.4,0,0,.2.1.4,0,.2.3.4.6.5.9,0,0,0,0,0,0-.1,0-.2.2,0,.4,0,.1.2.2.3.1.1.3.2.7.3,1,0,0,0,0,0,0-.1,0-.2.2-.2.3,0,.1.2.2.3.2,0,.2,0,.4,0,.5s0,.4,0,.5h0Z"/>
+                  <path id="f1_Vector_154" class="st66" d="M1409.6,210.9l3.6.7-3.5-1.2-1.2-.2c0,0,0-.1,0-.2l1.2.2,3.7-.2-3.7-.2-1.2.2c0,0,0-.1,0-.2l1.2-.2,3.5-1.2-3.6.7-1.1.5c0,0,0-.1,0-.2l1.1-.5,3.1-2-3.3,1.6-1,.7s0,0,0-.1l1-.8,2.4-2.8-2.8,2.4-.8,1s0,0-.1-.1l.7-1,1.6-3.3-2,3.1-.5,1.1s-.1,0-.2,0l.5-1.1.7-3.6-1.2,3.5-.2,1.2c0,0-.1,0-.2,0l.2-1.2-.2-3.7-.2,3.7.2,1.2c0,0-.1,0-.2,0l-.2-1.2-1.2-3.5.7,3.6.5,1.1s-.1,0-.2,0l-.5-1.1-2-3.1,1.6,3.3.7,1s0,0-.1.1l-.8-1-2.8-2.4,2.4,2.8,1,.8s0,0-.1.1l-1-.7-3.3-1.6,3.1,2,1.1.5s0,.1,0,.2l-1.1-.5-3.6-.7,3.5,1.2,1.2.2c0,0,0,.1,0,.2l-1.2-.2-3.7.2,3.7.2,1.2-.2c0,0,0,.1,0,.2l-1.2.2-3.5,1.2,3.6-.7,1.1-.5c0,0,0,.1,0,.2l-1.1.5-3.1,2,3.3-1.6,1-.7s0,0,.1.1l-1,.8-2.4,2.8,2.8-2.4.8-1s0,0,.1.1l-.7,1-1.6,3.3,2-3.1.5-1.1s.1,0,.2,0l-.5,1.1-.7,3.6,1.2-3.5.2-1.2c0,0,.1,0,.2,0l-.2,1.2.2,3.7.2-3.7-.2-1.2c0,0,.1,0,.2,0l.2,1.2,1.2,3.5-.7-3.6-.5-1.1c0,0,.1,0,.2,0l.5,1.1,2,3.1-1.6-3.3-.7-1s0,0,.1-.1l.8,1,2.8,2.4-2.4-2.8-1-.8s0,0,0-.1l1,.7,3.3,1.6-3.1-2-1.1-.5s0-.1,0-.2l1.1.5Z"/>
+                </g>
+              </g>
+            </g>
+            <g class="st43">
+              <g id="f1_Nepal">
+                <path id="f1_Vector_155" class="st69" d="M1483.1,227.1c9.4-9.4,9.4-24.6,0-34-9.4-9.4-24.6-9.4-34,0-9.4,9.4-9.4,24.6,0,34,9.4,9.4,24.6,9.4,34,0Z"/>
+                <path id="f1_Vector_156" class="st58" d="M1481.5,225.5c8.5-8.5,8.5-22.3,0-30.8-8.5-8.5-22.3-8.5-30.8,0-8.5,8.5-8.5,22.3,0,30.8,8.5,8.5,22.3,8.5,30.8,0Z"/>
+                <path id="f1_Vector_157" class="st32" d="M1471.3,199.8l-.8-.6,1.6-1.2-1.9-.5h0s1-1.7,1-1.7l-2,.3.3-2-1.7,1h0s-.5-1.9-.5-1.9l-1.2,1.6-1.2-1.6-.5,1.9h0s-1.7-1-1.7-1l.3,2-2-.3,1,1.7h0s-1.9.5-1.9.5l1.6,1.2-.8.6c-1.9-1.1-3.4-2.8-4.2-5,0,5.2,4.2,9.4,9.4,9.4s9.4-4.2,9.4-9.4c-.8,2.1-2.3,3.9-4.2,5Z"/>
+                <path id="f1_Vector_158" class="st32" d="M1472.3,219.7s0,0,0,0l3.9-1.7-3.9-1.7s0,0,0,0l2.6-3.4-4.2.5h0s.5-4.2.5-4.2l-3.4,2.6h0l-1.7-3.9-1.7,3.9h0s-3.4-2.6-3.4-2.6l.5,4.2h0s-4.2-.5-4.2-.5l2.6,3.4h0s-3.9,1.7-3.9,1.7l3.9,1.7h0s-2.6,3.4-2.6,3.4l4.2-.5-.5,4.2,3.4-2.6h0s1.7,3.9,1.7,3.9l1.7-3.9h0s3.4,2.6,3.4,2.6l-.5-4.2,4.2.5-2.6-3.4h0Z"/>
+              </g>
+            </g>
+            <g class="st56">
+              <g id="f1_Sri_Lanka">
+                <path id="f1_Vector_159" class="st50" d="M1524.9,234.1c13.3,0,24-10.8,24-24s-10.8-24-24-24-24,10.8-24,24,10.8,24,24,24Z"/>
+                <g id="f1_Group_31">
+                  <path id="f1_Vector_160" class="st44" d="M1519.6,190v40.1c-2.9-.8-5.6-2.2-7.8-4v-32.1c2.3-1.9,4.9-3.2,7.8-4Z"/>
+                  <path id="f1_Vector_161" class="st27" d="M1511.8,194v32.1c-4.6-3.8-7.6-9.6-7.6-16s3-12.2,7.6-16h0Z"/>
+                  <path id="f1_Vector_162" class="st55" d="M1545.6,210.1c0,11.5-9.3,20.7-20.7,20.7s-1.2,0-1.7,0v-41.3c.6,0,1.1,0,1.7,0,11.5,0,20.7,9.3,20.7,20.7Z"/>
+                </g>
+                <g id="f1_Group_32">
+                  <path id="f1_Vector_163" d="M1539.2,218.3c-.1,0-.3,0-.4-.2h0c0,0,0,0,0,0-.1.2-.2.2-.4.2-.1,0-.3,0-.4-.2,0,0,0,0,0,0,0,0,0,0,0,0-.2.2-.5.2-.7,0h0c0,0-.1,0-.1,0,0,0-.3.1-.4.1s-.1,0-.2,0c0,0,0-.1,0-.2,0-.2.1-.3.3-.5.2-.1.3-.2.7-.2.5,0,.5,0,.6-.1h.1c0-.1,0-.8,0-.8,0-.9,0-.9-.6-1.6-.5-.6-.7-1-.7-1.4v-.4h.5c.6,0,1,.3,1.5.8.2.2.5.4.6.6l.4.3-.2.3c-.2.3-.1.4,0,.5,0,0,.1.1.3.1.2,0,.3,0,.3,0,0,0,0,.1,0,.2,0,.1-.3.5-.3.5-.4.5-.4.6-.3.9.2.4.1.8,0,1,0,0-.1,0-.3,0h0ZM1538.6,217.8l.3.2c.2.1.3.1.4,0,0,0,.1-.3,0-.7-.1-.4,0-.7.4-1.2.1-.2.2-.3.3-.4h-.1c-.2,0-.3,0-.5-.2-.1-.1-.3-.4,0-.8h0c0-.1-.2-.2-.2-.2-.2-.1-.5-.4-.7-.6-.4-.4-.8-.6-1.3-.7h-.2s0,.1,0,.1c0,.3.2.7.6,1.2.5.7.6.8.6,1.7v.8s-.2.2-.2.2c-.2.2-.3.2-.7.2-.4,0-.5,0-.6.1-.1.1-.2.2-.2.4,0,0,.1,0,.2,0l.3-.2.2.2c.1.1.3.1.4,0,.2-.2.2-.2.2-.2h0s0,0,0,0c0,0,0,0,0,.1,0,0,0,0,.2,0,.2,0,.2,0,.2,0l.2-.2h0Z"/>
+                  <path id="f1_Vector_164" class="st50" d="M1536.8,218.1h.2c0-.1.1,0,.1,0,.2.2.4.2.6,0,0,0,.1-.1.1-.1,0,0,0,0,0,.1,0,0,.1.1.3.1.2,0,.2,0,.3-.1h0c0-.1.2,0,.2,0,.5.3.8,0,.6-.7-.1-.4,0-.6.3-1,.2-.2.3-.4.3-.5,0,0,0-.1-.3-.1-.2,0-.3,0-.4-.1-.2-.2-.2-.4,0-.7l.2-.2-.3-.2c-.2-.1-.4-.4-.6-.6-.4-.5-.9-.7-1.4-.7h-.4s0,.2,0,.2c0,.4.2.7.6,1.3.5.7.6.8.6,1.7v.7s-.1.1-.1.1c-.1.1-.2.1-.7.2-.4,0-.5,0-.6.2-.2.1-.2.2-.3.4,0,.1,0,.1,0,.1s.2,0,.3-.1h0Z"/>
+                  <path id="f1_Vector_165" d="M1525.3,216.4c-.1,0-.3-.3-.3-.5,0,0,0,0-.1,0h-.5c0,0,.4-.4.4-.4,0,0,0,0,0,0-.1,0-.3,0-.4-.2-.2-.1-.2-.2-.2-.4,0-.1.1-.2.2-.2.1,0,.2,0,.3.2h0c.1-.2.1-.5,0-.7l-.2-.2.2-.2c0,0,0-.1,0-.1h0c-.2,0-.3,0-.4-.1,0,0,0-.1,0-.2s0-.2.1-.3c0,0,.2,0,.3,0,0,0,0,0,0,0h0c0-.1,0-.2,0-.2,0,0,.1,0,.3,0,0,0,.3,0,.3.2,0,0,0,0,0,0,.2,0,.4,0,.5.2,0,.1,0,.2,0,.3-.1,0-.2,0-.4,0,0,0,0,0,0,0,0,0,0,.2.1.2.2.1.2.2,0,.4-.2.2-.2.5,0,.7,0,0,0,0,0,0,0,0,.1-.1.2-.2.1,0,.2,0,.3.1,0,0,0,.2,0,.3,0,.2-.4.4-.6.4,0,0,0,0,0,0l.4.3h-.5c0,0-.1,0-.1.1,0,.1,0,.2-.1.3,0,0-.1.2-.2.2h0ZM1524.9,215.6c.3,0,.3.1.3.2s0,.2.1.3c0,0,0,0,0,0,0,0,0-.1,0-.2,0-.2.2-.2.3-.3-.1-.1-.2-.2-.2-.3,0,0,0-.1.2-.1s.4-.2.4-.2c0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,.1-.1.2-.1,0-.2,0-.3-.1-.3-.2-.3-.7,0-1,0,0,0,0,0,0,0,0,0,0,0,0-.1-.1-.2-.3-.2-.5s0-.1,0-.1c0,0,0,0,.4,0,.1,0,.1,0,.2,0,0,0,0,0,0,0,0,0,0,0-.3,0,0,0-.3,0-.3-.1,0,0,0,0-.2,0,0,0,0,0,0,0,0,.1,0,.2-.1.2-.1,0-.3,0-.3,0,0,0,0,0,0,0,0,0,0,0,0,0s0,0,0,0c0,0,0,0,.3,0,.2,0,.2,0,.3.1,0,0,0,.2-.1.4h0c0,0,0,.2,0,.2.2.3.2.7,0,.9l-.2.3-.2-.2c0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,.1.2,0,0,.2.1.2.1.2,0,.2.1.2.1,0,0,0,.2-.1.3h0ZM1524.9,215.8h0s0,0,0,0Z"/>
+                  <path id="f1_Vector_166" d="M1525.9,213s0,0,0,0c0,0,0-.2,0-.2,0-.2.3-.4.5-.4s.1,0,.1,0c0,.2-.1.4-.2.4-.1,0-.2.2-.3.2h0Z"/>
+                  <path id="f1_Vector_167" d="M1525.9,211.8s0,0,0,0c-.1,0,0-.2,0-.3,0-.2.3-.4.5-.4,0,0,.1,0,.1.2s-.1.3-.2.3c-.1.1-.2.2-.3.2h0Z"/>
+                  <path id="f1_Vector_168" d="M1525.5,213c-.1,0-.3,0-.5-.1-.2,0-.3-.1-.3-.4s0-.1,0-.2c0,0,.2,0,.4,0,.4,0,.7.2.7.4s0,.1,0,.2c0,0-.2,0-.3,0h0ZM1525,212.5h0c0,0,0,0,.2.1.2,0,.4,0,.5,0,0,0-.2-.2-.5-.2,0,0-.1,0-.1,0h0Z"/>
+                  <path id="f1_Vector_169" d="M1525.6,212.5c0,0-.2,0-.3,0,0,0-.2,0-.3,0-.2,0-.4-.1-.4-.3,0-.1,0-.2.1-.3.2-.1.6,0,.9.1,0,0,.3.1.2.3,0,0,0,.1-.1.2,0,0-.1,0-.2,0h0ZM1524.9,212.1s0,0,0,0c0,0,0,0,.2,0,.1,0,.3,0,.4,0,.1,0,.2,0,.3,0h0s0,0-.1,0c-.3-.1-.6-.2-.7-.1h0Z"/>
+                  <path id="f1_Vector_170" d="M1525.6,212.1c0,0-.2,0-.3,0,0,0-.3,0-.4,0-.2,0-.3,0-.4-.2,0-.2,0-.3,0-.3.1-.1.3-.1.6,0,.6.2.8.3.7.5,0,0,0,.1-.1.2,0,0-.1,0-.2,0h0ZM1524.8,211.6s0,0,0,0c0,0,0,0,.2.1.1,0,.3,0,.4,0,.2,0,.2,0,.2,0h0c0,0-.4-.2-.6-.2-.3,0-.4,0-.4,0Z"/>
+                  <path id="f1_Vector_171" d="M1525.7,211.7c-.1,0-.3,0-.5-.1-.3,0-.5-.2-.5-.3,0-.1,0-.2,0-.2,0,0,.2,0,.5,0,.3,0,.7.2.7.5,0,0,0,.1-.1.2,0,0,0,0-.2,0h0ZM1524.9,211.2s0,0,.3.1c.3.1.4.1.5,0h0s0-.1-.5-.2c-.2,0-.3,0-.3,0Z"/>
+                  <path id="f1_Vector_172" d="M1525.4,211.1c-.4,0-.7,0-1-.2-.3-.2-.5-.4-.5-.7,0-.2.2-.4.5-.5.3,0,.5,0,.6.2,0,.1,0,.3,0,.3,0,0,0,0,0,0,0,0,0,0,0,0,.3.1.8,0,.9,0,0,0,0,0,0,0,0,0,0-.3,0-.4.1-.2.3-.2.6-.2.3,0,.4.3.4.5,0,.3-.2.6-.5.7-.2,0-.6.1-.9.1h0ZM1524.6,210s0,0-.1,0c-.2,0-.3.1-.3.3,0,.2.1.4.3.5.4.2,1.3.2,1.7,0,.2-.1.4-.3.4-.5,0-.1-.1-.3-.3-.3-.2,0-.3,0-.3,0,0,0,0,.1,0,.1,0,0,.1,0,.1.2s0,.1-.1.2c-.2.2-.9.2-1.2,0-.1,0-.2-.2-.2-.3,0,0,0-.1.1-.1,0,0,0,0,0-.1,0,0,0,0-.2,0h0Z"/>
+                  <path id="f1_Vector_173" d="M1528.2,215h0s-.1,0-.2,0c-.2,0-.6-.4-.6-.5-.2-.2-.4-.4-.5-.4,0,0-.1,0-.1,0,0,0,0,.1,0,.2,0,0-.1,0-.2,0-.1-.1-.1-.3-.1-.7s0-.5-.1-.6c0,0-.2-.1-.2-.2,0,0,0,0,0-.1,0,0,0-.2,0-.2h0c0,0-.2.2-.3.2s-.1,0-.2-.1c0,0,0-.2.1-.3,0,0,0,0-.1-.1,0-.1,0-.4.3-.4,0,0,0,0,0,0,0-.1,0-.2.1-.2,0,0,0,0,0,0,0,0,0,0,0,0l-.3.2-.2-.2c-.1,0-.2-.2-.2-.2,0,0,.1,0,.2,0s.2,0,.4,0h.3c0,0,.9.8.9.8.7.7.9.9,1,1.1,0,.3.4.8.7,1,.3.3.3.4.3.4,0,.2-.6.6-.8.7-.1,0-.2,0-.3,0h0ZM1528.1,214.7c0,0,.1,0,.2,0,0,0,0,0,.2,0,.2,0,.5-.3.6-.5,0,0-.1-.1-.2-.2-.4-.3-.7-.8-.8-1.1,0-.1-.4-.5-.9-1l-.6-.6s0,0,0,.1c0,0,0,0,0,0,0,0,0,.3,0,.4,0,0,0,0,0,0,0,0,0,.3,0,.4,0,0,0,0,0,0,0,.1,0,.3,0,.5,0,0,0,0,0,0,.2.2.2.2.2.7s0,.4,0,.5c0,0,.2-.2.3-.2s.1,0,.6.5c.3.2.5.4.5.4h0ZM1525.8,211.2h0s0,0,0,0c0,0,0,0,0,0Z"/>
+                  <path id="f1_Vector_174" d="M1525.3,210.6c-.2,0-.4,0-.5,0,0,0,0,0,0-.3,0-.1,0-.1,0-.2-.1-.2-.1-.3-.1-1.9,0-2.7.2-3.9.7-4.9.3-.5.6-.9,1-1.1.2-.2.3-.2.4-.1,0,0,0,.2,0,.3-.3.5-.5,2.8-.6,5.7,0,1.8,0,1.9-.2,2.1,0,0,0,.1,0,.2,0,0,0,0,0,0,0,0,0,.1,0,.2s0,0,0,0h0s0,0,0,0c0,0-.4.1-.7.1ZM1525,210.4c.2,0,.6,0,.8,0,0,0,0-.1,0-.2,0-.1,0-.2.1-.3,0,0,0-.4.1-1.9,0-2.8.2-4.9.5-5.6-.3.2-.6.6-.9,1-.5.9-.6,2.2-.6,4.8s0,1.7,0,1.8c0,.2.1.3,0,.4,0,0,0,0,0,0h0Z"/>
+                  <path id="f1_Vector_175" d="M1530.3,207.7c0,0-.1,0-.2,0,0,0-.3,0-.4,0h-.5s.2-.3.2-.3c-.4,0-1.2-.2-1.5-.3-.3-.1-.5-.3-.5-.5,0,0,0-.2,0-.2.1-.1.3,0,.7.2.7.3,1.4.5,1.8.5s.3,0,.4.3c.1.3,0,.4,0,.4,0,0,0,0-.2,0ZM1529.7,207.4h0c.1,0,.3,0,.4,0,0,0,0,0,.1,0,0,0,0,0,0-.1,0-.2,0-.2-.2-.2s-.2,0-.3,0c0,0,0,0,0,0,0,0,0,.1,0,.2h0ZM1527.7,206.4c0,0,.1.2.4.3.3.1,1,.3,1.4.3-.4,0-.8-.2-1.3-.4,0,0-.4-.2-.5-.2h0Z"/>
+                  <path id="f1_Vector_176" d="M1530.5,218.3c-.2,0-.3,0-.4-.1h0s0,0,0,0c-.1.1-.3.2-.5.1-.1,0-.2,0-.3-.1h0s0,0,0,0c-.2.1-.3.1-.4,0,0,0,0,0,0-.2,0-.2.2-.6.4-.8.2-.1.3-.2.8-.2.4,0,.5,0,.6,0,.4-.2.5-.6.1-1.7,0-.2-.1-.4-.2-.6,0,0-.2,0-.5-.2-.2-.1-.5-.3-.7-.4-1-.7-1.5-1.8-1.3-2.8.2-1.1.8-1.9,1.8-2.6.6-.3.6-.5.5-.6,0,0,0,0,0,0,0,0,0,0-.1,0,0,0-.1.1-.1.1,0,.2-.1.2-.2.2-.1,0-.3-.1-.4-.4,0,0,0,0,0,0,0,.1,0,.2-.2.2-.2,0-.3-.2-.3-.2,0,0,0,0,0,0,0,0,0,0,0,0,0,0-.2,0-.4.1h-.4c0,0,.2-.3.2-.3-.1,0-.3,0-.4,0h-.5s.1-.4.1-.4c0-.1.1-.3.1-.4,0-.1,0-.2.2-.3.1,0,.2,0,.4,0,.3.1.9.2,1.2.2s.3,0,.3.1c0,0,0,.2,0,.2.1,0,.3,0,.5,0,.2,0,.2,0,.3,0,0-.1-.1-.4-.4-.7-.2-.2-.3-.4-.4-.5,0,0,0,0,0,0,0,0,0,.1,0,.2,0,0-.2,0-.3,0,0,0-.1,0-.2-.1v.3s-.3-.2-.3-.2c-.1,0-.2-.2-.3-.2,0,0-.2-.2-.4-.5,0,0-.4-.4-.4-.6,0,0,0-.2,0-.3,0-.3,0-.6,0-.7.1-.1.3-.2.5-.2s.4,0,.5.2c0,.1.1.3.1.4,0,0,0,0,0,0,.1,0,.2,0,.3,0,.2,0,.4,0,.4,0,.1,0,.3,0,.5,0,.3,0,.5,0,.6-.3,0-.1,0-.1,0-.2v-.3c-.1,0,.4,0,.4,0,.4,0,.7,0,.9.2.1.1.2.1.2.1,0,0,0,0,0-.2s0-.2,0-.3c0,0,.2,0,.4,0,.1,0,.3.2.5.3h.1c0,.1,0,0,0,0,0-.1,0-.2,0-.2,0,0,0-.1,0-.1,0,0,.2,0,.2,0,.3,0,.6.2.7.4.1.1.1.1.3.1s.2,0,.3-.2l.4-.4v.6c-.1.3-.3.5-.5.8h-.1c0,.1,0,.2,0,.2.2.3.3.6.2,1.5,0,.9,0,.9,0,.9,0,0,0,0-.1,0h0c0,.1,0,.3,0,.3.1.4.2.5,0,.5,0,0,0,0-.2,0,0,0,0,0-.1,0,0,0,0,0,0,0,0,.1,0,.3.1.4l.2.3h1.2c1.1,0,1.3,0,1.7,0,.4,0,.7,0,1.6,0,1,0,1.1,0,1.5-.1.6-.2.7-.2.9-.4.2-.2.2-.4.2-.7,0-.2-.2-.4-.4-.5-.3-.1-1-.1-1.5,0-1.2.3-2.4.2-3.1,0-.6-.3-.7-.3-.8-.2-.1,0-.2.1-.2.3,0,0,0,.3-.2.3s0,0-.3-.2c-.2-.3-.2-.7,0-1h0c0,0-.1-.2-.1-.2-.6-.7-.6-1.5,0-2.1.4-.3,1-.6,1.5-.7.5,0,1.5,0,2,.1.7.2,1.8.8,2.6,1.5.5.4.8.6.9.6,0-.1,0-.3.1-.4.1-.1.3-.2.4-.2.2,0,.3.1.4.3.1.2.1.5,0,.7-.1.2-.4.4-.7.4-.4,0-.8-.1-1.2-.6-.3-.3-.6-.5-.7-.6,0,.2.1.4.2.4,0,0,.2.1,0,.2,0,.1-.2,0-.5,0-.3-.1-.5-.3-.7-.5,0,.1-.1.2-.2.3-.1.1-.5.3-.6.3s-.1,0-.2,0c0,0,0-.2,0-.3,0,0,.1-.2.2-.3,0-.2,0-.2,0-.4,0-.2-.2-.3-.4-.4.1.3,0,.7,0,.9-.1.2-.4.4-.7.5h-.4c0,0,.3-.4.3-.4.1-.2.2-.6,0-.8-.1-.2-.5-.4-.7-.4h0s0,0,0,0c0,.3,0,.6-.3.6,0,0-.2,0-.2-.2,0,0,0,0,0,0,0,0-.2,0-.3,0-.2,0-.3.2-.4.4,0,.2,0,.4.2.5,0,0,0,0,.1.1,0,0,0,0,0,0,.1-.2.3-.3.5-.4.2,0,.4,0,.6,0l.3.2-.4.2c-.3.2-.3.3-.3.5,0,0,0,.2.1.2.1-.2.4-.4.6-.4,0,0,.2.1.2.2,0,.2,0,.3.2.4.2,0,.2.1.8.1s.8,0,1.1,0c.3,0,.8,0,1.2-.1.6,0,.7,0,1,.2.5.2.9.7,1,1.2,0,.5-.1,1-.6,1.4l-.2.2.2.2c.1.2.3.5.4.7.1.3.2.5.2,1.1s0,1-.4,2.1c-.4,1-.4,1.7-.2,2.2.1.2.3.4.4.4s.3.1.3.2c0,.2-.1.5-.4.7-.3.2-.4.4-.4.6,0,.2,0,.4.3.7,0,0,.1.3,0,.4,0,0,0,.1-.2.1-.2,0-.5,0-.7-.2,0,0,0,0,0,0,0,0-.1.2-.3.2-.2,0-.4,0-.5-.1h0c0,0,0,0,0,0-.1.1-.3.2-.5.1-.1,0-.2,0-.3-.2h0s0,0,0,0c-.2.1-.3.2-.4.1,0,0,0-.1,0-.3.1-.4.5-.7,1-.8.4,0,.5-.4.5-.9,0-.8,0-.8-1.2-1.5-.5-.3-.8-.6-1.1-.9-.5-.6-.8-.7-1.6-.7-.9,0-1.4,0-2.9.7-.5.2-1,.5-1.1.5h-.2c0,.2-.2.4-.3.6-.2.3-.3.5-.2.7,0,.1.2.2.4.2.3,0,.4,0,.4.2,0,.2-.4.6-.5.6,0,0-.3.1-.4.2,0,0-.2,0-.2,0,0,0,0,0,0,.1,0,.1,0,.3,0,.4,0,.2,0,.3-.1.5-.2.3-.2.3-.5.2-.1,0-.3,0-.4-.1,0,0,0,0,0,0,0,0,0,0,0,0-.1,0-.3.1-.4.1h0ZM1529.3,217.8v.2c.2,0,.2,0,.3,0,.1,0,.2,0,.3,0l.2-.2.2.2c.1.1.4.1.5,0,.2-.1.2-.2.4,0,0,0,.2,0,.3,0,0,0,.2,0,.2,0,0,0,0,0,.1-.1.1-.2.1-.2,0-.4,0-.1,0-.3,0-.4,0-.3,0-.3.4-.4.2,0,.4-.1.4-.2,0,0,.2-.2.3-.4,0,0,0,0-.1,0-.3,0-.5-.1-.6-.3,0-.2,0-.5.2-.9.7-1,1.1-2,1.1-2.6,0-.3,0-.4.1-.5,0,0,.1,0,.2,0,.2.3-.1,1.4-.5,2.2h0c.2,0,.5-.2,1-.4,1.5-.7,2-.8,3-.8.8,0,1.2.2,1.8.8.3.3.6.5,1.1.8,1.1.7,1.2.8,1.3,1.7,0,.9,0,1-.7,1.1-.3,0-.7.2-.9.6,0,0,0,0,.1,0l.3-.2.2.2s0,0,.1,0c0,0,.2,0,.3,0l.2-.2.2.2c.1,0,.2.1.3,0,0,0,.1,0,.1-.1,0,0,0,0,.1,0,0,0,.2,0,.2.1.1.1.4.2.5.1,0,0,0,0,0-.1-.3-.4-.4-.6-.4-.9,0-.3.1-.5.5-.8.3-.2.4-.4.4-.5,0,0,0,0,0,0-.2,0-.5-.2-.6-.5-.3-.6-.2-1.3.2-2.4.4-1.1.4-1.3.4-2s0-.7-.1-1c0-.2-.2-.5-.4-.6l-.3-.4.4-.3c.4-.3.6-.7.5-1.2,0-.4-.4-.8-.8-1-.3-.1-.4-.1-.9-.1-.3,0-.8,0-1.1,0-.3,0-.8,0-1.2,0-.5,0-.7,0-.9-.1-.3-.1-.3-.2-.4-.5h0c0,0-.3.2-.3.3,0,0,0,.1-.1.1,0,0-.2,0-.2-.1,0,0-.1-.2-.2-.3,0-.2,0-.5.4-.7h0c-.1,0-.2,0-.4,0-.2,0-.3.1-.4.2-.1.2-.2.2-.2.2s0,0-.3-.2c-.2-.2-.3-.5-.2-.7,0-.3.3-.5.5-.6.2,0,.4,0,.5,0,0,0,.1.1.2.2,0,0,0-.2,0-.3,0-.1,0-.2,0-.3,0,0,.1,0,.2,0,.2,0,.7.3.9.5.2.3.2.7,0,1,.2,0,.4-.2.5-.3.1-.2.1-.5,0-.7,0-.1-.1-.2,0-.3,0,0,.2,0,.3,0,.3.1.5.3.6.5.1.2.1.3,0,.6,0,.1,0,.2-.1.3.1,0,.2-.1.3-.2,0,0,.1-.2.1-.3l.2-.4.2.4c.1.2.3.4.6.5,0,0,0,0,0,0,0-.2-.2-.4-.2-.6,0,0,0-.1,0-.2,0,0,.1-.1,1.1.7.4.4.7.5,1.1.5s.4,0,.5-.3c0-.1,0-.3,0-.5,0,0-.1-.1-.2-.2,0,0-.2,0-.2.1,0,0,0,.1,0,.2,0,0,0,.2,0,.2,0,0-.1,0-.2,0-.2,0-.4-.1-1.1-.7-.8-.7-1.8-1.3-2.5-1.5-.4-.1-1.4-.2-1.9-.1-.5,0-1.1.4-1.4.7-.5.5-.5,1.2,0,1.8l.2.3-.2.2c-.1.2-.1.5,0,.7,0,0,0,0,0,0,0-.2.2-.4.3-.4.2,0,.3,0,1,.2.7.3,1.8.3,3,0,.6-.1,1.3-.1,1.7,0,.3.1.5.4.6.6,0,.3,0,.6-.3.9-.2.2-.4.3-1,.5-.5.1-.6.1-1.6.1-.8,0-1.2,0-1.5,0-.4,0-.6,0-1.8,0h-.9s0,0,.1,0c0,0,.1,0,.1.2h.1c0,0-.2,0-.2,0,0,0,0,0-.1,0-.1,0-.3,0-.5,0h-.2c0,.2,0,.4,0,.4,0,0,0,.1,0,.2,0,0-.2,0-.2,0,0,0-.2,0-.3,0-.1,0-.3,0-.4-.1,0,0,0,0,0,0h0c0,0-.5.5-.7.5s-.1-.2-.2-.3c0,0,0-.2-.1-.4,0,0,0-.2,0-.2,0,0,0,0,0,0,0,.1,0,.3-.2.4l-.2.4-.2-.3c0,0,0-.1-.1-.2,0,.2-.4.6-.5.6s-.2,0-.2-.3c-.1.1-.2.3-.4.3,0,0,0,0,0,0-.1.2-.2.1-.3,0,0,0-.1,0,0-.2,0,0,0-.1,0-.2,0,0,0-.1,0-.2,0,0,0,0-.2,0-.3,0-.4.1-.5,0,0-.1,0-.2.1-.2,0,0,.1-.2.2-.3,0,0,0-.1,0-.2,0,0-.2.1-.3.2-1,.6-1.5,1.4-1.7,2.4-.1.9.3,1.8,1.2,2.5.3.2.7.4.9.5-.1-.6-.1-1.6,0-1.8,0,0,.1,0,.2,0,0,0,0,.1,0,.4-.2.6,0,1.1.3,2.2.3,1,.4,1.6-.3,2-.2.1-.3.1-.8.1-.5,0-.5,0-.6.1-.1,0-.2.4-.3.5,0,0,0,0,.1,0l.3-.2h0ZM1530.7,209.2v.3s0,.2,0,.3h0c0,.1,0,0,0,0,.1,0,.3-.3.3-.5s.1-.2.1-.2c0,0,.1,0,.2.2,0,0,0,.1,0,.3h0c0,0,.1-.2.1-.3,0-.1.1-.3.3-.3,0,0,.1,0,.1.2,0,0,0,.2.2.3,0,0,0,0,0-.1,0-.1.1-.5.3-.6,0,0,.1,0,.1,0,0,0,0,0,0,.1,0,0,0,0,0,0,0,0,0,.2.1.4,0,.2.1.3.2.4,0,0,0,0,.1,0,.1-.1.2-.2.2-.2,0,0,0,0,.1-.1,0,0,.2,0,.2,0,.1,0,.4.2.6.2,0,0,0-.1,0-.2v-.4s.3,0,.3,0c0,0,.2,0,.3,0,0,0-.2-.2-.3-.3,0,0,0,0-.2,0-.3,0-1-.4-1-.6s0,0,0-.1c0,0,.1,0,.3.1.2.2.4.3.7.3,0-.1-.1-.3-.2-.5,0-.2,0-.2-.2-.4-.2-.1-.3-.3-.4-.4h0c0,.2-.2.3-.2.3s0,0-.2-.2c0,0,0,0,0,0,0,0,0,0,0,.1l-.2.4-.2-.3c0,0-.1-.2-.2-.2-.1-.1-.2-.2-.1-.3,0,0,0,0,.1,0s.2,0,.3.2h0s0,0,0-.1c0-.1,0-.2,0-.3.1,0,.2,0,.2.1,0,0,.1.1.2.2h0c0,0,0,0,0,0,0-.2.1-.2.2-.2v-.3c-.1,0-.2-.1-.3-.2-.2-.2-.2-.2-.2-.3,0,0,0,0,0-.1,0,0,.1,0,.4.2,0,0,0,0,.1,0,0-.1,0-.4,0-.6,0,0,0-.2,0-.2,0,0,.1,0,.3.1.1.1.2.3.3.6,0,.3,0,.3.3.5,0,0,.1,0,.2.1,0-.1,0-.4,0-.7,0-.9,0-1.1-.2-1.3l-.2-.2.2-.3c.2-.2.3-.3.3-.5-.1.1-.2.2-.4.2s-.3,0-.5-.2c-.1-.1-.4-.3-.6-.3,0,.1-.1.3-.1.3l-.2.4-.4-.3c-.1-.1-.3-.2-.4-.3,0,0-.1,0-.2,0h0c0,.2,0,.5-.2.5-.2,0-.4,0-.5-.2-.2-.2-.3-.2-.7-.2h-.2c0,.2,0,.3,0,.4-.2.3-.4.4-.8.4s-.3,0-.4,0c-.1,0-.3,0-.5.1-.2,0-.3,0-.4,0,0,0-.1,0-.2,0,0,0,0-.2,0-.3,0,0,0-.2,0-.2,0,0-.2-.1-.3-.1s-.2,0-.3.1c0,.1,0,.3,0,.5,0,0,0,.2,0,.3,0,0,.1.2.4.5.2.2.4.4.5.5,0,0,0,0,.2.1,0,0,0-.2,0-.3.1,0,.2,0,.2.1,0,0,.1.1.2.2,0,0,0-.1,0-.2l.2-.4.2.4c0,0,.2.3.4.5.2.3.6.9.4,1.1,0,0-.2,0-.5,0-.2,0-.4,0-.5,0-.1,0-.2,0-.3,0,0,0,0-.2,0-.3h0c-.3,0-1-.1-1.3-.2-.1,0-.2,0-.2,0,0,0,0,0,0,.1,0,.1,0,.3-.1.4h0c0,0,.1,0,.1,0,.1,0,.3,0,.4,0,.2,0,.3,0,.3,0,0,0,0,.1,0,.3,0,0,.2,0,.2,0,.2-.1.3,0,.4.2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0-.2.2-.3.1,0,.2.1.3.3,0,0,0,.2.1.2,0,0,.1-.2.2-.2.1,0,.2-.1.3,0,0,0,.2.1.2.2,0,.2,0,.3-.1.5,0,0,0,0,0,0,0,0,0,.2,0,.2,0,0,0,.1,0,.1,0,0,0,.1,0,.2,0,0,0,0,0,0l.4-.2h0ZM1533.8,206.9s0,0,0,.1c0,.1.4.4.8.7,0,0,0,0,0-.1,0,0,0-.3,0-.4s0-.1-.2-.3c-.2-.2-.3-.3-.4-.5,0,0,0,0,0,.1v.3Z"/>
+                  <path id="f1_Vector_177" class="st50" d="M1529,218.1h.2c0-.1,0,0,0,0,.1.1.4.1.6,0h.1c0-.1.1,0,.1,0,.2.1.5.1.7,0,.1-.1.2-.1.2,0,0,0,.2,0,.4.1.3,0,.3,0,.4-.2.1-.2.1-.3.1-.4,0-.1,0-.3,0-.4,0-.2,0-.2.3-.3.2,0,.4-.1.4-.2.1,0,.5-.5.5-.5s-.1,0-.3,0c-.6,0-.7-.4-.3-1,.7-1,1.1-2,1.1-2.7s0-.4,0-.3c.1.3-.1,1.3-.5,2.1l-.2.3h.2c0,0,.6-.3,1.1-.5,1.5-.7,2-.8,2.9-.7.8,0,1.1.2,1.7.8.3.3.6.5,1.1.9,1.1.7,1.2.8,1.2,1.6,0,.8,0,.9-.6,1-.5.1-.9.4-1,.7,0,.2,0,.2.3,0h.2c0-.1,0,0,0,0,.1.2.4.2.6,0h.2c0-.1.2,0,.2,0,.2.2.6.1.7,0,0,0,0,0,.2,0,.2.2.6.2.7.1,0,0,0-.2,0-.3-.3-.4-.4-.6-.4-.8,0-.3,0-.4.4-.7.4-.3.5-.7.2-.7s-.4-.2-.5-.5c-.3-.6-.2-1.2.2-2.3.4-1.1.4-1.3.4-2,0-.6,0-.7-.1-1,0-.2-.3-.5-.4-.7l-.2-.3.3-.2c.9-.7.7-1.9-.4-2.3-.3-.1-.4-.1-1-.1-.3,0-.8,0-1.1,0-.3,0-.8,0-1.1,0-.5,0-.6,0-.8-.1-.2-.1-.3-.2-.3-.4,0,0,0-.1,0-.1,0,0-.4.3-.5.4,0,0,0,0-.1,0,0,0-.1-.2-.1-.3,0-.3,0-.5.3-.6h.2c0-.1-.1-.2-.1-.2-.3-.2-.8,0-1,.2,0,0-.1.2-.1.2,0,0-.1,0-.2-.2-.4-.4-.2-.9.3-1.1.3,0,.5,0,.6.2,0,.3.3,0,.3-.4,0-.2,0-.2.1-.2.2,0,.7.3.8.5.2.2.1.6,0,.9v.2c-.1,0,0,0,0,0,.3,0,.5-.2.6-.4.1-.2.2-.6,0-.8-.1-.2-.1-.2,0-.2.3.1.5.3.6.5.1.2.1.3,0,.5,0,.1-.1.3-.2.4,0,.1,0,.1,0,.1.1,0,.4-.1.5-.2,0,0,.1-.2.2-.3v-.2c0,0,.2.2.2.2.1.2.4.4.7.5.3.1.4.1.3,0-.1,0-.3-.7-.3-.7,0,0,.5.3.9.7.5.4.7.5,1.2.5s.8-.5.6-.9c-.1-.3-.5-.3-.6,0,0,.1-.1.2,0,.3,0,.1,0,.1-.1.1s-.5-.2-1-.7c-.8-.7-1.8-1.3-2.6-1.5-.5-.1-1.5-.2-1.9-.1-.5,0-1.1.4-1.5.7-.6.6-.6,1.3,0,2l.2.2v.2c-.3.3-.3.6,0,.8,0,.1.2.2.2.2s0,0,0-.2c0-.2.1-.4.3-.4.1,0,.2,0,.9.2.7.3,1.8.3,3.1,0,.6-.1,1.3-.1,1.6,0,.6.2.7.9.3,1.3-.2.2-.4.3-.9.4-.4.1-.5.1-1.6.1-.9,0-1.2,0-1.5,0-.4,0-.6,0-1.7,0h-1.3s.1,0,.1,0c0,0,.2.1.2.2,0,0,0,0,0,.1,0,0-.3,0-.4,0h-.3v.2c0,.1,0,.3,0,.3,0,0,0,0,0,0,0,0-.2,0-.4,0-.1,0-.3,0-.4-.1-.1,0-.2,0-.2,0,0,0-.5.4-.6.4s0,0,0-.1c0,0,0-.3-.1-.5,0-.2-.1-.4-.2-.4,0,0,0,0,0,0,0,0,0,.2,0,.3,0,.1,0,.3-.2.4v.2c-.1,0-.2-.2-.2-.2,0-.2-.2-.3-.3-.3s0,0,0,.1c0,.1-.4.5-.4.5s0-.1,0-.2,0-.2,0-.2,0,0,0,0c0,.1-.3.4-.4.4s-.1,0-.1,0c0,.1-.2,0-.1,0,0,0,0-.2,0-.3,0-.1,0-.2,0-.3,0,0-.1,0-.3,0-.3.1-.4,0-.3,0,0,0,.2-.2.2-.4,0-.2.1-.3.2-.3,0,0,0,0,0,.1,0,0,0,.2,0,.2s0,.2,0,.2c0,0,0,.2,0,.2,0,0,.1,0,.3-.1h.3c0-.1,0,0,0,0,0,0,0,.2,0,.4v.2c0,0,.2,0,.2,0,.2,0,.4-.4.4-.6s0,0,0,0c0,0,0,.2,0,.3v.2c0,0,.2-.1.2-.1,0,0,.1-.2.2-.3,0-.2.2-.3.2-.1s.3.5.3.4c0,0,0-.1.1-.3,0-.3.2-.5.3-.5,0,0,0,0,0,0,0,0,0,.2.1.5,0,.2.2.5.2.5,0,0,0,0,.3-.1.1-.1.2-.2.3-.3,0,0,0,0,.2,0,.2.1.7.3.8.2,0,0,0-.2,0-.3v-.3s.2,0,.2,0c0,0,.3,0,.4,0h.2s-.2-.2-.2-.2c-.1,0-.2-.2-.3-.2,0,0-.1,0-.3-.1-.3,0-.9-.4-.9-.5s0,0,.2.1c.2.2.5.3.8.3h.2v-.2c-.2,0-.3-.3-.3-.4,0-.2,0-.3-.3-.4-.1-.1-.3-.3-.4-.3v-.2c-.1,0-.2.2-.2.2,0,.1,0,.2-.1.2s0,0-.2-.1c0,0-.1-.1-.2-.1s0,0-.1.2v.2c-.1,0-.2-.1-.2-.1,0,0-.2-.2-.2-.3,0,0-.1-.1,0-.1s.1,0,.2.2l.2.2h0c0-.2,0-.3,0-.4,0-.1,0-.2,0,0,0,0,.1.2.2.2h.2c0,.1.1,0,.1,0,.1-.2.1-.2.2,0,0,.2.6.6,1,.9,0,0,0,0,0-.4,0,0,0-.2,0-.3,0-.1,0-.2-.2-.4-.3-.2-.4-.3-.4-.7,0-.1,0-.3-.1-.3,0,0,0,0,0,.2,0,.2,0,.4,0,.5v.2c0,0-.1-.1-.1-.1,0,0-.2-.2-.3-.3-.1,0-.2-.2-.2-.2,0,0,.1,0,.3.2.2.2.3.2.3.1,0,0,0-.5,0-.7q0-.1.1,0c.1.1.2.3.2.5,0,.3,0,.4.4.6.2.1.3.3.3.3,0,0,0-.4,0-.9,0-.9,0-1.1-.2-1.4h-.1c0-.1.2-.3.2-.3.2-.2.3-.4.4-.7v-.2s-.2.2-.2.2c-.2.2-.2.2-.4.2s-.3,0-.4-.2c-.2-.2-.4-.3-.7-.4,0,0-.1,0-.1,0s0,.2-.1.3v.2c-.1,0-.4-.2-.4-.2-.1-.1-.3-.3-.4-.3-.3,0-.4,0-.4.2,0,.4-.2.4-.4.2-.2-.2-.4-.2-.8-.2h-.3s0,.2,0,.2c0,.1,0,.2,0,.3-.2.2-.4.3-.7.3s-.4,0-.4,0c0,0-.3,0-.4.1-.2,0-.3,0-.4,0,0,0,0,0,0-.2,0-.3-.2-.5-.4-.5s-.6.3-.4.8c0,0,0,.2,0,.3,0,0,.2.3.4.5.2.2.4.4.4.5,0,0,.1.1.2.2h.2c0,0,0,0,0,0,0-.2,0-.2.1,0,0,0,.1.1.2.2.1,0,.2,0,.2,0s0-.1,0-.2h0c0-.1.1,0,.1,0,0,.1.2.4.4.6.3.4.5.8.4.9,0,0-.2,0-.4,0-.2,0-.4,0-.5,0-.2,0-.2,0,0-.1.1-.2.1-.2-.1-.2s-1-.1-1.2-.2c-.3-.1-.3,0-.4.2,0,.1,0,.3-.1.4v.2c0,0,.2,0,.2,0,.2,0,.4,0,.4,0,0,0,.2,0,.2,0,0,0,0,.1,0,.2v.2c-.1,0,0,0,0,0,0,0,.2,0,.3-.1.1,0,.2,0,.3.1.1.2.2.2.3,0,0-.2.1-.2.3.1.1.3.3.4.3.2,0,0,0-.2.2-.2.2-.1.3,0,.4.1,0,.2,0,.4-.6.7-1,.6-1.6,1.4-1.7,2.5-.2,1,.3,1.9,1.2,2.6.4.3,1.2.7,1.1.6-.2-.6-.2-1.7,0-1.9,0,0,0,0,0,.3-.2.6,0,1.1.3,2.3.4,1.1.3,1.5-.2,1.8-.2,0-.3.1-.7.1-.5,0-.5,0-.7.1-.2.1-.3.5-.3.7s.1,0,.3,0h0Z"/>
+                  <path id="f1_Vector_178" class="st50" d="M1525.4,216.1c0,0,0-.2,0-.2,0,0,0-.1.2-.1h.2s-.2-.2-.2-.2c-.2-.2-.2-.3,0-.3s.5-.2.5-.3c0,0,0-.1,0-.2,0-.1-.3,0-.3,0,0,.1,0,.1-.2,0-.2-.2-.2-.6,0-.8,0-.1,0-.1,0-.2-.1-.1-.2-.4-.2-.4,0,0,.1,0,.2,0,.2,0,.2,0,.3,0,.2-.1,0-.3-.3-.3-.1,0-.2,0-.2,0,0,0-.1-.1-.2-.1q-.2,0-.2,0c0,.2,0,.2-.3,0-.1,0-.3,0-.3.1s.1.2.4.2c.2,0,.2.1,0,.3v.2c-.1,0,0,.2,0,.2.2.2.1.6,0,.8h-.1c0,.1,0,0,0,0-.1-.2-.3-.2-.3,0,0,.1,0,.2.1.3,0,0,.2.1.3.1.2,0,.2.1,0,.3h-.2c0,.1.2.2.2.2.1,0,.2,0,.2,0,0,.1.2.4.2.4s0,0,.1-.1h0Z"/>
+                  <path id="f1_Vector_179" class="st50" d="M1528.5,214.8c.2,0,.7-.5.7-.6s-.1-.2-.3-.3c-.3-.3-.7-.8-.8-1.1,0-.2-.3-.4-.9-1l-.9-.8h-.3c-.1,0-.3.1-.4.1-.1,0-.1,0,0,.1h.2c0,.1.2,0,.2,0,.2-.1.2-.1.3,0,0,0,0,.2,0,.2,0,0,0,.2,0,.2,0,0,0,0-.1.1-.2,0-.3.3-.1.3s.4-.3.3-.4c0,0,0-.1,0-.1,0,0,0,.2,0,.3,0,0,0,.2,0,.2,0,0,0,0-.1.1-.2,0-.3.3-.1.3s.4-.3.3-.4c0,0,0-.1,0-.1,0,0,.1.2,0,.3,0,0,0,.1,0,.2,0,.1,0,.3-.1.4,0,0,0,0,0,.2.2.1.2.1.2.6s0,.5,0,.6c0,0,0,0,0,0s.2-.2.3-.2.3.2.5.4c.3.2.5.5.6.5,0,0,.2,0,.2,0,0,0,.1,0,.2,0h0Z"/>
+                  <path id="f1_Vector_180" class="st50" d="M1525.8,212.7c0-.1-.3-.3-.6-.3-.3,0-.3,0-.3.1s0,.2.2.2c.3.1.7.1.7,0h0Z"/>
+                  <path id="f1_Vector_181" class="st50" d="M1526.1,212.7c.1-.1.2-.3.1-.3s-.4.2-.4.3c0,.1,0,.1.2,0Z"/>
+                  <path id="f1_Vector_182" class="st50" d="M1525.8,212.3c0,0,0-.1-.2-.2-.3-.1-.7-.2-.8-.1-.2.1,0,.3.2.3.1,0,.3,0,.3,0,.2,0,.4,0,.4,0Z"/>
+                  <path id="f1_Vector_183" class="st50" d="M1525.8,211.9c0-.1,0-.2-.6-.4-.4-.2-.6,0-.5.2,0,0,.1.1.3.2.1,0,.3,0,.4,0,.2,0,.4,0,.4,0Z"/>
+                  <path id="f1_Vector_184" class="st50" d="M1526.1,211.5c0,0,.2-.2.2-.2,0-.1-.3,0-.4.3,0,.2,0,.2.2,0h0Z"/>
+                  <path id="f1_Vector_185" class="st50" d="M1525.8,211.4c0-.1-.2-.2-.6-.3-.3,0-.4,0-.4.1,0,0,.1.1.4.2.5.1.6.1.6,0h0Z"/>
+                  <path id="f1_Vector_186" class="st50" d="M1526.2,210.9c.5-.2.6-.8,0-1-.2,0-.3,0-.4.1,0,.1,0,.3,0,.3s0,0,0,0c0,.2-.8.3-1.2.1-.1,0-.2-.2,0-.2s.1-.2,0-.3c0-.2-.2-.2-.4-.1-.5.1-.5.7,0,1,.4.2,1.3.2,1.8,0h0Z"/>
+                  <path id="f1_Vector_187" class="st50" d="M1525.9,210.4s0,0,0-.1c-.1,0-.1-.2,0-.4,0-.1.1-.3.1-2,0-3,.3-5.2.6-5.8.1-.2,0-.2-.2,0-.4.3-.7.6-.9,1.1-.5.9-.7,2.2-.7,4.8s0,1.7,0,1.8c0,.1,0,.2,0,.3,0,0,0,.2,0,.2.1.1.9,0,1,0h0Z"/>
+                  <path id="f1_Vector_188" class="st50" d="M1530.4,207.6s0-.2,0-.3c0-.2-.1-.2-.3-.2-.4,0-1.1-.2-1.8-.5-.4-.2-.6-.2-.6-.2-.1.1,0,.4.4.6.3.1,1.1.3,1.5.3s.2,0,0,.2h0c0,.1.2.1.2.1.1,0,.3,0,.4,0q.2,0,.3,0h0Z"/>
+                  <path id="f1_Vector_189" d="M1532.9,208.9c0,0-.2-.3-.5-.4-.2-.1-.2-.1-.2,0,0,.1-.1.5-.2.5s0,0,0-.1c0,0-.1-.2-.2-.3l-.2-.2v.2c-.2.2-.4.3-.5.3s0,0,0-.2c0-.1,0-.2,0-.2,0,0,0,0,0,0,0,0-.3.4-.3.4s0,0,0-.2c0-.1,0-.3,0-.4,0-.1,0,0,0,.2v.3c.1,0,.3-.2.3-.2,0-.1.1-.2.1-.3s0,0,0,0c0,0,0,.2,0,.3v.3s.2-.2.2-.2c0,0,.2-.2.2-.3,0,0,0,0,.2,0,0,0,.2.2.2.3s.1.2.1.2,0-.1,0-.3c0-.1,0-.2,0-.2,0,0,.4.2.6.4.1,0,.2.1.2.1,0,0,0-.1,0-.3,0-.2,0-.3-.2-.4-.2-.1-.2-.1-.2,0,0,.1-.2.1-.2,0s-.3-.5-.4-.5,0,0-.1.2c0,.1-.1.2-.1.2,0,0-.5-.5-.5-.6s0,0,.1,0c0,0,.2.2.2.3.2.1.2.1.3-.2,0,0,0-.1,0-.1,0,0,.4.4.5.5h0c0,.1,0,0,0,0,0-.2.1-.2.2,0,0,0,.2.2.4.3l.3.2v-.2c0-.1.1-.2.2-.1,0,0,0,.4-.1.4,0,0-.1,0-.2-.1h-.2c0-.1,0,.1,0,.1,0,.1,0,.3,0,.4,0,.1-.1.2-.1,0Z"/>
+                  <path id="f1_Vector_190" d="M1531.4,206.9c-.4-.3-.4-.4-.4-.5h0c0-.1,0,0,0,0,0,0,.1.2.2.3l.2.2h.1c0-.2.1-.3.1-.4,0,0,0,0,.3.1q.2.2.2,0c0,0,0-.2,0-.3,0-.2,0-.3,0-.1,0,0,.1.2.2.2,0,0,0,0,.1,0,0,0,0-.2,0-.3h0c0-.1.2,0,.2,0,.2.2.2.2.2.1,0,0,0-.2,0-.3s0-.2,0-.1c0,0,0,.3,0,.5h0c0,.1-.1,0-.1,0-.1-.2-.2-.2-.3,0,0,.2-.1.2-.2,0,0-.1,0,0,0,.1v.2s-.3-.2-.3-.2l-.2-.2h-.1c0,.2-.1.3-.1.3,0,0,0,0-.2,0h0Z"/>
+                  <path id="f1_Vector_191" d="M1534.6,205.8c-.1-.1-.2-.2-.2-.2,0,0,0,0,0,0s.1.1.2.2c.3.3.2.3,0,0Z"/>
+                  <path id="f1_Vector_192" d="M1530.4,205.3c-.1-.2-.1-.3,0-.4.1-.1.2-.1.3-.1.1,0,.4.1.5.2.2.1.4.2.6.2.1,0,.3,0,.3,0s0-.1-.1-.2c-.2-.3-.2-.3,0-.1.2.2.5.2,1,.2h.3s-.2-.2-.2-.2c-.2-.2-.2-.2,0,0,.2.2.2.2-.3.3-.2,0-.4,0-.6,0-.3,0-.3,0-.2,0,0,0,0,0,.1,0s0,0,0,0c0,.1-.6,0-.9-.1-.6-.3-.7-.4-.9-.3,0,0-.2.1-.2.2,0,.3.3.5.4.2,0,0,0-.1,0-.2-.1-.1,0-.1,0,0,.1,0,.1.3,0,.4-.1.1-.4,0-.5,0h0Z"/>
+                  <path id="f1_Vector_193" d="M1533,204.7c0,0,0,0,.3-.1.4,0,.7,0,1-.3.3-.2.3-.1,0,0-.2.2-.6.3-.9.3-.2,0-.3,0-.4,0,0,0-.1,0-.2,0h0Z"/>
+                  <path id="f1_Vector_194" d="M1532.9,208.9c0,0-.2-.3-.5-.4-.2-.1-.2-.1-.2,0,0,.1-.1.5-.2.5s0,0,0-.1c0,0-.1-.2-.2-.3l-.2-.2v.2c-.2.2-.4.3-.5.3s0,0,0-.2c0-.1,0-.2,0-.2,0,0,0,0,0,0,0,0-.3.4-.3.4s0,0,0-.2c0-.1,0-.3,0-.4,0-.1,0,0,0,.2v.3c.1,0,.3-.2.3-.2,0-.1.1-.2.1-.3s0,0,0,0c0,0,0,.2,0,.3v.3s.2-.2.2-.2c0,0,.2-.2.2-.3,0,0,0,0,.2,0,0,0,.2.2.2.3s.1.2.1.2,0-.1,0-.3c0-.1,0-.2,0-.2,0,0,.4.2.6.4.1,0,.2.1.2.1,0,0,0-.1,0-.3,0-.2,0-.3-.2-.4-.2-.1-.2-.1-.2,0,0,.1-.2.1-.2,0s-.3-.5-.4-.5,0,0-.1.2c0,.1-.1.2-.1.2,0,0-.5-.5-.5-.6s0,0,.1,0c0,0,.2.2.2.3.2.1.2.1.3-.2,0,0,0-.1,0-.1,0,0,.4.4.5.5h0c0,.1,0,0,0,0,0-.2.1-.2.2,0,0,0,.2.2.4.3l.3.2v-.2c0-.1.1-.2.2-.1,0,0,0,.4-.1.4,0,0-.1,0-.2-.1h-.2c0-.1,0,.1,0,.1,0,.1,0,.3,0,.4,0,.1-.1.2-.1,0Z"/>
+                  <path id="f1_Vector_195" d="M1531.4,206.9c-.4-.3-.4-.4-.4-.5h0c0-.1,0,0,0,0,0,0,.1.2.2.3l.2.2h.1c0-.2.1-.3.1-.4,0,0,0,0,.3.1q.2.2.2,0c0,0,0-.2,0-.3,0-.2,0-.3,0-.1,0,0,.1.2.2.2,0,0,0,0,.1,0,0,0,0-.2,0-.3h0c0-.1.2,0,.2,0,.2.2.2.2.2.1,0,0,0-.2,0-.3s0-.2,0-.1c0,0,0,.3,0,.5h0c0,.1-.1,0-.1,0-.1-.2-.2-.2-.3,0,0,.2-.1.2-.2,0,0-.1,0,0,0,.1v.2s-.3-.2-.3-.2l-.2-.2h-.1c0,.2-.1.3-.1.3,0,0,0,0-.2,0h0Z"/>
+                  <path id="f1_Vector_196" d="M1534.6,205.8c-.1-.1-.2-.2-.2-.2,0,0,0,0,0,0s.1.1.2.2c.3.3.2.3,0,0Z"/>
+                  <path id="f1_Vector_197" d="M1530.4,205.3c-.1-.2-.1-.3,0-.4.1-.1.2-.1.3-.1.1,0,.4.1.5.2.2.1.4.2.6.2.1,0,.3,0,.3,0s0-.1-.1-.2c-.2-.3-.2-.3,0-.1.2.2.5.2,1,.2h.3s-.2-.2-.2-.2c-.2-.2-.2-.2,0,0,.2.2.2.2-.3.3-.2,0-.4,0-.6,0-.3,0-.3,0-.2,0,0,0,0,0,.1,0s0,0,0,0c0,.1-.6,0-.9-.1-.6-.3-.7-.4-.9-.3,0,0-.2.1-.2.2,0,.3.3.5.4.2,0,0,0-.1,0-.2-.1-.1,0-.1,0,0,.1,0,.1.3,0,.4-.1.1-.4,0-.5,0h0Z"/>
+                  <path id="f1_Vector_198" d="M1533,204.7c0,0,0,0,.3-.1.4,0,.7,0,1-.3.3-.2.3-.1,0,0-.2.2-.6.3-.9.3-.2,0-.3,0-.4,0,0,0-.1,0-.2,0h0Z"/>
+                </g>
+                <g id="f1_Group_33">
+                  <g id="f1_Group_34">
+                    <path id="f1_leaf" class="st50" d="M1538.2,219.7s.3.6.6.8c.5.4,1.5.3,1.9.7.5.5,0,1.2,0,1.2v.3s-.3,0-.4,0c-.2,0-.3.2-.7.2-1,0-.9-1-1-1.7,0-.3-.2-.7-.2-1,0-.2,0-.6,0-.6h0Z"/>
+                    <path id="f1_leaf_stroke" d="M1538.4,219.7h0c0,0,0,0,0,.1,0,0,0,.1.1.2.1.2.3.4.4.5h0c0,.1.2.2.3.2.2,0,.3,0,.5.1.2,0,.4,0,.5.2.2,0,.3.1.4.3.3.3.3.6.2.8,0,.1,0,.2-.1.3,0,0,0,0,0,0,0,0,0,0,0,0v.3s0,0,0,0h0s0,0,0,0c0,0,0,0,0,0,0,0,0,0-.1,0,0,0-.2,0-.3,0h0s0,0-.1,0c0,0,0,0,0,0,0,0,0,0,0,0,0,0-.2,0-.4,0h0c-.3,0-.4,0-.6-.2-.1-.1-.2-.3-.3-.4,0-.2,0-.4-.1-.6,0,0,0-.2,0-.3v-.3c0-.1,0-.3-.1-.5,0-.2,0-.3-.1-.5,0-.1,0-.3,0-.4,0,0,0-.1,0-.2,0,0,0,0,0,0h0s0,0,0,0h.2ZM1538.4,220c0,.1,0,.3,0,.4,0,.1,0,.3.1.5,0,.2,0,.3.1.5v.3c0,0,0,.2,0,.3,0,.2,0,.4.1.5,0,.2.1.3.3.4.1,0,.3.2.5.2h0c.1,0,.2,0,.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,.2,0h0c0,0,.2,0,.3,0,0,0,0,0,.1,0v-.3s0,0,0,0h0s0,0,0,0c0,0,0,0,0,0,0,0,0,0,0,0,0,0,0-.2.1-.3,0-.2,0-.5-.2-.7,0,0-.2-.2-.4-.2-.2,0-.3-.1-.5-.2-.2,0-.4,0-.5-.1-.2,0-.3-.1-.4-.2-.2-.1-.3-.3-.4-.5,0,0,0,0,0,0Z"/>
+                  </g>
+                  <g id="f1_Group_35">
+                    <path id="f1_Vector_199" class="st50" d="M1538.2,200.5s.3-.6.6-.8c.5-.4,1.5-.3,1.9-.7.5-.5,0-1.2,0-1.2v-.3s-.3,0-.4,0c-.2,0-.3-.2-.7-.2-1,0-.9,1-1,1.7,0,.3-.2.7-.2,1,0,.2,0,.6,0,.6h0Z"/>
+                    <path id="f1_Vector_stroke" d="M1539.7,197.2c.2,0,.3,0,.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,.1,0h0c0,0,.2,0,.3,0s0,0,.1,0c0,0,0,0,0,0h0s0,0,0,0v.3s0,0,0,0c0,0,0,0,0,0,0,0,0,.2.1.3,0,.2,0,.6-.2.8-.1.1-.3.2-.4.3-.2,0-.3.1-.5.2-.2,0-.4,0-.5.1-.1,0-.2,0-.3.1h0c-.2.2-.3.4-.4.6,0,0,0,.2-.1.2,0,0,0,0,0,0h0s0,0,0,0h-.2,0c0,0,0-.1,0-.1,0,0,0,0,0-.2,0-.1,0-.3,0-.4,0-.1,0-.3.1-.5,0-.2,0-.3.1-.5v-.3c0,0,0-.2,0-.3,0-.2,0-.4.1-.6,0-.2.2-.3.3-.4s.3-.2.6-.2h0ZM1539.7,197.3c-.2,0-.4,0-.5.2-.1,0-.2.2-.3.4,0,.2,0,.3-.1.5,0,0,0,.2,0,.3v.3c0,.2,0,.3-.1.5,0,.2,0,.3-.1.5,0,.1,0,.2,0,.4,0,0,0,0,0,0,.1-.2.3-.4.4-.5h0c.1-.1.3-.2.4-.2.2,0,.4,0,.5-.1.2,0,.4,0,.5-.2s.3-.1.4-.2c.2-.2.2-.5.2-.7,0-.1,0-.2-.1-.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0h0s0,0,0,0h0s0-.3,0-.3c0,0,0,0-.1,0,0,0-.2,0-.3,0h0c0,0-.1,0-.2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0-.2,0-.3,0h0Z"/>
+                  </g>
+                </g>
+                <g id="f1_Group_36">
+                  <g id="f1_Group_37">
+                    <path id="f1_Vector_200" class="st50" d="M1526.6,226.3s-.3.6-.6.8c-.5.4-1.4.3-1.9.7-.5.5,0,1.2,0,1.2v.3s.3,0,.4,0c.2,0,.3.2.7.2,1,0,.9-1,1-1.7,0-.3.2-.7.2-1,0-.2,0-.6,0-.6h0Z"/>
+                    <path id="f1_Vector_stroke_2" d="M1526.7,226.3h0c0,0,0,.1,0,.1,0,0,0,0,0,.2,0,.1,0,.3,0,.4,0,.1,0,.3-.1.5,0,.1,0,.2,0,.4h0c0,.2,0,.3,0,.4,0,0,0,.2,0,.3,0,.2,0,.4-.1.6,0,.2-.2.3-.3.4-.1.1-.3.2-.6.2-.2,0-.3,0-.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0-.1,0h0c0,0-.2,0-.3,0,0,0,0,0-.1,0,0,0,0,0,0,0h0s0,0,0,0v-.3s0,0,0,0c0,0,0,0,0,0,0,0,0-.2-.1-.3,0-.2,0-.6.2-.8.1-.1.3-.2.4-.3.2,0,.3-.1.5-.2.2,0,.4,0,.5-.1.2,0,.3-.1.4-.2.1-.1.3-.3.4-.5,0,0,0-.2.1-.2,0,0,0,0,0,0h0c0,0,.2,0,.2,0ZM1526.5,226.7c-.1.2-.3.4-.4.5-.1,0-.3.2-.5.2-.2,0-.3,0-.5.1-.2,0-.4,0-.5.2-.2,0-.3.1-.4.2-.2.2-.2.5-.2.7,0,.1,0,.2.1.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0h0s0,0,0,0h0s0,.3,0,.3c0,0,0,0,.1,0,.1,0,.2,0,.3,0h0c0,0,.1,0,.2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,.2,0,.4,0h0c.2,0,.3,0,.4-.2.1,0,.2-.2.3-.4,0-.2,0-.3.1-.5,0,0,0-.2,0-.3,0,0,0-.2,0-.3h0c0-.2,0-.4,0-.5,0-.2,0-.3.1-.5,0-.1,0-.2,0-.4,0,0,0,0,0,0Z"/>
+                  </g>
+                  <g id="f1_Group_38">
+                    <path id="f1_Vector_201" class="st50" d="M1526.6,193.9s-.3-.6-.6-.8c-.5-.4-1.4-.3-1.9-.7-.5-.5,0-1.1,0-1.2v-.3s.3,0,.4,0c.2,0,.3-.2.7-.2,1,0,.9,1,1,1.7,0,.3.2.7.2,1,0,.2,0,.6,0,.6h0Z"/>
+                    <path id="f1_Vector_stroke_3" d="M1525.3,190.5c.3,0,.4,0,.6.2.1.1.2.3.3.4,0,.2,0,.4.1.6,0,0,0,.2,0,.3,0,0,0,.2,0,.3h0c0,.2,0,.3,0,.5,0,.2,0,.3.1.5,0,.1,0,.3,0,.4,0,0,0,.1,0,.2s0,0,0,0h0s0,0,0,0h-.2c0,0,0,0,0-.1,0,0,0-.1-.1-.2,0-.2-.2-.3-.4-.4h0c-.1-.1-.3-.2-.4-.2-.2,0-.3,0-.5-.1-.2,0-.4,0-.5-.2-.2,0-.3-.1-.4-.3-.3-.3-.3-.6-.2-.8,0-.1,0-.2.1-.3,0,0,0,0,0,0,0,0,0,0,0,0v-.3s0,0,0,0h0s0,0,0,0c0,0,0,0,0,0,0,0,0,0,.1,0,.1,0,.2,0,.3,0,0,0,0,0,.1,0,0,0,0,0,0,0,0,0,0,0,0,0,.1,0,.2,0,.4,0ZM1525.3,190.6c-.2,0-.3,0-.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0-.2,0h0c0,0-.2,0-.3,0,0,0,0,0-.1,0v.3s0,0,0,0h0s0,0,0,0c0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,.2-.1.3,0,.2,0,.5.2.7,0,0,.2.2.4.2s.3.1.5.2c.2,0,.4,0,.5.1.2,0,.3.1.5.2h0c.1.2.3.4.4.5,0,0,0,0,0,0,0-.1,0-.3,0-.4,0-.1,0-.3-.1-.5,0-.1,0-.3,0-.4h0c0-.2,0-.3,0-.4,0,0,0-.2,0-.3,0-.2,0-.4-.1-.5,0-.2-.1-.3-.3-.4-.1,0-.3-.1-.4-.2h0Z"/>
+                  </g>
+                </g>
+              </g>
+            </g>
+            <g class="st70">
+              <g id="f1_Isolation_Mode_11">
+                <g id="f1_Group_39">
+                  <path id="f1_Vector_202" class="st26" d="M1606.4,202.1h-45.4s0,0,0,0c1.1-3,2.7-5.7,4.8-8.1.5-.6,1.1-1.2,1.7-1.7,2.9-2.6,6.3-4.5,10.2-5.5.3,0,.6-.1.9-.2,1-.2,2-.4,3-.4h0c0,0,2.7,0,2.7,0,10.2.3,18.7,6.8,22,15.9,0,0,0,0,0,0Z"/>
+                  <path id="f1_Vector_203" class="st32" d="M1607.8,210.1c0,2.8-.5,5.5-1.4,8h-45.4c-.9-2.5-1.4-5.2-1.4-8s.5-5.5,1.4-8h45.4c.9,2.5,1.4,5.2,1.4,8Z"/>
+                  <path id="f1_Vector_204" d="M1606.4,218.1s0,0,0,0c-3.3,9.1-11.8,15.7-22,15.9h-2.7c-1-.2-2-.3-3-.5-.3,0-.6-.1-.9-.2-3.9-1-7.3-2.9-10.2-5.5-.7-.6-1.3-1.2-1.9-1.9-2-2.3-3.6-4.9-4.7-7.8,0,0,0,0,0,0h45.4Z"/>
+                </g>
+                <path id="f1_Vector_205" class="st20" d="M1577.8,186.8v15.3h-16.8s0,0,0,0c1.1-3,2.7-5.7,4.8-8.1.5-.6,1.1-1.2,1.7-1.7,2.9-2.6,6.3-4.5,10.2-5.5Z"/>
+                <path id="f1_Vector_206" class="st20" d="M1577.8,202.1v16h-16.8c-.9-2.5-1.4-5.2-1.4-8s.5-5.5,1.4-8h16.8Z"/>
+                <path id="f1_Vector_207" class="st20" d="M1577.8,218.1v15.3c-3.9-1-7.3-2.9-10.2-5.5-.7-.6-1.3-1.2-1.9-1.9-2-2.3-3.6-4.9-4.7-7.8,0,0,0,0,0,0h16.8Z"/>
+              </g>
+            </g>
+          </g>
+          <text class="st35" transform="translate(1277.9 400.6)"><tspan x="0" y="0">We used multiple concepts </tspan><tspan x="0" y="17.8">layering in the logo.</tspan></text>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g id="FRAME__Frame_Content2" data-name="FRAME__Frame_Content">
+    <g id="FRAME__Frame2" data-name="FRAME__Frame">
+      <g class="st57">
+        <g id="f2_Frame">
+          <rect class="st71" x="1728" width="792" height="445.5"/>
+          <path id="f2_Vector" class="st49" d="M2409.1,146.8h-565.6c-24-24-37.4-37.4-61.4-61.4v-347.3h688.5V85.4c-24,24-37.4,37.4-61.4,61.4Z"/>
+          <g id="f2_x5F_Frame_7">
+            <g id="f2_x5F_Frame_6">
+              <path id="f2_Union" class="st63" d="M1766.2,412.5c.1,0,1.6,2.6,1.5,2.7-.9.6-1.8,1.4-2.3,2.3-.2.3-.3.5-.4.8,2.8-.3,4.8-1.8,4.8-1.8.1,0,1.7,2.6,1.5,2.7-2.3,1.7-5.6,2.2-8.4,1.7-1.1-.2-2.1-.5-3.2-.5h0c-1.4,0-2.7.7-3.1,2.2,0,0,0,.1,0,.2,1,.3,2.2.3,3,0,1-.3,2.7-1.4,2.7-1.4,0,0,.6.9,1.1,1.6.7-.4,1.3-.8,1.9-1.3,0,0,.5.7.9,1.3.7-.4,1.4-.9,2.1-1.4.1,0,1.7,2.5,1.6,2.6-.8.7-1.6,1.2-2.5,1.8,0,0,0,0,0,0-.2-.5-.5-1-.8-1.4-.7.5-1.4,1-2.2,1.5,0,0,0,0,0,0-.3-.5-.6-1.1-1-1.6,0,0,0,0,0,0-.5.3-1,.7-1.6.9-1.2.4-2.4.4-3.6,0-1.3-.4-1.8-1.4-2.4-2.6-.6-1.2-.9-2.7-.1-3.9.9-1.4,2.8-1.5,4.3-1.2,1.1.2,2.2.4,3.2.6.3,0,.6,0,.8,0-.5-.8-.8-1.7-.5-2.6.4-1.4,1.7-2.5,2.8-3.3ZM1784.2,416.8c1.3,0,1.9.6,1.9,1.8s0,.4,0,.6c-.1,0-.3,0-.4,0s-.3,0-.5,0c0-.2,0-.4,0-.6,0-.7-.3-1-1-1s-.9.3-.9.8.2,1,1.1,1.4c1.2.5,1.7,1.2,1.7,2.2s-.6,1.7-1.9,1.7-2-.7-2-1.8c0-.3,0-.4,0-.6.1,0,.3,0,.4,0s.4,0,.5,0c0,.2,0,.3,0,.4,0,.9.3,1.2,1,1.2s.9-.3.9-.9h0c0-.6-.3-1.1-1.2-1.5-1.3-.5-1.7-1.2-1.7-2.2s.6-1.6,1.8-1.6ZM1795.6,417c0,.1,0,.3,0,.4s0,.3,0,.5c-.9,0-1.7,0-2.4,0v2.6c.8,0,1.6,0,2.4,0,0,.2,0,.6,0,.8-.7,0-1.5,0-2.3,0,0,.9,0,1.9,0,2.6h-1c0-.9,0-2,0-3.4s0-2.5,0-3.4h3.4ZM1777.6,417c-.4,1-1.3,3.8-1.6,4.7,0,1,0,1.8,0,2.1-.1,0-.3,0-.5,0s-.4,0-.5,0c0-.3,0-1.1,0-2.1-.3-.9-1.2-3.9-1.6-4.7h1.1c0,.4.5,1.8.7,2.7,0,.3.2.7.3,1h0c0-.3.2-.7.3-1,.3-1,.6-2.4.7-2.8h1ZM1780.3,417c.2.8,1.2,5.2,1.6,6.8h-1.1c0-.3-.2-.9-.3-1.7h-1.9c-.2.8-.3,1.4-.3,1.7h-1c.4-1.6,1.4-6,1.6-6.8h1.5ZM1788.1,417c0,.7,0,2.2,0,3,.3,0,.7,0,1,0s.7,0,1,0c0-.8,0-2.3,0-3h1c0,.9,0,2,0,3.4s0,2.4,0,3.4h-1c0-.8,0-2.2,0-3-.3,0-.7,0-1,0s-.7,0-1,0c0,.8,0,2.2,0,3h-1c0-.5,0-1,0-1.5v-3.8c0-.6,0-1.1,0-1.5h1ZM1799.9,417c0,0,0,.3,0,.4s0,.4,0,.5c-.9,0-1.7,0-2.4,0v2.1c.8,0,1.6,0,2.4,0v.8c-.7,0-1.5,0-2.4,0v2.2c.7,0,1.6,0,2.4,0,0,.1,0,.3,0,.5s0,.3,0,.4h-3.4c0-.8,0-2,0-3.4s0-2.7,0-3.4h3.4ZM1804.3,417c0,0,0,.3,0,.4s0,.4,0,.5c-.9,0-1.7,0-2.4,0v2.1c.8,0,1.7,0,2.4,0v.8c-.7,0-1.5,0-2.4,0v2.2c.7,0,1.6,0,2.4,0,0,.1,0,.3,0,.5s0,.3,0,.4h-3.4c0-.8,0-2,0-3.4s0-2.7,0-3.4h3.4ZM1806.6,417c.2.5,1,2.4,1.6,4,.2.4.3,1,.4,1.5h0c0-.6,0-1.2,0-1.8,0-1.3,0-3,0-3.7h.9c0,.7,0,2,0,3.4s0,2.5,0,3.4h-1c-.2-.7-1-2.6-1.7-4.1-.2-.6-.4-1.2-.5-1.7h0c0,.7,0,1.4,0,2.1,0,1.9,0,3.2,0,3.8h-.9c0-.9,0-2,0-3.4s0-2.6,0-3.4h1.2ZM1779.5,417.5c0,.3-.2.8-.3,1.4-.1.7-.3,1.5-.5,2.4.3,0,.6,0,.8,0s.5,0,.8,0c-.2-.8-.4-1.7-.5-2.4-.1-.6-.2-1.1-.3-1.4h0ZM1795.6,417h0,0s0,0,0,0Z"/>
+              <g id="f2_x5F_TID_x5F_I292_x5F_4659_x3B_3_x5F_3069_x5F__x5F_Strategic_x5F_Investment_x5F_Presentation" class="st9">
+                <text class="st15" transform="translate(1835.8 421.4)"><tspan x="0" y="0">Strategic Investment Presentation</tspan></text>
+              </g>
+              <g id="f2_x5F_TID_x5F_I292_x5F_4659_x3B_3_x5F_4212_x5F__x5F_2026" class="st9">
+                <text class="st7" transform="translate(1957.9 421.4)"><tspan x="0" y="0">2026</tspan></text>
+              </g>
+            </g>
+            <g id="f2_x5F_TID_x5F_I292_x5F_4659_x3B_3_x5F_4211_x5F__x5F_Slide_x5F_number" class="st9">
+              <text class="st4" transform="translate(2466.9 422.2)"><tspan x="0" y="0">11 / 19</tspan></text>
+            </g>
+          </g>
+          <g id="f2_TID_292_4660__Talk_About_the_Market" class="st9">
+            <text class="st6" transform="translate(1948.8 116.3)"><tspan x="0" y="0">Talk About the Market</tspan></text>
+          </g>
+          <g id="f2_TID_292_4661__Header_9" class="st9">
+            <text class="st11" transform="translate(2079.1 65.7)"><tspan x="0" y="0">NOW LET’S</tspan></text>
+          </g>
+          <g id="f2_x5F_Frame_30">
+            <g id="f2_x5F_Frame_28">
+              <g id="f2_x5F_Frame_22">
+                <g id="f2_TID_292_4665__4_39M" class="st9">
+                  <text class="st12" transform="translate(1797.2 221)"><tspan x="0" y="0">4.39M</tspan></text>
+                </g>
+                <text class="st23" transform="translate(1794 238.9)"><tspan x="0" y="0">births annually in </tspan><tspan x="0" y="12.9">Bangladesh</tspan></text>
+              </g>
+              <g id="f2_x5F_Frame_23">
+                <g id="f2_TID_292_4668__Growing" class="st9">
+                  <text class="st8" transform="translate(1972.7 221)"><tspan x="0" y="0">Growing</tspan></text>
+                </g>
+                <text class="st23" transform="translate(1950.7 238.9)"><tspan x="0" y="0">preference for natural birth &amp; </tspan><tspan x="0" y="12.9">privacy among urban middle class</tspan></text>
+              </g>
+              <g id="f2_x5F_Frame_24">
+                <g id="f2_TID_292_4671__17" class="st9">
+                  <text class="st12" transform="translate(2157.1 221)"><tspan x="0" y="0">17–20%</tspan></text>
+                </g>
+                <text class="st23" transform="translate(2158.5 238.9)"><tspan x="0" y="0">of adults experience </tspan><tspan x="0" y="12.9">mental health challenges</tspan></text>
+              </g>
+              <g id="f2_x5F_Frame_25">
+                <g id="f2_TID_292_4674__Islamic" class="st9">
+                  <text class="st12" transform="translate(2352.1 221)"><tspan x="0" y="0">Islamic</tspan></text>
+                </g>
+                <text class="st23" transform="translate(2321.1 238.9)"><tspan x="0" y="0">counseling &amp; ruqyah demand </tspan><tspan x="0" y="12.9">rising with no regulated providers</tspan></text>
+              </g>
+            </g>
+            <g id="f2_x5F_Frame_29">
+              <g id="f2_x5F_Frame_26">
+                <g id="f2_TID_292_4679__Faith" class="st9">
+                  <text class="st8" transform="translate(1993.2 305.1)"><tspan x="0" y="0">Faith</tspan></text>
+                </g>
+                <text class="st23" transform="translate(1945.2 323)"><tspan x="0" y="0">conscious spending increasing </tspan><tspan x="0" y="12.9">among Dhaka’s educated class</tspan></text>
+              </g>
+              <g id="f2_x5F_Frame_27">
+                <g id="f2_TID_292_4682__No" class="st9">
+                  <text class="st12" transform="translate(2206.1 305.1)"><tspan x="0" y="0">No</tspan></text>
+                </g>
+                <text class="st23" transform="translate(2152.7 323)"><tspan x="0" y="0">dedicated Islamic healthcare </tspan><tspan x="0" y="12.9">competitors in Dhaka</tspan></text>
+              </g>
+            </g>
+            <path id="f2_x5F_Line_13_x5F_stroke" class="st49" d="M2466.4,363.8v1.2h-684.3v-1.2h684.3Z"/>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
