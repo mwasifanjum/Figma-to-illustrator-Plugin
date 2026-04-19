@@ -209,7 +209,16 @@
       if (msg.defs) svgDefs.push(ns(msg.defs));
 
       var parser = new DOMParser();
-      var doc = parser.parseFromString("<svg xmlns='http://www.w3.org/2000/svg'>" + msg.content + "</svg>", "image/svg+xml");
+      var doc = parser.parseFromString("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'>" + msg.content + "</svg>", "image/svg+xml");
+      
+      // If the parser encountered an error (e.g. invalid XML in a frame), clean it up
+      // so we don't dump the browser's red error text into the final SVG.
+      var parserError = doc.getElementsByTagName('parsererror');
+      if (parserError.length > 0) {
+        for (var pi = 0; pi < parserError.length; pi++) {
+          parserError[pi].parentNode.removeChild(parserError[pi]);
+        }
+      }
       var groups = doc.querySelectorAll('g[id*="TID_"]');
       for (var i = 0; i < groups.length; i++) {
           var g = groups[i];

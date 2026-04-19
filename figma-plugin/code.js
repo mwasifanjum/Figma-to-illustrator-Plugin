@@ -209,27 +209,27 @@ function spliceLinkedImage(svgString, svgId, x, y, w, h, imgPath) {
 }
 
 function extractSvgParts(svgString) {
-  // Collect inner content of ALL <defs> blocks — Figma SVGs often have multiple
-  var allDefsContent = [], dm, defsRe = /<defs[^>]*>([\s\S]*?)<\/defs>/g;
-  while ((dm = defsRe.exec(svgString)) !== null) allDefsContent.push(dm[1]);
-  var svgOpenEnd = svgString.indexOf('>');
-  var svgCloseStart = svgString.lastIndexOf('</svg>');
-  if (svgOpenEnd === -1 || svgCloseStart === -1) {
-    var rawFallback = allDefsContent.join('\n').replace(/<image\b[^>]*xlink:href="data:image[^"]*"[^>]*\/>/g, '');
-    return { defs: rawFallback ? '<defs>\n' + rawFallback + '\n</defs>' : '', content: svgString };
+  // 1. Identify and extract the content BETWEEN the first <svg...> and last </svg>
+  var svgMatch = svgString.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
+  if (!svgMatch) {
+    return { defs: "", content: svgString };
   }
-  // Strip defs from content to avoid duplication
-  var content = svgString.slice(svgOpenEnd+1, svgCloseStart).trim();
-  content = content.replace(/<defs[^>]*>[\s\S]*?<\/defs>/g, '').trim();
+  var innerContent = svgMatch[1].trim();
 
-  // Remove <use> tags that reference base64 images in defs
-  // These are orphaned after our splice replaces the <g> group
+  // 2. Identify all defs inside that content
+  var defsContent = [], dm, defsRe = /<defs[^>]*>([\s\S]*?)<\/defs>/gi;
+  while ((dm = defsRe.exec(innerContent)) !== null) {
+    defsContent.push(dm[1]);
+  }
+
+  // 3. Strip defs and orphaned xlink:href uses from the remaining content
+  var content = innerContent.replace(/<defs[^>]*>[\s\S]*?<\/defs>/gi, '').trim();
   content = content.replace(/<use\b[^>]*xlink:href="#image[^"]*"[^>]*\/>/g, '');
 
-  // Merge all defs content into ONE <defs> block to prevent broken XML when stripping wrappers later
-  var rawDefsContent = allDefsContent.join('\n');
-  rawDefsContent = rawDefsContent.replace(/<image\b[^>]*xlink:href="data:image[^"]*"[^>]*\/>/g, '');
-  var cleanDefs = rawDefsContent.trim() ? '<defs>\n' + rawDefsContent + '\n</defs>' : '';
+  // 4. Clean up defs content (remove raw base64 images that we replaced with linked ones)
+  var rawDefs = defsContent.join('\n');
+  rawDefs = rawDefs.replace(/<image\b[^>]*xlink:href="data:image[^"]*"[^>]*\/>/g, '');
+  var cleanDefs = rawDefs.trim() ? '<defs>\n' + rawDefs.trim() + '\n</defs>' : '';
 
   return { defs: cleanDefs, content: content };
 }
@@ -259,6 +259,14 @@ async function processNode(node, frameIndex, config) {
   // without creating unexpected UNDO history in the user's active document.
   var exportNode = node.clone();
   var isCloned = true;
+
+  // Move to the temporary backstage page if provided, to prevent "flashing" on the user's canvas.
+  if (config.tempPage) {
+    config.tempPage.appendChild(exportNode);
+    // Maintain absolute position relative to original for metadata consistency
+    exportNode.x = node.x;
+    exportNode.y = node.y;
+  }
 
   // Guarantee 100% unique names for text layers so SVG ids never clash
   // and metadata maps perfectly to the correct object in Illustrator.
@@ -549,6 +557,9 @@ figma.ui.onmessage = async function(msg) {
         colorMode: msg.colorMode
       });
 
+      var tempPage = figma.createPage();
+      tempPage.name = "[Temp] Illustrator Export";
+
       for (var i = 0; i < nodes.length; i++) {
         var node = nodes[i], ab = node.absoluteBoundingBox;
         figma.ui.postMessage({type:"status", message:(i+1)+"/"+nodes.length+" — "+node.name});
@@ -561,7 +572,8 @@ figma.ui.onmessage = async function(msg) {
           outlineStrokes: msg.outlineStrokes,
           stripHidden: msg.stripHidden,
           imageDpi: msg.imageDpi,
-          frameScaleFactor: frameScaleFactor
+          frameScaleFactor: frameScaleFactor,
+          tempPage: tempPage // Pass the backstage page
         });
         var parts = extractSvgParts(processed.svgString);
         var safeId = "FRAME__" + node.name.replace(/[^a-zA-Z0-9_-]/g,"_");
@@ -585,6 +597,9 @@ figma.ui.onmessage = async function(msg) {
         processed = null;
         await new Promise(function(r){setTimeout(r, 50);});
       }
+
+      // Cleanup backstage page
+      tempPage.remove();
 
       figma.ui.postMessage({type:"export-end", totalW:Math.round(totalW), totalH:Math.round(totalH), frameCount:nodes.length, fileName:pageName+".svg"});
     } catch(err) {
