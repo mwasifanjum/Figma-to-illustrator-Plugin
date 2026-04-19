@@ -127,7 +127,7 @@
     widthGroup.style.display = e.target.value === 'fixed' ? 'block' : 'none';
   });
 
-  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0;
+  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [];
 
   function showMessage(text, type) {
     messageEl.className = "message " + type;
@@ -135,7 +135,7 @@
     if (type === "success") setTimeout(() => { messageEl.className = "message"; }, 6000);
   }
   function resetBtn() { btn.disabled = false; btn.textContent = "Export Selected as SVG"; }
-  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allFigmaMeta = []; }
   function base64ToUint8(b64) {
     const bin = atob(b64); const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -284,6 +284,11 @@
         }
         msg.imageFiles.length = 0;
       }
+      
+      // Accumulate text metadata from each frame
+      if (msg.textMeta && msg.textMeta.length > 0) {
+        for (const m of msg.textMeta) allFigmaMeta.push(m);
+      }
     }
 
     if (msg.type === "export-end") {
@@ -309,7 +314,6 @@
         ' width="' + canvasW + '" height="' + canvasH + '"' +
         ' viewBox="' + (-halfW) + ' ' + (-halfH) + ' ' + canvasW + ' ' + canvasH + '">\n' +
         mergedDefs + '\n' +
-        '<text id="__FIGMA_SCALE__" display="none">' + svgMeta.scaleFactor + '</text>\n' +
         svgGroups.join('\n') + '\n</svg>';
 
       // Sanitize: fix any bare & in attribute values that would break XML parsing
@@ -321,8 +325,16 @@
       zip.file(svgMeta.folderName + "/" + svgMeta.fileName, safeSvgOut);
 
       // Bundle the Illustrator post-processing script inside the ZIP
-      const jsxContent = document.getElementById('jsx-script').textContent;
-      if (jsxContent) zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", jsxContent);
+      // Bake the Figma metadata directly into the JSX as a variable
+      let jsxContent = document.getElementById('jsx-script').textContent;
+      if (jsxContent) {
+        const metaJSON = JSON.stringify(allFigmaMeta);
+        const scaleVal = svgMeta.scaleFactor || 1;
+        const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\n';
+        // Insert right after #target illustrator
+        jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
+        zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", jsxContent);
+      }
 
       try {
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
@@ -591,31 +603,21 @@ var FIGMA_META_MAP = {};
 var GLOBAL_FIGMA_SCALE = 1;
 
 function extractFigmaMeta(doc) {
+    // Metadata is now baked directly into the JSX as BAKED_FIGMA_META
+    // No need to scan text frames — Illustrator strips display:none SVG elements
     try {
-        var scaleFrame = doc.textFrames.getByName("__FIGMA_SCALE__");
-        GLOBAL_FIGMA_SCALE = parseFloat(scaleFrame.contents) || 1;
-        try { scaleFrame.remove(); } catch(e) {}
+        if (typeof BAKED_FIGMA_META !== 'undefined' && BAKED_FIGMA_META.length > 0) {
+            for (var j = 0; j < BAKED_FIGMA_META.length; j++) {
+                var d = BAKED_FIGMA_META[j];
+                var key = d.k || d.n || "";
+                if (key) FIGMA_META_MAP[key] = d;
+            }
+        }
     } catch(e) {}
 
     try {
-        for (var i = doc.textFrames.length - 1; i >= 0; i--) {
-            var tf = doc.textFrames[i];
-            var tfn = "";
-            try { tfn = tf.name || ""; } catch(e) {}
-            // Match by name suffix (Illustrator prepends frame prefix like f0_, f1_)
-            // or by content pattern (URL-encoded JSON array with "k" key)
-            if (tfn.indexOf("__FIGMA_META__") > -1 || tf.contents.indexOf('%5B%7B%22k%22') > -1 || tf.contents.indexOf('%5B%7B%22n%22') > -1) {
-                try {
-                    var decoded = decodeURIComponent(tf.contents);
-                    var dataList = eval("(" + decoded + ")");
-                    for (var j = 0; j < dataList.length; j++) {
-                        var d = dataList[j];
-                        var key = d.k || d.n || "";
-                        if (key) FIGMA_META_MAP[key] = d;
-                    }
-                } catch(e) {}
-                try { tf.remove(); } catch(e) {}
-            }
+        if (typeof BAKED_FIGMA_SCALE !== 'undefined') {
+            GLOBAL_FIGMA_SCALE = BAKED_FIGMA_SCALE || 1;
         }
     } catch(e) {}
 }
@@ -683,7 +685,11 @@ function collectGroups(container, result) {
 
 function unescapeAIName(name) {
     if (!name) return "";
-    return name.replace(/_x5F_/g, "_").replace(/_x3B_/g, "_").replace(/_x(?:[0-9A-Fa-f]{2})_/g, "_");
+    // First unescape Illustrator's XML encoding (_x5F_ = _, _x3B_ = ;, etc)
+    var s = name.replace(/_x5F_/g, "_").replace(/_x3B_/g, "_").replace(/_x(?:[0-9A-Fa-f]{2})_/g, "_");
+    // Then normalize literal semicolons and colons to underscore (matching code.js key generation)
+    s = s.replace(/[:;]/g, "_");
+    return s;
 }
 
 function findMeta(tfName, groupName) {

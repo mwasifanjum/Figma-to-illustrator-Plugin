@@ -167,8 +167,12 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     if (!abs || !frameAbs) continue;
     var align = "LEFT";
     try { if (tn.textAlignHorizontal) align = tn.textAlignHorizontal; } catch(e) {}
-    // We store a perfectly stripped ID as the key to prevent Illustrator from mismatching Mangled Names
-    var key = prefix + "TID_" + tn.id.replace(/[:;]/g, "_");
+    // Key must match the SVG id= that prepareTextNames created.
+    // tn.id can change after detachAndOutline(), but tn.name is stable.
+    // Name format: "TID_<id>__<readableText>" — extract the TID portion before "__"
+    var tnName = tn.name || "";
+    var tidPart = tnName.split("__")[0]; // e.g. "TID_I296_7771;2_874"
+    var key = prefix + tidPart.replace(/[:;]/g, "_"); // normalize semicolons
     
     metaList.push({
       k: key,
@@ -179,14 +183,9 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       a: align
     });
   }
-  var encodedMeta = encodeURIComponent(JSON.stringify(metaList));
-  var svgCloseStart = svgString.lastIndexOf('</svg>');
-  if (svgCloseStart !== -1) {
-    var metaTag = '<text id="__FIGMA_META__" display="none">' + encodedMeta + '</text>';
-    svgString = svgString.slice(0, svgCloseStart) + metaTag + svgString.slice(svgCloseStart);
-  }
   
-  return svgString;
+  // No longer inject into SVG — metadata is sent via message and baked into JSX
+  return { svgString: svgString, metaList: metaList };
 }
 
 function spliceLinkedImage(svgString, svgId, x, y, w, h, imgPath) {
@@ -335,8 +334,10 @@ async function processNode(node, frameIndex, config) {
   
   var svgString = bytesToString(svgBytes);
   
-  // Inject metadata for JSX, but leave the native SVG text structure untouched
-  svgString = injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
+  // Extract metadata for JSX (no longer injected into SVG)
+  var metaResult = injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
+  svgString = metaResult.svgString;
+  var textMetaList = metaResult.metaList;
   svgString = applyAllTags(svgString, node);
   svgString = fixMissingFillNone(svgString);
 
@@ -456,7 +457,7 @@ async function processNode(node, frameIndex, config) {
     searchFrom = mIdx + replacement.length;
   }
 
-  return { svgString: svgString, imageFiles: imageFiles, rasterCount: rasterCount };
+  return { svgString: svgString, imageFiles: imageFiles, rasterCount: rasterCount, textMeta: textMetaList || [] };
 }
 
 figma.ui.onmessage = async function(msg) {
@@ -575,6 +576,7 @@ figma.ui.onmessage = async function(msg) {
           defs:parts.defs,
           content:parts.content,
           imageFiles:processed.imageFiles,
+          textMeta:processed.textMeta || [],
           scaleFactor:frameScaleFactor,
           frameWidth:Math.round(node.width),
           frameHeight:Math.round(node.height)
