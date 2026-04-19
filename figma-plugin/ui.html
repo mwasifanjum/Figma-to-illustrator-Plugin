@@ -758,6 +758,21 @@ function processGroup(group, doc) {
             return a.left - b.left; 
         });
         
+        // Calculate true geometric bounds BEFORE merging, because merging text into a point-text frame 
+        // collapses paragraph origins and shifts the internal geometric boundaries!
+        var vMinX = Infinity, vMaxX = -Infinity;
+        for (var kk = 0; kk < items.length; kk++) {
+            try {
+                var gb = items[kk].geometricBounds; 
+                if (gb[0] < vMinX) vMinX = gb[0];
+                if (gb[2] > vMaxX) vMaxX = gb[2];
+            } catch(e) {}
+        }
+        var trueVisualBounds = null;
+        if (vMinX !== Infinity && vMaxX !== -Infinity) {
+            trueVisualBounds = { left: vMinX, width: vMaxX - vMinX };
+        }
+
         var target = items[0];
         var lastTop = target.top;
         try { target.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { return; }
@@ -784,7 +799,7 @@ function processGroup(group, doc) {
         } catch(e) {}
         
         var meta = findMeta(target.name || "", group.name || "");
-        var areaFrame = rebuildAsAreaText(doc, group, target, meta);
+        var areaFrame = rebuildAsAreaText(doc, group, target, meta, trueVisualBounds);
         try { areaFrame.name = (areaFrame.name || "") + "__MULTICOLOR__"; } catch(e) {}
 
         if (isValid(group)) { try { group.remove(); } catch (e) { } }
@@ -816,7 +831,7 @@ function collectTextFrames(container, result) {
     }
 }
 
-function rebuildAsAreaText(doc, group, pointFrame, meta) {
+function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     if (!isValid(pointFrame)) return pointFrame;
     
     // Robust padding to prevent Illustrator's overset text due to font metric differences. 
@@ -825,9 +840,12 @@ function rebuildAsAreaText(doc, group, pointFrame, meta) {
     var PAD_W = 20; 
     var PAD_H = 30;
 
-    var boxLeft = pointFrame.left;
+    var actualLeft = trueVisualBounds ? trueVisualBounds.left : pointFrame.left;
+    var actualWidth = trueVisualBounds ? trueVisualBounds.width : safeNumber(pointFrame.width);
+
+    var boxLeft = actualLeft;
     var boxTop = pointFrame.top;
-    var boxWidth = safeNumber(pointFrame.width) + PAD_W;
+    var boxWidth = actualWidth + PAD_W;
     var boxHeight = safeNumber(pointFrame.height) + PAD_H;
     
     // ----- META DATA OVERRIDE -----
@@ -836,13 +854,13 @@ function rebuildAsAreaText(doc, group, pointFrame, meta) {
         boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + PAD_H;
         
         if (meta.a === "RIGHT") {
-            var rightEdge = pointFrame.left + pointFrame.width;
+            var rightEdge = actualLeft + actualWidth;
             boxLeft = rightEdge - boxWidth;
         } else if (meta.a === "CENTER") {
-            var centerPoint = pointFrame.left + (pointFrame.width / 2);
+            var centerPoint = actualLeft + (actualWidth / 2);
             boxLeft = centerPoint - (boxWidth / 2);
         } else {
-            boxLeft = pointFrame.left;
+            boxLeft = actualLeft;
         }
     }
     // ------------------------------
