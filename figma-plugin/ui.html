@@ -17,15 +17,38 @@
   .progress-fill { background: #0d99ff; width: 0%; height: 100%; transition: width 0.3s ease; }
   .progress-text { font-size: 10px; color: #999; text-align: center; margin-bottom: 2px; }
 
-  /* Modal Styles */
-  #howToModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; padding: 20px; box-sizing: border-box; align-items: center; justify-content: center; }
-  .modal-content { background: #222; border: 1px solid #444; border-radius: 8px; height: auto; max-height: 90%; overflow-y: auto; padding: 20px; color: #eee; font-size: 12px; line-height: 1.5; width: 100%; }
+  /* Modern Glass Modal */
+  #howToModal { 
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+    background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 1000; padding: 24px; box-sizing: border-box; align-items: center; justify-content: center; 
+  }
+  .modal-content { 
+    background: #2a2a2a; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; 
+    height: auto; max-height: 90%; overflow-y: auto; padding: 20px; color: #eee; 
+    font-size: 12px; line-height: 1.5; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    animation: modalPop 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  }
+  @keyframes modalPop {
+    from { opacity: 0; transform: scale(0.9) translateY(20px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
   #howToModal.visible { display: flex; }
-  .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #444; padding-bottom: 10px; margin-bottom: 15px; }
-  .modal-title { font-weight: 600; font-size: 14px; color: #fff; }
-  .close-modal { color: #888; font-size: 20px; cursor: pointer; line-height: 1; }
-  .close-modal:hover { color: #fff; }
-  .step-box { background: #1a1a1a; padding: 10px; border-radius: 4px; border-left: 3px solid #0d99ff; margin: 10px 0; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 12px; }
+  .modal-title { font-weight: 700; font-size: 15px; color: #fff; letter-spacing: -0.01em; }
+  .close-modal { width: 24px; height: 24px; border-radius: 50%; background: #3a3a3a; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; transition: 0.2s; }
+  .close-modal:hover { background: #4a4a4a; transform: rotate(90deg); }
+  
+  .step-card { 
+    background: #333; padding: 12px; border-radius: 8px; margin-bottom: 10px; 
+    border: 1px solid #444; display: flex; gap: 12px; align-items: flex-start;
+  }
+  .step-num { 
+    background: #0d99ff; color: #fff; width: 20px; height: 20px; border-radius: 4px; 
+    font-weight: 800; font-size: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .step-text b { color: #fff; display: block; margin-bottom: 2px; }
+  .step-text { color: #aaa; font-size: 11px; }
   
   .frame-info { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #ccc; min-height: 36px; display: flex; align-items: center; gap: 8px; }
   .frame-info.empty { color: #666; font-style: italic; }
@@ -65,21 +88,21 @@
       <div class="modal-title">How to Use Export to Illustrator</div>
       <div class="close-modal" id="closeModal">&times;</div>
     </div>
-    <div class="step-box">
-      <strong>1. Export</strong><br>
-      Select frames and click Export. You'll get a ZIP file.
+    <div class="step-card">
+      <div class="step-num">1</div>
+      <div class="step-text"><b>Export</b>Select frames and click Export to download a ZIP.</div>
     </div>
-    <div class="step-box">
-      <strong>2. Open SVG</strong><br>
-      Extract ZIP and open the <strong>SVG</strong> file in Adobe Illustrator.
+    <div class="step-card">
+      <div class="step-num">2</div>
+      <div class="step-text"><b>Open SVG</b>Extract the ZIP and open the .svg file in Illustrator.</div>
     </div>
-    <div class="step-box">
-      <strong>3. Run Script</strong><br>
-      In Illustrator, go to <strong>File > Scripts > Other Script...</strong> and select the <code>.jsx</code> file inside.
+    <div class="step-card">
+      <div class="step-num">3</div>
+      <div class="step-text"><b>Run Script</b>File &gt; Scripts &gt; Other Script... &gt; select the .jsx file.</div>
     </div>
-    <div class="step-box">
-      <strong>4. Success</strong><br>
-      Wait for the script to finish—your artboards and text are ready!
+    <div class="step-card">
+      <div class="step-num">4</div>
+      <div class="step-text"><b>Done!</b>Wait for the magic to finish and verify your artboards.</div>
     </div>
   </div>
 </div>
@@ -160,16 +183,16 @@
     <div class="legend-item"><div class="dot red"></div>Effects rasterized to PNG</div>
   </div>
   
-  <div id="progressArea" style="display: none;">
+  <div id="message" class="message"></div>
+</div>
+
+<div class="footer">
+  <div id="progressArea" style="display: none; margin-bottom: 12px;">
     <div class="progress-text" id="progressText">Processing frames...</div>
     <div class="progress-container" style="display: block;">
       <div class="progress-fill" id="progressFill"></div>
     </div>
   </div>
-  <div id="message" class="message"></div>
-</div>
-
-<div class="footer">
   <button id="exportBtn" class="btn" disabled>Export Selected as SVG</button>
 </div>
 <div class="resize-handle" id="resizeHandle"></div>
