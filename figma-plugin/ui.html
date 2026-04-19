@@ -845,13 +845,13 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
 
     var boxLeft = actualLeft;
     var boxTop = pointFrame.top;
-    var boxWidth = actualWidth + PAD_W;
-    var boxHeight = safeNumber(pointFrame.height) + PAD_H;
+    var boxWidth = actualWidth + 2;
+    var boxHeight = safeNumber(pointFrame.height) + 12;
     
     // ----- META DATA OVERRIDE -----
     if (meta) {
-        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE) + PAD_W;
-        boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + PAD_H;
+        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE);
+        boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + 12;
         
         if (meta.a === "RIGHT") {
             var rightEdge = actualLeft + actualWidth;
@@ -860,6 +860,8 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             var centerPoint = actualLeft + (actualWidth / 2);
             boxLeft = centerPoint - (boxWidth / 2);
         } else {
+            // Safe padding added only to LEFT alignment, as left anchor prevents origin shift
+            boxWidth += 20;
             boxLeft = actualLeft;
         }
     }
