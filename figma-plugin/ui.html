@@ -628,6 +628,29 @@ function mergeTextFrames(doc) {
     var allGroups = [];
     collectGroups(doc, allGroups);
     for (var i = allGroups.length - 1; i >= 0; i--) processGroup(allGroups[i], doc);
+    
+    // SECOND PASS: Force-apply alignment to ALL text frames matching metadata.
+    var allTFs = [];
+    function collectAllTFs(cont) {
+        for (var i = 0; i < cont.textFrames.length; i++) allTFs.push(cont.textFrames[i]);
+        for (var j = 0; j < cont.groupItems.length; j++) collectAllTFs(cont.groupItems[j]);
+    }
+    
+    try {
+        for (var li = 0; li < doc.layers.length; li++) collectAllTFs(doc.layers[li]);
+        
+        for (var ti = 0; ti < allTFs.length; ti++) {
+            var tf = allTFs[ti];
+            if (!isValid(tf)) continue;
+            var parentName = "";
+            try { parentName = tf.parent.name || ""; } catch(e) {}
+            var meta = findMeta(tf.name || "", parentName);
+            
+            if (meta && meta.a && meta.a !== "LEFT") {
+                applyParagraphJustification(tf, meta.a);
+            }
+        }
+    } catch(e) {}
 }
 
 function convertFigmaSymbols(doc) {
@@ -687,8 +710,9 @@ function unescapeAIName(name) {
     if (!name) return "";
     // First unescape Illustrator's XML encoding (_x5F_ = _, _x3B_ = ;, etc)
     var s = name.replace(/_x5F_/g, "_").replace(/_x3B_/g, "_").replace(/_x(?:[0-9A-Fa-f]{2})_/g, "_");
-    // Then normalize literal semicolons and colons to underscore (matching code.js key generation)
-    s = s.replace(/[:;]/g, "_");
+    // Then normalize literal semicolons, colons, and SPACES to underscore.
+    // (Illustrator often converts underscores to spaces when wrapping <text id> elements into groups)
+    s = s.replace(/[:; ]/g, "_");
     return s;
 }
 
@@ -801,10 +825,9 @@ function rebuildAsAreaText(doc, group, pointFrame, meta) {
     
     // ----- META DATA OVERRIDE -----
     if (meta) {
-        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE) + 2; // small epsilon for anti-aliasing diffs
+        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE) + 2;
         boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + 8;
         
-        // Align the new Area Text bounding box perfectly over the visual point
         if (meta.a === "RIGHT") {
             var rightEdge = pointFrame.left + pointFrame.width;
             boxLeft = rightEdge - boxWidth;
@@ -812,7 +835,7 @@ function rebuildAsAreaText(doc, group, pointFrame, meta) {
             var centerPoint = pointFrame.left + (pointFrame.width / 2);
             boxLeft = centerPoint - (boxWidth / 2);
         } else {
-            boxLeft = pointFrame.left; // Left aligned
+            boxLeft = pointFrame.left;
         }
     }
     // ------------------------------
@@ -832,9 +855,11 @@ function rebuildAsAreaText(doc, group, pointFrame, meta) {
         
         return areaFrame;
     } catch (e) {
-        if (isValid(areaFrame)) try { areaFrame.remove(); } catch (e) { }
-        if (isValid(textPath)) try { textPath.remove(); } catch (e) { }
+        if (isValid(areaFrame)) try { areaFrame.remove(); } catch (e2) { }
+        if (isValid(textPath)) try { textPath.remove(); } catch (e2) { }
     }
+    
+    // Fallback
     areaFrame = pointFrame;
     try { areaFrame = pointFrame.convertPointObjectToAreaObject(); } catch (e) { }
     try { areaFrame.left = boxLeft; areaFrame.top = boxTop; } catch (e) { }
