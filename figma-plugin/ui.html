@@ -818,15 +818,21 @@ function collectTextFrames(container, result) {
 function rebuildAsAreaText(doc, group, pointFrame, meta) {
     if (!isValid(pointFrame)) return pointFrame;
     
+    // Robust padding to prevent Illustrator's overset text due to font metric differences. 
+    // Because we anchor the box via alignment math below, this padding safely expands 
+    // outward from the text without shifting its baseline or origin.
+    var PAD_W = 20; 
+    var PAD_H = 30;
+
     var boxLeft = pointFrame.left;
     var boxTop = pointFrame.top;
-    var boxWidth = safeNumber(pointFrame.width) + 2;
-    var boxHeight = safeNumber(pointFrame.height) + 6;
+    var boxWidth = safeNumber(pointFrame.width) + PAD_W;
+    var boxHeight = safeNumber(pointFrame.height) + PAD_H;
     
     // ----- META DATA OVERRIDE -----
     if (meta) {
-        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE) + 2;
-        boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + 8;
+        boxWidth = (meta.w * GLOBAL_FIGMA_SCALE) + PAD_W;
+        boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + PAD_H;
         
         if (meta.a === "RIGHT") {
             var rightEdge = pointFrame.left + pointFrame.width;
