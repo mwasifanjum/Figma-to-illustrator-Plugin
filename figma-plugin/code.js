@@ -274,20 +274,28 @@ async function processNode(node, frameIndex, config) {
     exportNode.y = node.y;
   }
 
-  // Guarantee 100% unique names for text layers so SVG ids never clash
-  // and metadata maps perfectly to the correct object in Illustrator.
-  function prepareTextNames(n) {
-    if (n.type === "TEXT") {
-      var base = n.name.replace(/[^a-zA-Z0-9_$]/g, "_");
-      n.name = "TID_" + n.id.replace(/:/g, "_") + "__" + base;
+  // Guarantee 100% unique names for text and raster layers so SVG ids never clash
+  // and metadata/images map perfectly to the correct object in Illustrator.
+  var rasterMapping = [];
+  var rCounter = 0;
+  function prepareNamesSync(orig, clone) {
+    if (config && config.stripHidden && orig.visible === false) return;
+    if (orig.type === "TEXT" && clone.type === "TEXT") {
+      var base = orig.name.replace(/[^a-zA-Z0-9_$]/g, "_");
+      clone.name = "TID_" + orig.id.replace(/:/g, "_") + "__" + base;
+    } else if (shouldRasterize(orig)) {
+      var rId = "RID_" + (rCounter++);
+      clone.name = rId;
+      rasterMapping.push({ origNode: orig, svgId: rId });
+      return; 
     }
-    if ("children" in n) {
-      for (var i = 0; i < n.children.length; i++) {
-        prepareTextNames(n.children[i]);
+    if ("children" in orig && "children" in clone && orig.children.length === clone.children.length) {
+      for (var i = 0; i < orig.children.length; i++) {
+        if (clone.children[i]) prepareNamesSync(orig.children[i], clone.children[i]);
       }
     }
   }
-  prepareTextNames(exportNode);
+  prepareNamesSync(node, exportNode);
 
   if (config.outlineStrokes) {
     function detachAndOutline(n) {
@@ -359,13 +367,13 @@ async function processNode(node, frameIndex, config) {
     exportNode.remove();
   }
 
-  var rasterNodes = collectRasterNodes(node, config);
   var imageFiles = [], rasterCount = 0;
 
   var maskNodes = []; // track {x,y,w,h,href} for mask conversion
 
-  for (var ri = 0; ri < rasterNodes.length; ri++) {
-    var rNode = rasterNodes[ri];
+  for (var ri = 0; ri < rasterMapping.length; ri++) {
+    var rNode = rasterMapping[ri].origNode;
+    var rSvgId = rasterMapping[ri].svgId;
     var abs = rNode.absoluteBoundingBox;
     if (!abs || !frameAbs) continue;
     var x = Math.round(abs.x - frameAbs.x);
@@ -384,7 +392,7 @@ async function processNode(node, frameIndex, config) {
       var imgPath = "images/"+fileName;
 
       var before = svgString;
-      var result = spliceLinkedImage(svgString, rNode.name, x, y, w, h, imgPath);
+      var result = spliceLinkedImage(svgString, rSvgId, x, y, w, h, imgPath);
       if (result !== null) {
         svgString = result;
         if (svgString !== before) {
@@ -394,7 +402,7 @@ async function processNode(node, frameIndex, config) {
           maskNodes.push({x:x, y:y, w:w, h:h, href:imgPath});
         }
       } else if (rNode.parent && rNode.parent.name) {
-        var imgTag = '<g id="'+rNode.name+'" transform="translate('+x+','+y+')">' +
+        var imgTag = '<g id="'+rSvgId+'" transform="translate('+x+','+y+')">' +
           '<image x="0" y="0" width="'+w+'" height="'+h+
           '" preserveAspectRatio="xMidYMid slice" xlink:href="'+imgPath+'"/></g>';
         var epid = escapeRegex(rNode.parent.name);
