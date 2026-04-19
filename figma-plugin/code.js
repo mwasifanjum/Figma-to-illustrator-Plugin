@@ -174,13 +174,19 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     var tidPart = tnName.split("__")[0]; // e.g. "TID_I296_7771;2_874"
     var key = prefix + tidPart.replace(/[:;]/g, "_"); // normalize semicolons
     
+    var fontSize = 12;
+    try { 
+      fontSize = (typeof tn.fontSize === "number") ? tn.fontSize : 0; 
+    } catch(e) {}
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
       y: abs.y - frameAbs.y,
       w: abs.width,
       h: abs.height,
-      a: align
+      a: align,
+      s: fontSize
     });
   }
   

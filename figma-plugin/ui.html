@@ -862,15 +862,23 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         boxWidth = (meta.w * GLOBAL_FIGMA_SCALE);
         boxHeight = (meta.h * GLOBAL_FIGMA_SCALE) + 12;
         
-        if (meta.a === "RIGHT") {
+        // Targeted Safety: Only widen big, right-aligned headers (100pt+)
+        // This prevents overset text without affecting the rest of the layout.
+        if (meta.a === "RIGHT" && meta.s >= 100) {
+            var LARGE_PAD = 60;
+            boxWidth += LARGE_PAD;
             var rightEdge = actualLeft + actualWidth;
+            boxLeft = rightEdge - boxWidth;
+        } else if (meta.a === "RIGHT") {
+            var rightEdge = actualLeft + actualWidth;
+            boxWidth += 2; // Stable baseline buffer
             boxLeft = rightEdge - boxWidth;
         } else if (meta.a === "CENTER") {
             var centerPoint = actualLeft + (actualWidth / 2);
+            boxWidth += 2;
             boxLeft = centerPoint - (boxWidth / 2);
         } else {
-            // Safe padding added only to LEFT alignment, as left anchor prevents origin shift
-            boxWidth += 20;
+            boxWidth += 2;
             boxLeft = actualLeft;
         }
     }
