@@ -562,7 +562,7 @@ function applyNamedStylesToAll(doc) {
     var swatchMap = {};
     for (var id in uniqueColors) {
         try {
-            var safeId = id.replace(/ /g,"_");
+            var safeId = id;
             var existingSpot = null;
             try { existingSpot = doc.spots.getByName(safeId); } catch(e) {}
             
@@ -654,7 +654,7 @@ function cloneProperColor(color) {
 
 function rgbToHex(rgbColor) {
     function toHex(n) { var h = Math.round(n).toString(16); return h.length === 1 ? "0" + h : h; }
-    return "#" + (toHex(rgbColor.red) + toHex(rgbColor.green) + toHex(rgbColor.blue)).toUpperCase();
+    return "Hex " + (toHex(rgbColor.red) + toHex(rgbColor.green) + toHex(rgbColor.blue)).toUpperCase();
 }
 
 function cmykToString(cmykColor) {
