@@ -550,11 +550,25 @@ function applyNamedStylesToAll(doc) {
             try { if (item.stroked) recordColorMapping(item, "strokeColor"); } catch(e) {}
         } else if (tn === "TextFrame") {
             textItems.push(item);
-            try {
-                var attr = item.textRange.characterAttributes;
-                if (attr.fillColor) recordColorMapping(attr, "fillColor");
-                if (attr.strokeColor) recordColorMapping(attr, "strokeColor");
-            } catch(e) {}
+            var isMulti = false;
+            try { if ((item.name || "").indexOf("__MULTICOLOR__") !== -1) isMulti = true; } catch(e) {}
+            
+            if (isMulti) {
+                // If text frame is multi-color, record colors per character so we don't homogenize
+                try {
+                    for (var c = 0; c < item.textRange.characters.length; c++) {
+                        var charAttr = item.textRange.characters[c].characterAttributes;
+                        if (charAttr.fillColor) recordColorMapping(charAttr, "fillColor");
+                        if (charAttr.strokeColor) recordColorMapping(charAttr, "strokeColor");
+                    }
+                } catch(e) {}
+            } else {
+                try {
+                    var attr = item.textRange.characterAttributes;
+                    if (attr.fillColor) recordColorMapping(attr, "fillColor");
+                    if (attr.strokeColor) recordColorMapping(attr, "strokeColor");
+                } catch(e) {}
+            }
         }
     }
 
@@ -594,6 +608,8 @@ function applyNamedStylesToAll(doc) {
         if (!isValid(item)) continue;
         try {
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
+            var isMulti = itemName.indexOf("__MULTICOLOR__") !== -1;
+            
             var styleName = extractName(itemName, "__STYLE_");
             if (!styleName) {
                 // Walk ancestor chain — Illustrator nests text inside several
@@ -618,11 +634,18 @@ function applyNamedStylesToAll(doc) {
                 var size = Math.round((attr.size || 12) * 10) / 10;
                 var colorStr = "";
                 // Because Pass 3 is already complete, attr.fillColor IS the swatched SpotColor now!
-                try { if (attr.fillColor) { var cid = getColorIdentifier(attr.fillColor); if (cid) colorStr = " " + cid; } } catch(e) {}
+                try { if (attr.fillColor && !isMulti) { var cid = getColorIdentifier(attr.fillColor); if (cid) colorStr = " " + cid; } } catch(e) {}
                 styleName = fontName + " " + size + "pt" + colorStr;
             }
-            var charStyle = getOrCreateCharacterStyle(doc, styleName, item);
-            if (charStyle) charStyle.applyTo(item.textRange);
+            
+            // If it's a MULTICOLOR frame, applying a CharacterStyle will instantly overwrite 
+            // all local character colors with the style's homogenization filler!
+            // We only apply paragraph alignment for these frames. 
+            if (!isMulti) {
+                var charStyle = getOrCreateCharacterStyle(doc, styleName, item);
+                if (charStyle) charStyle.applyTo(item.textRange);
+            }
+            
             var align = getAlignFromName(itemName);
             if (align) applyParagraphJustification(item, align);
         } catch(e) {}
