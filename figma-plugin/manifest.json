@@ -1,5 +1,5 @@
 {
-  "name": "Export to Illustrator",
+  "name": "Export to Illustrator v2.9.0",
   "id": "figma-to-illustrator-export",
   "api": "1.0.0",
   "main": "code.js",
