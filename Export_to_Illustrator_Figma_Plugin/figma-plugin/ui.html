@@ -1050,7 +1050,10 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         pointFrame.textRange.move(areaFrame, ElementPlacement.PLACEATEND);
         pointFrame.remove();
         
-        if (meta) applyParagraphJustification(areaFrame, meta);
+        if (meta) {
+            applyParagraphJustification(areaFrame, meta);
+            applyVerticalAlignment(areaFrame, meta.v);
+        }
         
         return areaFrame;
     } catch (e) {
@@ -1062,7 +1065,10 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     areaFrame = pointFrame;
     try { areaFrame = pointFrame.convertPointObjectToAreaObject(); } catch (e) { }
     try { areaFrame.left = boxLeft; areaFrame.top = boxTop; } catch (e) { }
-    if (meta) applyParagraphJustification(areaFrame, meta);
+    if (meta) {
+        applyParagraphJustification(areaFrame, meta);
+        applyVerticalAlignment(areaFrame, meta.v);
+    }
     return areaFrame;
 }
 
@@ -1086,14 +1092,24 @@ function applyParagraphJustification(textFrame, meta) {
         }
     } catch (e) { }
 
-    // Universal Leading Fix: Enforce Figma's specific line-height for all sizes
-    // to bypass Illustrator's default 120% rule.
-    if (meta.lh > 0) {
+    // Universal Leading & Tracking Fix: Enforce Figma's specific typography
+    if (meta.lh > 0 || meta.ls !== 0) {
         try {
-            var scaledLeading = meta.lh * GLOBAL_FIGMA_SCALE;
-            textFrame.textRange.characterAttributes.leading = scaledLeading;
+            var charAttr = textFrame.textRange.characterAttributes;
+            if (meta.lh > 0) charAttr.leading = meta.lh * GLOBAL_FIGMA_SCALE;
+            if (meta.ls !== 0) charAttr.tracking = meta.ls; // Tracking is EM-based (size independent)
         } catch(e) {}
     }
+}
+
+function applyVerticalAlignment(textFrame, vAlign) {
+    if (!isValid(textFrame) || !vAlign) return;
+    try {
+        var vj = VerticalJustification.TOP_WR;
+        if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
+        if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
+        textFrame.textPath.areaTypeOptions.verticalJustification = vj;
+    } catch(e) {}
 }
 
 // fitAreaTextToAlignment removed
@@ -1285,7 +1301,10 @@ function applyNamedStylesToAll(doc) {
             }
             
             var meta = findMeta(itemName, "");
-            if (meta) applyParagraphJustification(item, meta);
+            if (meta) {
+                applyParagraphJustification(item, meta);
+                applyVerticalAlignment(item, meta.v);
+            }
         } catch(e) {}
     }
 }

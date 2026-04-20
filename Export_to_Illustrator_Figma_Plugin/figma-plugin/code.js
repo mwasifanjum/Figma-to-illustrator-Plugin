@@ -196,6 +196,20 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       if (typeof tn.paragraphSpacing === "number") paragraphSpacing = tn.paragraphSpacing;
     } catch(e) {}
 
+    var letterSpacing = 0;
+    try {
+      if (tn.letterSpacing) {
+        if (tn.letterSpacing.unit === "PERCENT") {
+          letterSpacing = tn.letterSpacing.value * 10;
+        } else if (tn.letterSpacing.unit === "PIXELS") {
+          if (fontSize > 0) letterSpacing = (tn.letterSpacing.value / fontSize) * 1000;
+        }
+      }
+    } catch(e) {}
+
+    var alignV = "TOP";
+    try { if (tn.textAlignVertical) alignV = tn.textAlignVertical; } catch(e) {}
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
@@ -203,8 +217,10 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       w: abs.width,
       h: abs.height,
       a: align,
+      v: alignV,
       s: fontSize,
       lh: lineHeight,
+      ls: letterSpacing,
       ps: paragraphSpacing
     });
   }
