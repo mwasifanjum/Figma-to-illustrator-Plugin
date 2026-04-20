@@ -83,8 +83,8 @@
   select.input-field:focus { background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%230d99ff%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
 
   /* Hide number spinners */
-  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-  input[type=number] { -moz-appearance: textfield; }
+  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   
   html, body { height: 100%; overflow: hidden; }
   body { display: flex; flex-direction: column; padding: 0; }
@@ -123,7 +123,10 @@
 <div class="content">
   <div id="frameInfo" class="frame-info empty">
     <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
-      <span>◻</span><span id="frameName">No frames selected</span>
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" style="opacity: 0.6;">
+        <path d="M3.5 0V12M8.5 0V12M0 3.5H12M0 8.5H12" stroke="currentColor" stroke-width="1.2"/>
+      </svg>
+      <span id="frameName">No frames selected</span>
     </div>
     <div class="how-to-link" id="showHowTo">How to Use</div>
   </div>
