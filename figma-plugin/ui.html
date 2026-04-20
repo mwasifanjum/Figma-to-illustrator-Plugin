@@ -145,8 +145,8 @@
     <div class="input-group">
       <div class="input-label">Size Mode</div>
       <select id="scaleMode" class="input-field" style="width:100%">
-        <option value="actual">Actual Size (1x)</option>
-        <option value="fixed" selected>Custom Width</option>
+        <option value="actual" selected>Actual Size (1x)</option>
+        <option value="fixed">Custom Width</option>
       </select>
     </div>
     <div class="input-group">
@@ -158,7 +158,7 @@
     </div>
   </div>
 
-  <div class="input-group" id="widthGroup" style="margin-top: 4px;">
+  <div class="input-group" id="widthGroup" style="margin-top: 4px; display: none;">
     <div class="input-row">
       <input type="number" id="widthInput" class="input-field" value="11" min="0.1" step="0.1" style="width:80px">
       <select id="widthUnit" class="input-field" style="width:80px">
@@ -265,15 +265,22 @@
       }
     }
 
-    if (msg.type === "export-start") {
+    if (msg.type === "export-init") {
       resetState();
       zip = new JSZip();
-      svgMeta = { totalW: msg.totalW, totalH: msg.totalH, fileName: msg.fileName,
-                  folderName: msg.fileName.replace('.svg',''),
-                  targetWidthPoints: msg.targetWidthPoints, colorMode: msg.colorMode,
-                  scaleFactor: msg.scaleFactor || 1 };
+      svgMeta = { folderName: msg.folderName };
       progressArea.style.display = "block";
       progressFill.style.width = "0%";
+    }
+
+    if (msg.type === "export-chunk-start") {
+      svgDefs = []; svgGroups = [];
+      svgMeta.chunkW = msg.totalW; 
+      svgMeta.chunkH = msg.totalH; 
+      svgMeta.chunkFileName = msg.fileName;
+      svgMeta.scaleFactor = msg.scaleFactor || 1;
+      svgMeta.totalW = msg.totalW; // For message display
+      svgMeta.totalH = msg.totalH;
     }
 
     if (msg.type === "progress") {
@@ -423,38 +430,33 @@
       }
     }
 
-    if (msg.type === "export-end") {
+    if (msg.type === "export-chunk-end") {
       if (!svgMeta || !zip) return;
-      btn.textContent = "Packaging...";
 
-      // Canvas covers actual content coordinates. Content is centered around (0,0),
-      // so viewBox starts at -halfW/-halfH. Illustrator+JSX creates artboards from
-      // geometric bounds, so the SVG canvas size doesn't limit artboard accuracy.
-      const halfW = Math.round(msg.totalW / 2);
-      const halfH = Math.round(msg.totalH / 2);
-      const canvasW = msg.totalW;
-      const canvasH = msg.totalH;
+      const canvasW = svgMeta.chunkW;
+      const canvasH = svgMeta.chunkH;
 
       const mergedDefs = '<defs>\n' + svgDefs.map(d => d.replace(/^<defs[^>]*>|<\/defs>$/g,'')).join('\n') + '\n</defs>';
-
-      // Color mode is encoded in filename (_CMYK / _RGB suffix). No inline marker
-      // needed — Illustrator's SVG importer strips tiny marker shapes anyway.
 
       const svgOut =
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
         ' width="' + canvasW + '" height="' + canvasH + '"' +
-        ' viewBox="' + (-halfW) + ' ' + (-halfH) + ' ' + canvasW + ' ' + canvasH + '">\n' +
+        ' viewBox="0 0 ' + canvasW + ' ' + canvasH + '">\n' +
         mergedDefs + '\n' +
         svgGroups.join('\n') + '\n</svg>';
 
-      // Sanitize: fix any bare & in attribute values that would break XML parsing
-      // (e.g. font-family="AT&T Font" → font-family="AT&amp;T Font")
       const safeSvgOut = svgOut.replace(/="[^"]*"/g, function(m) {
         return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
       });
 
-      zip.file(svgMeta.folderName + "/" + svgMeta.fileName, safeSvgOut);
+      zip.file(svgMeta.folderName + "/" + svgMeta.chunkFileName, safeSvgOut);
+      svgDefs = []; svgGroups = []; // Clear for next chunk
+    }
+
+    if (msg.type === "export-complete") {
+      if (!zip) return;
+      btn.textContent = "Packaging...";
 
       // Bundle the Illustrator post-processing script inside the ZIP
       // Bake the Figma metadata directly into the JSX as a variable
@@ -480,7 +482,7 @@
         a.href = url; a.download = svgMeta.folderName + ".zip";
         document.body.appendChild(a); a.click();
         document.body.removeChild(a); URL.revokeObjectURL(url);
-        showMessage("✓ " + msg.frameCount + " frames — " + totalImages + " images linked (" + svgMeta.totalW + "×" + svgMeta.totalH + "px)", "success");
+        showMessage("✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked", "success");
       } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
 
       resetState(); resetBtn();

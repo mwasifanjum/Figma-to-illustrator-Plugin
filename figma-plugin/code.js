@@ -535,122 +535,155 @@ figma.ui.onmessage = async function(msg) {
           }
       }
       var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72); 
-      var framesPerRow = parseInt(msg.framesPerRow) || 5;
+      var requestedFramesPerRow = parseInt(msg.framesPerRow) || 5;
 
-      // Calculate grid coordinates for each node
-      var gridCoords = [];
-      var currentRowMaxH = 0;
-      var currentY = 0;
-      var currentX = 0;
+      // Smart Aspect Ratio Multi-Part Guard: Prevent Illustrator 'Artboard Out of Bounds' errors
+      var MAX_IL_CANVAS_WIDTH = 14000;
+      
+      var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72);
+      var requestedFramesPerRow = parseInt(msg.framesPerRow) || 5;
 
+      // Estimate average frame width & height
+      var sumW = 0, sumH = 0;
       for (var i = 0; i < nodes.length; i++) {
-        var node = nodes[i];
-        
-        // Determination of scale factor
-        var frameScaleFactor = (msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
-        var scaledW = Math.round(node.width * frameScaleFactor);
-        var scaledH = Math.round(node.height * frameScaleFactor);
-
-        var col = i % framesPerRow;
-        if (col === 0) {
-          if (i > 0) currentY += currentRowMaxH + gap;
-          currentX = 0;
-          currentRowMaxH = 0;
-        } else {
-          currentX += Math.round(nodes[i-1].width * ((msg.scaleMode === "fixed") ? (targetWidthPoints / nodes[i-1].width) : 1.0)) + gap;
-        }
-        
-        if (scaledH > currentRowMaxH) {
-          currentRowMaxH = scaledH;
-        }
-
-        gridCoords.push({ x: currentX, y: currentY, scale: frameScaleFactor });
+        var s = (msg.scaleMode === "fixed") ? (targetWidthPoints / nodes[i].width) : 1.0;
+        sumW += Math.round(nodes[i].width * s);
+        sumH += Math.round(nodes[i].height * s);
       }
+      var avgW = (sumW / nodes.length) + gap;
+      var avgH = (sumH / nodes.length) + gap;
 
-      var totalW = 0; // Will be calculated dynamically based on row widths
-      for (var k = 0; k < gridCoords.length; k++) {
-        var rightEdge = gridCoords[k].x + (nodes[k].width * gridCoords[k].scale);
-        if (rightEdge > totalW) totalW = rightEdge;
+      var framesPerRow = requestedFramesPerRow;
+      
+      // Calculate max capacity for a safe-canvas boundary
+      var maxSafeCols = Math.max(1, Math.floor(MAX_IL_CANVAS_WIDTH / avgW));
+      var maxSafeRows = Math.max(1, Math.floor(MAX_IL_CANVAS_WIDTH / avgH));
+      framesPerRow = Math.min(framesPerRow, maxSafeCols);
+      var maxFramesPerChunk = Math.max(1, framesPerRow * maxSafeRows);
+      
+      // Segment nodes into chunks
+      var nodeChunks = [];
+      for (var i = 0; i < nodes.length; i += maxFramesPerChunk) {
+        nodeChunks.push(nodes.slice(i, i + maxFramesPerChunk));
       }
-      var totalH = currentY + currentRowMaxH;
 
       var pageName = figma.currentPage.name.replace(/[^a-zA-Z0-9_\s-]/g,"").replace(/\s+/g,"_") || "export";
-      // Encode color mode in filename — doc.name is readable from JSX, marker groups get stripped
       var modeSuffix = (msg.colorMode === "CMYK") ? "_CMYK" : "_RGB";
       pageName = pageName + modeSuffix;
-
-      figma.ui.postMessage({
-        type:"export-start", 
-        total:nodes.length, 
-        totalW:Math.round(totalW), 
-        totalH:Math.round(totalH), 
-        fileName:pageName+".svg", 
-        targetWidthPoints:targetWidthPoints,
-        colorMode: msg.colorMode,
-        showFonts: true
-      });
+      
+      figma.ui.postMessage({ type: "export-init", folderName: pageName });
 
       var activeFonts = {};
       var missingFonts = [];
-
       var tempPage = figma.createPage();
       tempPage.name = "[Temp] Illustrator Export";
 
-      for (var i = 0; i < nodes.length; i++) {
-        var node = nodes[i];
+      var globalNodeIndex = 0;
+
+      for (var c = 0; c < nodeChunks.length; c++) {
+        var chunkNodes = nodeChunks[c];
+        
+        // Calculate grid coords for THIS chunk
+        var gridCoords = [];
+        var currentRowMaxH = 0;
+        var currentY = 0;
+        var currentX = 0;
+        
+        for (var i = 0; i < chunkNodes.length; i++) {
+          var node = chunkNodes[i];
+          var frameScaleFactor = (msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
+          var scaledW = Math.round(node.width * frameScaleFactor);
+          var scaledH = Math.round(node.height * frameScaleFactor);
+
+          var col = i % framesPerRow;
+          if (col === 0) {
+            if (i > 0) currentY += currentRowMaxH + gap;
+            currentX = 0;
+            currentRowMaxH = 0;
+          } else {
+            currentX += Math.round(chunkNodes[i-1].width * ((msg.scaleMode === "fixed") ? (targetWidthPoints / chunkNodes[i-1].width) : 1.0)) + gap;
+          }
+          if (scaledH > currentRowMaxH) { currentRowMaxH = scaledH; }
+          gridCoords.push({ x: currentX, y: currentY, scale: frameScaleFactor });
+        }
+        
+        var totalW = 0;
+        for (var k = 0; k < gridCoords.length; k++) {
+          var rightEdge = gridCoords[k].x + (chunkNodes[k].width * gridCoords[k].scale);
+          if (rightEdge > totalW) totalW = rightEdge;
+        }
+        var totalH = currentY + currentRowMaxH;
+
+        var chunkFileName = pageName + (nodeChunks.length > 1 ? ("_Part" + (c+1)) : "") + ".svg";
+        
         figma.ui.postMessage({
-          type: "progress", 
-          current: i + 1, 
-          total: nodes.length, 
-          message: "Processing: " + node.name 
+          type:"export-chunk-start", 
+          totalW: Math.round(totalW), 
+          totalH: Math.round(totalH), 
+          fileName: chunkFileName,
+          scaleFactor: chunkNodes[0] ? ((msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(chunkNodes[0].width)) : 1.0) : 1
         });
         
-        var coords = gridCoords[i];
-        var frameScaleFactor = coords.scale;
+        for (var i = 0; i < chunkNodes.length; i++) {
+          var node = chunkNodes[i];
+          globalNodeIndex++;
+          figma.ui.postMessage({
+            type: "progress", 
+            current: globalNodeIndex, 
+            total: nodes.length, 
+            message: "Segment text & vectors (" + globalNodeIndex + "/" + nodes.length + ")" 
+          });
+          
+          var coords = gridCoords[i];
+          var frameScaleFactor = coords.scale;
 
-        // Font scanning
-        var textNodesInFrame = [];
-        collectTextNodes(node, textNodesInFrame, {stripHidden: msg.stripHidden});
-        for (var tn = 0; tn < textNodesInFrame.length; tn++) {
-          var txt = textNodesInFrame[tn];
-          if (txt.fontName !== figma.mixed) {
-            var fKey = txt.fontName.family + " " + txt.fontName.style;
-            activeFonts[fKey] = true;
+          // Font scanning
+          var textNodesInFrame = [];
+          collectTextNodes(node, textNodesInFrame, {stripHidden: msg.stripHidden});
+          for (var tn = 0; tn < textNodesInFrame.length; tn++) {
+            var txt = textNodesInFrame[tn];
+            if (txt.fontName !== figma.mixed) {
+              var fKey = txt.fontName.family + " " + txt.fontName.style;
+              activeFonts[fKey] = true;
+            }
+            if (txt.hasMissingFont) {
+              missingFonts.push(txt.name + " (in " + node.name + ")");
+            }
           }
-          if (txt.hasMissingFont) {
-            missingFonts.push(txt.name + " (in " + node.name + ")");
-          }
+
+          var processed = await processNode(node, i, {
+            outlineText: msg.outlineText,
+            outlineStrokes: msg.outlineStrokes,
+            stripHidden: msg.stripHidden,
+            imageDpi: msg.imageDpi,
+            frameScaleFactor: frameScaleFactor,
+            tempPage: tempPage
+          });
+          var parts = extractSvgParts(processed.svgString);
+          var safeId = "FRAME__" + node.name.replace(/[^a-zA-Z0-9_-]/g,"_");
+
+          figma.ui.postMessage({
+            type:"frame-data", index:i,
+            safeId:safeId,
+            offsetX: Math.round(coords.x), // Clean top-left bound calculation
+            offsetY: Math.round(coords.y), // Clean top-left bound calculation
+            frameW:Math.round(node.width),
+            frameH:Math.round(node.height),
+            defs:parts.defs,
+            content:parts.content,
+            imageFiles:processed.imageFiles,
+            textMeta:processed.textMeta || [],
+            scaleFactor:frameScaleFactor,
+            frameWidth:Math.round(node.width),
+            frameHeight:Math.round(node.height)
+          });
+
+          processed = null;
+          await new Promise(function(r){setTimeout(r, 50);});
         }
-
-        var processed = await processNode(node, i, {
-          outlineText: msg.outlineText,
-          outlineStrokes: msg.outlineStrokes,
-          stripHidden: msg.stripHidden,
-          imageDpi: msg.imageDpi,
-          frameScaleFactor: frameScaleFactor,
-          tempPage: tempPage // Pass the backstage page
-        });
-        var parts = extractSvgParts(processed.svgString);
-        var safeId = "FRAME__" + node.name.replace(/[^a-zA-Z0-9_-]/g,"_");
-
-        figma.ui.postMessage({
-          type:"frame-data", index:i,
-          safeId:safeId,
-          offsetX: Math.round(coords.x - totalW / 2),
-          offsetY: Math.round(coords.y - totalH / 2),
-          frameW:Math.round(node.width),
-          frameH:Math.round(node.height),
-          defs:parts.defs,
-          content:parts.content,
-          imageFiles:processed.imageFiles,
-          textMeta:processed.textMeta || [],
-          scaleFactor:frameScaleFactor,
-          frameWidth:Math.round(node.width),
-          frameHeight:Math.round(node.height)
-        });
-
-        processed = null;
-        await new Promise(function(r){setTimeout(r, 50);});
+        
+        // Finalize this segmented Chunk into the Zip
+        figma.ui.postMessage({type:"export-chunk-end"});
       }
 
       // Cleanup backstage page
@@ -669,18 +702,17 @@ figma.ui.onmessage = async function(msg) {
         fontManifest += "\n!!! WARNING: MISSING FONTS DETECTED !!!\n";
         fontManifest += "Illustrator will substitute these fonts unless they are installed:\n";
         for (var mf = 0; mf < missingFonts.length; mf++) {
-          fontManifest += "- " + missingFonts[mf] + "\n";
+           fontManifest += "- " + missingFonts[mf] + "\n";
         }
       }
 
+      figma.ui.postMessage({type:"status", message:"Finalizing ZIP package..."});
       figma.ui.postMessage({
         type: "export-complete", 
         fontManifest: fontManifest,
-        hasMissingFonts: missingFonts.length > 0
+        hasMissingFonts: missingFonts.length > 0,
+        frameCount: nodes.length
       });
-
-      figma.ui.postMessage({type:"status", message:"Finalizing ZIP package..."});
-      figma.ui.postMessage({type:"export-end", totalW:Math.round(totalW), totalH:Math.round(totalH), frameCount:nodes.length, fileName:pageName+".svg"});
     } catch(err) {
       figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});
     }
