@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.1] - 2026-04-20
+
+### Fixed
+- **Catch-All Effects Rasterization**: Expanded effect detection to automatically rasterize any layer with visible effects (Drop Shadows, Inner Shadows, Noise, etc.). This ensures visual fidelity in Illustrator, which cannot natively render SVG filters.
+
 ## [2.9.0] - 2026-04-20
 
 ### Added
