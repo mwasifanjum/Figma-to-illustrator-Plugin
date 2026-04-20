@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Smart Multipart Segmentation**: The plugin now automatically segments large exports into multiple files (Part 1, Part 2, etc.) if the grid exceeds a 14,000pt safe-canvas boundary.
 - **Intelligent Grid Optimization**: Automatically pivots to a square-ish matrix if the requested "Frames per Row" would cause an "Artboard out of bounds" error in Illustrator.
 - **Improved UI Defaults**: "Actual Size (1x)" is now the default sizing mode, with custom width controls hidden by default for a cleaner workflow.
+- **Clean Swatch Naming**: Swatches in Illustrator now use standardized names: "Hex FFFFFF" for digital and "C M Y K" signatures for print, removing legacy prefixes.
 
 ### Fixed
 - **Canvas Clipping**: Resolved issue where large batch exports were chopped off by Illustrator's 32k limits by enforcing a strict 14k safe-zone per SVG file.
