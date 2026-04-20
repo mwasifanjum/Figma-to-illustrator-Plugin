@@ -65,7 +65,12 @@ This plan outlines the approach for developing the four new features requested.
 - **Color Normalization:** Illustrator often misidentified SVG colors as `GrayColor` or `CMYKColor`. **Solution:** Added a `toRGB()` conversion bridge to ensure all colors are correctly identified for swatch naming.
 - **Manifest Versioning:** Adding a `version` field to `manifest.json` causes Figma to reject the plugin. **Solution:** We strictly use `CHANGELOG.md` for version tracking instead.
 
+### Safe Export & Multipart Segmentation [DONE]
+- [x] **Smart Chunking (v2.9.0)**: Automatically segments batches exceeding 14,000pt into multiple SVG parts.
+- [x] **Grid Centering**: Finalized coordinate math to sync perfectly with Illustrator's importer.
+- [x] **UI Polish**: Set 'Actual Size' as default and cleaned up nested input groups.
+
 ---
 *Drafted: 2026-04-14*
-*Finalized: 2026-04-14*
+*Updated: 2026-04-20*
 *Project Lead: Antigravity AI*

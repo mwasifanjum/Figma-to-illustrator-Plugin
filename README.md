@@ -2,7 +2,7 @@
 
 Exports a selected Figma frame as an SVG file with **editable text** and all other layers as-is.
 
-**Current Version:** 2.7.1
+**Current Version:** 2.9.0
 
 ## How to Install
 
@@ -31,6 +31,14 @@ After opening the SVG in Illustrator:
    - Name each artboard after the original Figma frame
 
 **One script does it all!** ✓
+
+## Key Features
+
+- **Smart Chunking (v2.9.0)**: Automatically splits giant selections into multiple safe SVG files to prevent Illustrator canvas overflow.
+- **Editable Text**: Retains full editability with Character Styles in Illustrator.
+- **Native Symbols**: Figma components are reconstructed as true Illustrator Symbol Masters.
+- **CMYK/RGB Support**: Color-accurate export with automatic document profile handling.
+- **High DPI**: Selectable resolution (72/150/300) for linked images.
 
 ## Version History
 
