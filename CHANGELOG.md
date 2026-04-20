@@ -29,23 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Glassmorphic UI Elements**: Redesigned the "How to Use" guide with a modern card-based blur effect.
 - **Streamlined Layout**: Removed redundant header titles and moved progress tracking to the footer.
 
-## [2.9.0] - 2026-04-20
-
-### Added
-- **Smart Multipart Segmentation**: The plugin now automatically segments large exports into multiple files (Part 1, Part 2, etc.) if the grid exceeds a 14,000pt safe-canvas boundary.
-- **Intelligent Grid Optimization**: Automatically pivots to a square-ish matrix if the requested "Frames per Row" would cause an "Artboard out of bounds" error in Illustrator.
-- **Improved UI Defaults**: "Actual Size (1x)" is now the default sizing mode, with custom width controls hidden by default for a cleaner workflow.
-
-### Fixed
-- **Canvas Clipping**: Resolved issue where large batch exports were chopped off by Illustrator's 32k limits by enforcing a strict 14k safe-zone per SVG file.
-- **Grid Origin Sync**: Reset SVG coordinates to absolute 0,0 to ensure Illustrator places the grid predictably in its main quadrant.
-
-## [2.8.1] - 2026-04-19
-
-### Added
-- **Smart Auto-Wrap Guard**: Initial logic to force line breaks if the cumulative X-position reached Illustrator's canvas limit (further optimized in 2.9.0).
-- **Glassmorphic UI Elements**: Redesigned the "How to Use" guide with a modern card-based blur effect.
-- **Streamlined Layout**: Removed redundant header titles and moved progress tracking to the footer.
 
 ## [2.8.0] - 2026-04-19
 
