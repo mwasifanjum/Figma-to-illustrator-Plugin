@@ -22,3 +22,10 @@ temp/
 # Exported SVGs (optional - uncomment if you don't want to track exports)
 # exports/
 # *.svg
+
+
+node_modules/
+dist/
+.env
+*storybook.log
+storybook-static
