@@ -811,8 +811,8 @@ function mergeTextFrames(doc) {
             try { parentName = tf.parent.name || ""; } catch(e) {}
             var meta = findMeta(tf.name || "", parentName);
             
-            if (meta && meta.a && meta.a !== "LEFT") {
-                applyParagraphJustification(tf, meta.a);
+            if (meta) {
+                applyParagraphJustification(tf, meta);
             }
         }
     } catch(e) {}
@@ -1050,7 +1050,7 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         pointFrame.textRange.move(areaFrame, ElementPlacement.PLACEATEND);
         pointFrame.remove();
         
-        if (meta && meta.a) applyParagraphJustification(areaFrame, meta.a);
+        if (meta) applyParagraphJustification(areaFrame, meta);
         
         return areaFrame;
     } catch (e) {
@@ -1062,12 +1062,13 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     areaFrame = pointFrame;
     try { areaFrame = pointFrame.convertPointObjectToAreaObject(); } catch (e) { }
     try { areaFrame.left = boxLeft; areaFrame.top = boxTop; } catch (e) { }
-    if (meta && meta.a) applyParagraphJustification(areaFrame, meta.a);
+    if (meta) applyParagraphJustification(areaFrame, meta);
     return areaFrame;
 }
 
-function applyParagraphJustification(textFrame, align) {
-    if (!isValid(textFrame)) return;
+function applyParagraphJustification(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return;
+    var align = meta.a;
     var just = Justification.LEFT;
     if (align === "CENTER") just = Justification.CENTER;
     if (align === "RIGHT") just = Justification.RIGHT;
@@ -1079,6 +1080,15 @@ function applyParagraphJustification(textFrame, align) {
             textFrame.paragraphs[i].paragraphAttributes.justification = just; 
         }
     } catch (e) { }
+
+    // Smart Leading Fix for Large Fonts (90pt+)
+    // Prevents the "Gappy" look by forcing Illustrator to respect Figma's specific line-height.
+    if (meta.s >= 90 && meta.lh > 0) {
+        try {
+            var scaledLeading = meta.lh * GLOBAL_FIGMA_SCALE;
+            textFrame.textRange.characterAttributes.leading = scaledLeading;
+        } catch(e) {}
+    }
 }
 
 // fitAreaTextToAlignment removed
@@ -1269,8 +1279,8 @@ function applyNamedStylesToAll(doc) {
                 if (charStyle) charStyle.applyTo(item.textRange);
             }
             
-            var align = getAlignFromName(itemName);
-            if (align) applyParagraphJustification(item, align);
+            var meta = findMeta(itemName, "");
+            if (meta) applyParagraphJustification(item, meta);
         } catch(e) {}
     }
 }

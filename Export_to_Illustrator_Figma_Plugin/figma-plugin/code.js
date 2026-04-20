@@ -1,4 +1,4 @@
-﻿figma.showUI(__html__, { width: 320, height: 650, title: "Export to Illustrator" });
+figma.showUI(__html__, { width: 320, height: 650, title: "Export to Illustrator" });
 
 var CHUNK = 8192;
 
@@ -180,6 +180,17 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       fontSize = (typeof tn.fontSize === "number") ? tn.fontSize : 0; 
     } catch(e) {}
 
+    var lineHeight = 0;
+    try {
+      if (tn.lineHeight) {
+        if (tn.lineHeight.unit === "PIXELS") {
+          lineHeight = tn.lineHeight.value;
+        } else if (tn.lineHeight.unit === "PERCENT") {
+          lineHeight = (fontSize * tn.lineHeight.value) / 100;
+        }
+      }
+    } catch(e) {}
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
@@ -187,7 +198,8 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       w: abs.width,
       h: abs.height,
       a: align,
-      s: fontSize
+      s: fontSize,
+      lh: lineHeight
     });
   }
   
