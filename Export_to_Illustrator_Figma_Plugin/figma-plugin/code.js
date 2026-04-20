@@ -191,6 +191,11 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       }
     } catch(e) {}
 
+    var paragraphSpacing = 0;
+    try {
+      if (typeof tn.paragraphSpacing === "number") paragraphSpacing = tn.paragraphSpacing;
+    } catch(e) {}
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
@@ -199,7 +204,8 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       h: abs.height,
       a: align,
       s: fontSize,
-      lh: lineHeight
+      lh: lineHeight,
+      ps: paragraphSpacing
     });
   }
   

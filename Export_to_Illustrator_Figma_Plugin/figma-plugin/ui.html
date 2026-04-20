@@ -1077,13 +1077,18 @@ function applyParagraphJustification(textFrame, meta) {
     try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
     try { 
         for (var i = 0; i < textFrame.paragraphs.length; i++) {
-            textFrame.paragraphs[i].paragraphAttributes.justification = just; 
+            var p = textFrame.paragraphs[i];
+            p.paragraphAttributes.justification = just; 
+            // Universal Paragraph Spacing Fix
+            if (meta.ps > 0) {
+                p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
+            }
         }
     } catch (e) { }
 
-    // Smart Leading Fix for Large Fonts (90pt+)
-    // Prevents the "Gappy" look by forcing Illustrator to respect Figma's specific line-height.
-    if (meta.s >= 90 && meta.lh > 0) {
+    // Universal Leading Fix: Enforce Figma's specific line-height for all sizes
+    // to bypass Illustrator's default 120% rule.
+    if (meta.lh > 0) {
         try {
             var scaledLeading = meta.lh * GLOBAL_FIGMA_SCALE;
             textFrame.textRange.characterAttributes.leading = scaledLeading;
