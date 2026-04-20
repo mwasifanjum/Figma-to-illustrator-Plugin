@@ -2,7 +2,6 @@
   "name": "Export to Illustrator",
   "id": "1627992249337677195",
   "api": "1.0.0",
-  "version": "2.9.1",
   "main": "code.js",
   "ui": "ui.html",
   "editorType": ["figma"],
