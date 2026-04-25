@@ -1150,11 +1150,23 @@ function needsMiddleEasternComposer(textFrame) {
     return false;
 }
 
-// Returns (and creates if needed) a Paragraph Style with the Middle Eastern
-// composer baked in. We create one per alignment variant so they appear cleanly
-// in the Paragraph Styles panel ("ME Left", "ME Right", etc.).
+// ME Paragraph Style System
+// ─────────────────────────────────────────────────────────────────────────────
+// IMPORTANT: Setting pa.composer on a ParagraphStyle definition fails silently
+// in Illustrator's scripting engine (it shows as "Custom" in the panel).
+// The ONLY reliable way to set the Middle Eastern composer is to set it
+// directly on a live paragraph object AFTER applying the paragraph style.
+//
+// Our hybrid approach:
+//   1. Create/apply a Paragraph Style that stores ALIGNMENT ONLY (this gives
+//      the user a clean, named style in the Paragraph Styles panel).
+//   2. After applying the style, set .composer directly on the live paragraph
+//      (this reliably activates the Middle Eastern rendering engine).
+// ─────────────────────────────────────────────────────────────────────────────
+
 var _meParagraphStyleCache = {};
-function getOrCreateMEParagraphStyle(doc, justification) {
+
+function getOrCreateMEParagraphStyle(justification) {
     var alignLabel = "Left";
     if (justification === Justification.CENTER)      alignLabel = "Center";
     if (justification === Justification.RIGHT)       alignLabel = "Right";
@@ -1163,25 +1175,28 @@ function getOrCreateMEParagraphStyle(doc, justification) {
     var styleName = "ME " + alignLabel;
     if (_meParagraphStyleCache[styleName]) return _meParagraphStyleCache[styleName];
 
-    // Try to get existing style first (idempotent on re-runs)
+    // Always use app.activeDocument — the parent chain (textFrame.parent.parent)
+    // is unreliable since nesting depth varies by document structure.
+    var doc = null;
+    try { doc = app.activeDocument; } catch(e) { return null; }
+
     var ps = null;
     try { ps = doc.paragraphStyles.getByName(styleName); } catch(e) {}
 
     if (!ps) {
         try { ps = doc.paragraphStyles.add(styleName); } catch(e) { return null; }
         if (!ps) return null;
-        try {
-            var pa = ps.paragraphAttributes;
-            pa.justification   = justification;
-            pa.composer        = "Adobe Middle Eastern Every-line Composer";
-        } catch(e) {}
+        // Store alignment ONLY in the style definition.
+        // DO NOT attempt to set .composer here — it fails silently.
+        try { ps.paragraphAttributes.justification = justification; } catch(e) {}
     }
 
     _meParagraphStyleCache[styleName] = ps;
     return ps;
 }
 
-// Check if a single paragraph (not the whole frame) contains complex script chars
+// Check if a single paragraph contains complex script chars (per-paragraph,
+// so Latin paragraphs in a mixed-script frame are left untouched).
 function paragraphNeedsMEComposer(paragraph) {
     try {
         var content = paragraph.contents || "";
@@ -1205,6 +1220,27 @@ function paragraphNeedsMEComposer(paragraph) {
     return false;
 }
 
+// Detect if a paragraph is predominantly Arabic/RTL so we can force
+// right-alignment even when Figma metadata isn't available.
+function paragraphIsArabic(paragraph) {
+    try {
+        var content = paragraph.contents || "";
+        for (var ci = 0; ci < content.length; ci++) {
+            var code = content.charCodeAt(ci);
+            if (
+                (code >= 0x0600 && code <= 0x06FF) ||
+                (code >= 0x0750 && code <= 0x077F) ||
+                (code >= 0x08A0 && code <= 0x08FF) ||
+                (code >= 0xFB50 && code <= 0xFDFF) ||
+                (code >= 0xFE70 && code <= 0xFEFF)
+            ) {
+                return true;
+            }
+        }
+    } catch(e) {}
+    return false;
+}
+
 function applyComposer(textFrame, meta) {
     if (!isValid(textFrame)) return;
     try {
@@ -1212,25 +1248,30 @@ function applyComposer(textFrame, meta) {
             var p = textFrame.paragraphs[i];
             if (!paragraphNeedsMEComposer(p)) continue;
 
-            // Determine alignment for this paragraph from meta (frame-level alignment)
+            // Determine alignment. Use meta first, then auto-detect for Arabic RTL.
             var just = Justification.LEFT;
             if (meta) {
                 if (meta.a === "CENTER")    just = Justification.CENTER;
                 if (meta.a === "RIGHT")     just = Justification.RIGHT;
                 if (meta.a === "JUSTIFIED") just = Justification.FULLJUSTIFY;
             }
-
-            var ps = getOrCreateMEParagraphStyle(textFrame.parent.parent, just);
-            // Walk up to find the document if parent chain is deep
-            if (!ps) {
-                try {
-                    var docRef = app.activeDocument;
-                    ps = getOrCreateMEParagraphStyle(docRef, just);
-                } catch(e2) {}
+            // Auto-detect Arabic -> force RIGHT if meta didn't specify
+            if (just === Justification.LEFT && paragraphIsArabic(p)) {
+                just = Justification.RIGHT;
             }
+
+            // Step 1: Apply paragraph style (for alignment + Paragraph Styles panel link)
+            var ps = getOrCreateMEParagraphStyle(just);
             if (ps) {
                 try { ps.applyTo(p, false); } catch(e) {}
             }
+
+            // Step 2: CRITICAL — set composer directly on the live paragraph object.
+            // This is the ONLY method that actually activates the Middle Eastern
+            // rendering engine. Setting it in the style definition doesn't work.
+            try {
+                p.paragraphAttributes.composer = "Adobe Middle Eastern Every-line Composer";
+            } catch(e) {}
         }
     } catch(e) {}
 }
