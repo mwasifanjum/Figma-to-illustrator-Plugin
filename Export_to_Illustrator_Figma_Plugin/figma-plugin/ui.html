@@ -717,12 +717,30 @@ function main() {
         try { styleCount = doc.characterStyles.length; } catch(e) {}
     }
 
-    alert("Done!\n\nArtboards: " + frameGroups.length +
+    // ─── STEP 6: ME Composer Instruction ───
+    // Select all complex-script text frames and instruct the user.
+    var hasMEFrames = selectMEComposerFrames();
+    var meCount = _meComposerFrames.length;
+
+    var summaryMsg = "Done!\n\nArtboards: " + frameGroups.length +
           "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
           "\nDoc color mode: " + modeStr +
           "\nCharacter styles: " + styleCount +
-          "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})() +
-          (cmykError ? "\nCMYK conv error: " + cmykError : ""));
+          "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
+          (cmykError ? "\nCMYK conv error: " + cmykError : "");
+
+    if (hasMEFrames) {
+        summaryMsg += "\n\n── ACTION REQUIRED ──" +
+            "\n" + meCount + " text frame(s) with Bangla/Arabic/Indic script detected." +
+            "\nThey have been PRE-SELECTED for you." +
+            "\n\nPlease do ONE step:" +
+            "\n  Paragraph panel menu \u2192" +
+            "\n  \"Middle Eastern & South Asian Every-line Composer\"" +
+            "\n\n(This is an Adobe API limitation \u2014 the composer" +
+            "\n cannot be set automatically via scripting.)";
+    }
+
+    alert(summaryMsg);
 }
 
 function detectColorModeConfig(container, mode) {
@@ -1150,78 +1168,53 @@ function needsMiddleEasternComposer(textFrame) {
     return false;
 }
 
-// ME Paragraph Style System
-// ─────────────────────────────────────────────────────────────────────────────
-// IMPORTANT: Setting pa.composer on a ParagraphStyle definition fails silently
-// in Illustrator's scripting engine (it shows as "Custom" in the panel).
-// The ONLY reliable way to set the Middle Eastern composer is to set it
-// directly on a live paragraph object AFTER applying the paragraph style.
-//
-// Our hybrid approach:
-//   1. Create/apply a Paragraph Style that stores ALIGNMENT ONLY (this gives
-//      the user a clean, named style in the Paragraph Styles panel).
-//   2. After applying the style, set .composer directly on the live paragraph
-//      (this reliably activates the Middle Eastern rendering engine).
-// ─────────────────────────────────────────────────────────────────────────────
-
+// ME Paragraph Style + Composer System
+// CONFIRMED ADOBE API LIMITATION: The Middle Eastern composer CANNOT be set
+// via ExtendScript. We collect frames and instruct the user at the end.
 var _meParagraphStyleCache = {};
+var _meComposerFrames = [];
 
 function getOrCreateMEParagraphStyle(justification) {
     var alignLabel = "Left";
     if (justification === Justification.CENTER)      alignLabel = "Center";
     if (justification === Justification.RIGHT)       alignLabel = "Right";
     if (justification === Justification.FULLJUSTIFY) alignLabel = "Justified";
-
     var styleName = "ME " + alignLabel;
     if (_meParagraphStyleCache[styleName]) return _meParagraphStyleCache[styleName];
-
-    // Always use app.activeDocument — the parent chain (textFrame.parent.parent)
-    // is unreliable since nesting depth varies by document structure.
     var doc = null;
     try { doc = app.activeDocument; } catch(e) { return null; }
-
     var ps = null;
     try { ps = doc.paragraphStyles.getByName(styleName); } catch(e) {}
-
     if (!ps) {
         try { ps = doc.paragraphStyles.add(styleName); } catch(e) { return null; }
         if (!ps) return null;
-        // Store alignment ONLY in the style definition.
-        // DO NOT attempt to set .composer here — it fails silently.
         try { ps.paragraphAttributes.justification = justification; } catch(e) {}
     }
-
     _meParagraphStyleCache[styleName] = ps;
     return ps;
 }
 
-// Check if a single paragraph contains complex script chars (per-paragraph,
-// so Latin paragraphs in a mixed-script frame are left untouched).
 function paragraphNeedsMEComposer(paragraph) {
     try {
         var content = paragraph.contents || "";
         for (var ci = 0; ci < content.length; ci++) {
             var code = content.charCodeAt(ci);
             if (
-                (code >= 0x0600 && code <= 0x06FF) || // Arabic
-                (code >= 0x0750 && code <= 0x077F) || // Arabic Supplement
-                (code >= 0x08A0 && code <= 0x08FF) || // Arabic Extended-A
-                (code >= 0x0980 && code <= 0x09FF) || // Bengali / Bangla
-                (code >= 0x0900 && code <= 0x097F) || // Devanagari
-                (code >= 0x0A00 && code <= 0x0A7F) || // Gurmukhi
-                (code >= 0x0590 && code <= 0x05FF) || // Hebrew
-                (code >= 0xFB50 && code <= 0xFDFF) || // Arabic Pres. Forms-A
-                (code >= 0xFE70 && code <= 0xFEFF)    // Arabic Pres. Forms-B
-            ) {
-                return true;
-            }
+                (code >= 0x0600 && code <= 0x06FF) ||
+                (code >= 0x0750 && code <= 0x077F) ||
+                (code >= 0x08A0 && code <= 0x08FF) ||
+                (code >= 0x0980 && code <= 0x09FF) ||
+                (code >= 0x0900 && code <= 0x097F) ||
+                (code >= 0x0A00 && code <= 0x0A7F) ||
+                (code >= 0x0590 && code <= 0x05FF) ||
+                (code >= 0xFB50 && code <= 0xFDFF) ||
+                (code >= 0xFE70 && code <= 0xFEFF)
+            ) { return true; }
         }
     } catch(e) {}
     return false;
 }
 
-// Detect if a paragraph is predominantly Arabic/RTL so we can force
-// right-alignment even when Figma metadata isn't available.
 function paragraphIsArabic(paragraph) {
     try {
         var content = paragraph.contents || "";
@@ -1233,93 +1226,42 @@ function paragraphIsArabic(paragraph) {
                 (code >= 0x08A0 && code <= 0x08FF) ||
                 (code >= 0xFB50 && code <= 0xFDFF) ||
                 (code >= 0xFE70 && code <= 0xFEFF)
-            ) {
-                return true;
-            }
+            ) { return true; }
         }
     } catch(e) {}
     return false;
 }
 
-// Cache the working composer string so we only trial-and-error once per session
-var _meComposerString = null;
-var _meComposerCandidates = [
-    "Adobe Middle Eastern Paragraph Composer",     // Most common MENA API string
-    "Adobe Middle Eastern Every-line Composer",    // UI label variant
-    "Adobe World-Ready Paragraph Composer",        // Older CC versions
-    "Adobe MiddleEastern EverylineComposer",       // Compact variant
-    "Middle Eastern Every-line Composer"           // Without Adobe prefix
-];
-
-function setMEComposerOnParagraph(paragraph) {
-    // Use cached working string if found
-    if (_meComposerString) {
-        try { paragraph.paragraphAttributes.composer = _meComposerString; } catch(e) {}
-        return;
-    }
-    // Trial-and-error: try each candidate and verify by reading back
-    var originalComposer = "";
-    try { originalComposer = paragraph.paragraphAttributes.composer || ""; } catch(e) {}
-
-    for (var ci = 0; ci < _meComposerCandidates.length; ci++) {
-        try {
-            paragraph.paragraphAttributes.composer = _meComposerCandidates[ci];
-            var readBack = "";
-            try { readBack = paragraph.paragraphAttributes.composer || ""; } catch(e) {}
-            // If it changed from original AND isn't empty, this string works
-            if (readBack && readBack !== originalComposer) {
-                _meComposerString = _meComposerCandidates[ci];
-                // Also try to bake it into the paragraph style definition now
-                // that we know the correct string
-                try {
-                    var doc = app.activeDocument;
-                    var styleNames = ["ME Left", "ME Center", "ME Right", "ME Justified"];
-                    for (var si = 0; si < styleNames.length; si++) {
-                        try {
-                            var ps = doc.paragraphStyles.getByName(styleNames[si]);
-                            ps.paragraphAttributes.composer = _meComposerString;
-                        } catch(e2) {}
-                    }
-                } catch(e3) {}
-                return;
-            }
-        } catch(e) {}
-    }
-    // Last resort: restore original if nothing worked
-    try { paragraph.paragraphAttributes.composer = originalComposer; } catch(e) {}
-}
-
 function applyComposer(textFrame, meta) {
     if (!isValid(textFrame)) return;
+    var frameTracked = false;
     try {
         for (var i = 0; i < textFrame.paragraphs.length; i++) {
             var p = textFrame.paragraphs[i];
             if (!paragraphNeedsMEComposer(p)) continue;
-
-            // Determine alignment. Use meta first, then auto-detect for Arabic RTL.
+            if (!frameTracked) { _meComposerFrames.push(textFrame); frameTracked = true; }
             var just = Justification.LEFT;
             if (meta) {
                 if (meta.a === "CENTER")    just = Justification.CENTER;
                 if (meta.a === "RIGHT")     just = Justification.RIGHT;
                 if (meta.a === "JUSTIFIED") just = Justification.FULLJUSTIFY;
             }
-            // Auto-detect Arabic -> force RIGHT if meta didn't specify
-            if (just === Justification.LEFT && paragraphIsArabic(p)) {
-                just = Justification.RIGHT;
-            }
-
-            // Step 1: Apply paragraph style (for alignment + Paragraph Styles panel link)
+            if (just === Justification.LEFT && paragraphIsArabic(p)) { just = Justification.RIGHT; }
             var ps = getOrCreateMEParagraphStyle(just);
-            if (ps) {
-                try { ps.applyTo(p, false); } catch(e) {}
-            }
-
-            // Step 2: CRITICAL — set composer directly on the live paragraph object.
-            // Illustrator's internal composer string varies by version/locale.
-            // We try all known variants and cache the one that actually works.
-            setMEComposerOnParagraph(p);
+            if (ps) { try { ps.applyTo(p, false); } catch(e) {} }
         }
     } catch(e) {}
+}
+
+function selectMEComposerFrames() {
+    if (_meComposerFrames.length === 0) return false;
+    try {
+        app.selection = null;
+        for (var i = 0; i < _meComposerFrames.length; i++) {
+            try { if (isValid(_meComposerFrames[i])) _meComposerFrames[i].selected = true; } catch(e) {}
+        }
+    } catch(e) {}
+    return true;
 }
 
 // fitAreaTextToAlignment removed
