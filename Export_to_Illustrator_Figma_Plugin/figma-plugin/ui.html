@@ -1263,48 +1263,85 @@ function applyNamedStylesToAll(doc) {
         try {
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
             var isMulti = itemName.indexOf("__MULTICOLOR__") !== -1;
-            
-            var styleName = extractName(itemName, "__STYLE_");
-            if (!styleName) {
-                // Walk ancestor chain — Illustrator nests text inside several
-                // wrapper <g>s (clip groups, style groups). The __STYLE_ tag may be
-                // anywhere up the tree, not just on the immediate parent.
-                var p = item.parent, depth = 0;
-                while (p && depth < 12) {
+
+            // --- Step A: Find Figma metadata for this text frame ---
+            var meta = findMeta(itemName, "");
+            if (!meta) {
+                // Also check parent group name (Illustrator nests text inside wrapper groups)
+                var pCheck = item.parent, dCheck = 0;
+                while (pCheck && dCheck < 12) {
                     try {
-                        var pname = p.name || "";
-                        if (pname.indexOf("__STYLE_") !== -1) {
-                            styleName = extractName(pname, "__STYLE_");
-                            if (styleName) break;
-                        }
-                        p = p.parent;
+                        var pCheckName = pCheck.name || "";
+                        meta = findMeta(pCheckName, "");
+                        if (meta) break;
+                        pCheck = pCheck.parent;
                     } catch(e) { break; }
-                    depth++;
+                    dCheck++;
                 }
             }
+
+            // --- Step B: Build a reliable style name from metadata ---
+            // Using Figma meta is far more reliable than reading back Illustrator's
+            // live attributes (which have been mutated by swatch conversion in Pass 3).
+            var styleName = null;
+            if (meta) {
+                var attr2 = item.textRange.characterAttributes;
+                var fontName2 = "Font";
+                try { fontName2 = attr2.textFont.name; } catch(e) {}
+                var leadStr = meta.lh > 0 ? " lh" + Math.round(meta.lh * GLOBAL_FIGMA_SCALE * 10) / 10 : "";
+                var trackStr = meta.ls !== 0 ? " tr" + Math.round(meta.ls) : "";
+                styleName = fontName2 + " " + meta.s + "pt" + leadStr + trackStr;
+            }
+
+            // Fallback: derive from live Illustrator attrs (legacy path, no meta available)
             if (!styleName) {
-                var attr = item.textRange.characterAttributes;
-                var fontName = "Font"; try { fontName = attr.textFont.name; } catch (e) { }
-                var size = Math.round((attr.size || 12) * 10) / 10;
-                var colorStr = "";
-                // Because Pass 3 is already complete, attr.fillColor IS the swatched SpotColor now!
-                try { if (attr.fillColor && !isMulti) { var cid = getColorIdentifier(attr.fillColor); if (cid) colorStr = " " + cid; } } catch(e) {}
-                styleName = fontName + " " + size + "pt" + colorStr;
+                var styleName2 = extractName(itemName, "__STYLE_");
+                if (!styleName2) {
+                    var p = item.parent, depth = 0;
+                    while (p && depth < 12) {
+                        try {
+                            var pname = p.name || "";
+                            if (pname.indexOf("__STYLE_") !== -1) {
+                                styleName2 = extractName(pname, "__STYLE_");
+                                if (styleName2) break;
+                            }
+                            p = p.parent;
+                        } catch(e) { break; }
+                        depth++;
+                    }
+                }
+                if (!styleName2) {
+                    var attr3 = item.textRange.characterAttributes;
+                    var fn3 = "Font"; try { fn3 = attr3.textFont.name; } catch(e) {}
+                    var sz3 = Math.round((attr3.size || 12) * 10) / 10;
+                    styleName2 = fn3 + " " + sz3 + "pt";
+                }
+                styleName = styleName2;
             }
-            
-            // If it's a MULTICOLOR frame, applying a CharacterStyle will instantly overwrite 
-            // all local character colors with the style's homogenization filler!
-            // We only apply paragraph alignment for these frames. 
-            if (!isMulti) {
-                var charStyle = getOrCreateCharacterStyle(doc, styleName, item);
-                if (charStyle) charStyle.applyTo(item.textRange);
-            }
-            
-            var meta = findMeta(itemName, "");
+
+            // --- Step C: Apply typography FIRST (leading, tracking, alignment) ---
+            // Must happen before charStyle.applyTo() so values are baked INTO the style.
             if (meta) {
                 applyParagraphJustification(item, meta);
                 applyVerticalAlignment(item, meta.v);
             }
+
+            // --- Step D: Create/get the Character Style and apply ---
+            // For MULTICOLOR frames: apply a base style (no fillColor) to keep the link
+            // without destroying per-character color overrides.
+            var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
+            if (charStyle) {
+                if (isMulti) {
+                    // Apply without touching colors — preserves per-char color overrides
+                    charStyle.applyTo(item.textRange, false);
+                } else {
+                    charStyle.applyTo(item.textRange);
+                }
+            }
+
+            // --- Step E: Re-apply leading/tracking after charStyle (in case it reset them) ---
+            if (meta) applyParagraphJustification(item, meta);
+
         } catch(e) {}
     }
 }
@@ -1401,18 +1438,38 @@ function outlineAllStrokes(doc) {
     } catch(e) {}
 }
 
-function getOrCreateCharacterStyle(doc, name, sampleFrame) {
+function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
+    // Return existing style if already defined
     try { return doc.characterStyles.getByName(name); } catch (e) { }
     var newStyle = null;
     try { newStyle = doc.characterStyles.add(name); } catch (e) { return null; }
     if (!newStyle) return null;
-    // Copy attrs in independent try blocks so any one failure doesn't void the style
+
+    // Bake attributes into the style definition.
+    // Each attribute is wrapped independently so a failed font lookup
+    // doesn't void the entire style creation.
     try {
         var attr = newStyle.characterAttributes;
         var sampleAttr = sampleFrame.textRange.characterAttributes;
+
+        // Font & Size (always bake these)
+        try { attr.textFont = sampleAttr.textFont; } catch(e) {}
         try { attr.size = sampleAttr.size; } catch(e) {}
-        try { attr.textFont = sampleAttr.textFont; } catch (e) { }
-        try { attr.fillColor = sampleAttr.fillColor; } catch (e) { }
+
+        // Color (skip for MULTICOLOR frames to preserve per-char colors)
+        if (!skipColor) {
+            try { attr.fillColor = sampleAttr.fillColor; } catch(e) {}
+        }
+
+        // Leading: bake Figma's exact line-height into the style
+        if (meta && meta.lh > 0) {
+            try { attr.leading = meta.lh * GLOBAL_FIGMA_SCALE; } catch(e) {}
+        }
+
+        // Tracking: bake Figma's letter-spacing into the style
+        if (meta && meta.ls !== 0) {
+            try { attr.tracking = meta.ls; } catch(e) {}
+        }
     } catch(e) {}
     return newStyle;
 }
