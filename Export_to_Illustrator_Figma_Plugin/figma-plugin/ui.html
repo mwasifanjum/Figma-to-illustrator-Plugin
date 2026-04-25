@@ -1241,6 +1241,54 @@ function paragraphIsArabic(paragraph) {
     return false;
 }
 
+// Cache the working composer string so we only trial-and-error once per session
+var _meComposerString = null;
+var _meComposerCandidates = [
+    "Adobe Middle Eastern Paragraph Composer",     // Most common MENA API string
+    "Adobe Middle Eastern Every-line Composer",    // UI label variant
+    "Adobe World-Ready Paragraph Composer",        // Older CC versions
+    "Adobe MiddleEastern EverylineComposer",       // Compact variant
+    "Middle Eastern Every-line Composer"           // Without Adobe prefix
+];
+
+function setMEComposerOnParagraph(paragraph) {
+    // Use cached working string if found
+    if (_meComposerString) {
+        try { paragraph.paragraphAttributes.composer = _meComposerString; } catch(e) {}
+        return;
+    }
+    // Trial-and-error: try each candidate and verify by reading back
+    var originalComposer = "";
+    try { originalComposer = paragraph.paragraphAttributes.composer || ""; } catch(e) {}
+
+    for (var ci = 0; ci < _meComposerCandidates.length; ci++) {
+        try {
+            paragraph.paragraphAttributes.composer = _meComposerCandidates[ci];
+            var readBack = "";
+            try { readBack = paragraph.paragraphAttributes.composer || ""; } catch(e) {}
+            // If it changed from original AND isn't empty, this string works
+            if (readBack && readBack !== originalComposer) {
+                _meComposerString = _meComposerCandidates[ci];
+                // Also try to bake it into the paragraph style definition now
+                // that we know the correct string
+                try {
+                    var doc = app.activeDocument;
+                    var styleNames = ["ME Left", "ME Center", "ME Right", "ME Justified"];
+                    for (var si = 0; si < styleNames.length; si++) {
+                        try {
+                            var ps = doc.paragraphStyles.getByName(styleNames[si]);
+                            ps.paragraphAttributes.composer = _meComposerString;
+                        } catch(e2) {}
+                    }
+                } catch(e3) {}
+                return;
+            }
+        } catch(e) {}
+    }
+    // Last resort: restore original if nothing worked
+    try { paragraph.paragraphAttributes.composer = originalComposer; } catch(e) {}
+}
+
 function applyComposer(textFrame, meta) {
     if (!isValid(textFrame)) return;
     try {
@@ -1267,11 +1315,9 @@ function applyComposer(textFrame, meta) {
             }
 
             // Step 2: CRITICAL — set composer directly on the live paragraph object.
-            // This is the ONLY method that actually activates the Middle Eastern
-            // rendering engine. Setting it in the style definition doesn't work.
-            try {
-                p.paragraphAttributes.composer = "Adobe Middle Eastern Every-line Composer";
-            } catch(e) {}
+            // Illustrator's internal composer string varies by version/locale.
+            // We try all known variants and cache the one that actually works.
+            setMEComposerOnParagraph(p);
         }
     } catch(e) {}
 }
