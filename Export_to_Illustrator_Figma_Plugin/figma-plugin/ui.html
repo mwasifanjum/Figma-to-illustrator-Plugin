@@ -814,6 +814,7 @@ function mergeTextFrames(doc) {
             if (meta) {
                 applyParagraphJustification(tf, meta);
             }
+            applyComposer(tf);
         }
     } catch(e) {}
 }
@@ -1054,6 +1055,7 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             applyParagraphJustification(areaFrame, meta);
             applyVerticalAlignment(areaFrame, meta.v);
         }
+        applyComposer(areaFrame);
         
         return areaFrame;
     } catch (e) {
@@ -1069,6 +1071,7 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         applyParagraphJustification(areaFrame, meta);
         applyVerticalAlignment(areaFrame, meta.v);
     }
+    applyComposer(areaFrame);
     return areaFrame;
 }
 
@@ -1109,6 +1112,54 @@ function applyVerticalAlignment(textFrame, vAlign) {
         if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
         if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
         textFrame.textPath.areaTypeOptions.verticalJustification = vj;
+    } catch(e) {}
+}
+
+// Detect complex scripts (Bangla, Arabic, Hebrew, Devanagari, etc.)
+// that require the Middle Eastern composer for correct glyph shaping.
+function needsMiddleEasternComposer(textFrame) {
+    try {
+        var content = textFrame.textRange.contents || "";
+        // Unicode ranges checked:
+        //   0600-06FF  Arabic
+        //   0750-077F  Arabic Supplement
+        //   08A0-08FF  Arabic Extended-A
+        //   0980-09FF  Bengali (Bangla)
+        //   0900-097F  Devanagari
+        //   0A00-0A7F  Gurmukhi
+        //   0590-05FF  Hebrew
+        //   FB50-FDFF  Arabic Presentation Forms-A
+        //   FE70-FEFF  Arabic Presentation Forms-B
+        for (var ci = 0; ci < content.length; ci++) {
+            var code = content.charCodeAt(ci);
+            if (
+                (code >= 0x0600 && code <= 0x06FF) || // Arabic
+                (code >= 0x0750 && code <= 0x077F) || // Arabic Supplement
+                (code >= 0x08A0 && code <= 0x08FF) || // Arabic Extended-A
+                (code >= 0x0980 && code <= 0x09FF) || // Bengali / Bangla
+                (code >= 0x0900 && code <= 0x097F) || // Devanagari
+                (code >= 0x0A00 && code <= 0x0A7F) || // Gurmukhi
+                (code >= 0x0590 && code <= 0x05FF) || // Hebrew
+                (code >= 0xFB50 && code <= 0xFDFF) || // Arabic Pres. Forms-A
+                (code >= 0xFE70 && code <= 0xFEFF)    // Arabic Pres. Forms-B
+            ) {
+                return true;
+            }
+        }
+    } catch(e) {}
+    return false;
+}
+
+function applyComposer(textFrame) {
+    if (!isValid(textFrame)) return;
+    if (!needsMiddleEasternComposer(textFrame)) return;
+    try {
+        for (var i = 0; i < textFrame.paragraphs.length; i++) {
+            try {
+                textFrame.paragraphs[i].paragraphAttributes.composer =
+                    "Adobe Middle Eastern Every-line Composer";
+            } catch(e) {}
+        }
     } catch(e) {}
 }
 
@@ -1341,6 +1392,9 @@ function applyNamedStylesToAll(doc) {
 
             // --- Step E: Re-apply leading/tracking after charStyle (in case it reset them) ---
             if (meta) applyParagraphJustification(item, meta);
+
+            // --- Step F: Set Middle Eastern composer for complex scripts (Bangla, Arabic, etc.) ---
+            applyComposer(item);
 
         } catch(e) {}
     }
