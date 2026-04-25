@@ -1133,21 +1133,20 @@ function applyVerticalAlignment(textFrame, vAlign) {
     } catch(e) {}
 }
 
-// Detect complex scripts (Bangla, Arabic, Hebrew, Devanagari, etc.)
-// that require the Middle Eastern composer for correct glyph shaping.
-function needsMiddleEasternComposer(textFrame) {
+// ME Composer — Complex Script Detection & Frame Collection
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIRMED ADOBE API LIMITATION: The Middle Eastern composer CANNOT be set
+// via ExtendScript. Paragraph styles also can't carry the composer, and they
+// auto-initialize with default black fillColor which destroys text colors.
+//
+// Strategy: Detect complex-script frames → collect → pre-select at end of
+// script → instruct user to click ONE menu item.
+// ─────────────────────────────────────────────────────────────────────────────
+var _meComposerFrames = [];
+
+function textFrameHasComplexScript(textFrame) {
     try {
         var content = textFrame.textRange.contents || "";
-        // Unicode ranges checked:
-        //   0600-06FF  Arabic
-        //   0750-077F  Arabic Supplement
-        //   08A0-08FF  Arabic Extended-A
-        //   0980-09FF  Bengali (Bangla)
-        //   0900-097F  Devanagari
-        //   0A00-0A7F  Gurmukhi
-        //   0590-05FF  Hebrew
-        //   FB50-FDFF  Arabic Presentation Forms-A
-        //   FE70-FEFF  Arabic Presentation Forms-B
         for (var ci = 0; ci < content.length; ci++) {
             var code = content.charCodeAt(ci);
             if (
@@ -1160,72 +1159,6 @@ function needsMiddleEasternComposer(textFrame) {
                 (code >= 0x0590 && code <= 0x05FF) || // Hebrew
                 (code >= 0xFB50 && code <= 0xFDFF) || // Arabic Pres. Forms-A
                 (code >= 0xFE70 && code <= 0xFEFF)    // Arabic Pres. Forms-B
-            ) {
-                return true;
-            }
-        }
-    } catch(e) {}
-    return false;
-}
-
-// ME Paragraph Style + Composer System
-// CONFIRMED ADOBE API LIMITATION: The Middle Eastern composer CANNOT be set
-// via ExtendScript. We collect frames and instruct the user at the end.
-var _meParagraphStyleCache = {};
-var _meComposerFrames = [];
-
-function getOrCreateMEParagraphStyle(justification) {
-    var alignLabel = "Left";
-    if (justification === Justification.CENTER)      alignLabel = "Center";
-    if (justification === Justification.RIGHT)       alignLabel = "Right";
-    if (justification === Justification.FULLJUSTIFY) alignLabel = "Justified";
-    var styleName = "ME " + alignLabel;
-    if (_meParagraphStyleCache[styleName]) return _meParagraphStyleCache[styleName];
-    var doc = null;
-    try { doc = app.activeDocument; } catch(e) { return null; }
-    var ps = null;
-    try { ps = doc.paragraphStyles.getByName(styleName); } catch(e) {}
-    if (!ps) {
-        try { ps = doc.paragraphStyles.add(styleName); } catch(e) { return null; }
-        if (!ps) return null;
-        try { ps.paragraphAttributes.justification = justification; } catch(e) {}
-    }
-    _meParagraphStyleCache[styleName] = ps;
-    return ps;
-}
-
-function paragraphNeedsMEComposer(paragraph) {
-    try {
-        var content = paragraph.contents || "";
-        for (var ci = 0; ci < content.length; ci++) {
-            var code = content.charCodeAt(ci);
-            if (
-                (code >= 0x0600 && code <= 0x06FF) ||
-                (code >= 0x0750 && code <= 0x077F) ||
-                (code >= 0x08A0 && code <= 0x08FF) ||
-                (code >= 0x0980 && code <= 0x09FF) ||
-                (code >= 0x0900 && code <= 0x097F) ||
-                (code >= 0x0A00 && code <= 0x0A7F) ||
-                (code >= 0x0590 && code <= 0x05FF) ||
-                (code >= 0xFB50 && code <= 0xFDFF) ||
-                (code >= 0xFE70 && code <= 0xFEFF)
-            ) { return true; }
-        }
-    } catch(e) {}
-    return false;
-}
-
-function paragraphIsArabic(paragraph) {
-    try {
-        var content = paragraph.contents || "";
-        for (var ci = 0; ci < content.length; ci++) {
-            var code = content.charCodeAt(ci);
-            if (
-                (code >= 0x0600 && code <= 0x06FF) ||
-                (code >= 0x0750 && code <= 0x077F) ||
-                (code >= 0x08A0 && code <= 0x08FF) ||
-                (code >= 0xFB50 && code <= 0xFDFF) ||
-                (code >= 0xFE70 && code <= 0xFEFF)
             ) { return true; }
         }
     } catch(e) {}
@@ -1234,23 +1167,9 @@ function paragraphIsArabic(paragraph) {
 
 function applyComposer(textFrame, meta) {
     if (!isValid(textFrame)) return;
-    var frameTracked = false;
-    try {
-        for (var i = 0; i < textFrame.paragraphs.length; i++) {
-            var p = textFrame.paragraphs[i];
-            if (!paragraphNeedsMEComposer(p)) continue;
-            if (!frameTracked) { _meComposerFrames.push(textFrame); frameTracked = true; }
-            var just = Justification.LEFT;
-            if (meta) {
-                if (meta.a === "CENTER")    just = Justification.CENTER;
-                if (meta.a === "RIGHT")     just = Justification.RIGHT;
-                if (meta.a === "JUSTIFIED") just = Justification.FULLJUSTIFY;
-            }
-            if (just === Justification.LEFT && paragraphIsArabic(p)) { just = Justification.RIGHT; }
-            var ps = getOrCreateMEParagraphStyle(just);
-            if (ps) { try { ps.applyTo(p, false); } catch(e) {} }
-        }
-    } catch(e) {}
+    if (textFrameHasComplexScript(textFrame)) {
+        _meComposerFrames.push(textFrame);
+    }
 }
 
 function selectMEComposerFrames() {
