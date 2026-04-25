@@ -1169,6 +1169,16 @@ function applyComposer(textFrame, meta) {
     if (!isValid(textFrame)) return;
     if (textFrameHasComplexScript(textFrame)) {
         _meComposerFrames.push(textFrame);
+        // Try setting everyLineComposer on each paragraph — when Illustrator's
+        // "Show Indic Options" preference is enabled, this boolean may activate
+        // the Middle Eastern & South Asian Every-line Composer engine.
+        try {
+            for (var i = 0; i < textFrame.paragraphs.length; i++) {
+                try {
+                    textFrame.paragraphs[i].paragraphAttributes.everyLineComposer = true;
+                } catch(e) {}
+            }
+        } catch(e) {}
     }
 }
 
