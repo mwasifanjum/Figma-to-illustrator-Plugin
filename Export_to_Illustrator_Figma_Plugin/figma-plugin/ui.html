@@ -506,10 +506,7 @@
         zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
       }
 
-      // Add Debug Log JSON
-      if (allDebugLogs.length > 0) {
-        zip.file(svgMeta.folderName + "/debug_info.json", JSON.stringify(allDebugLogs, null, 2));
-      }
+      // Removed Debug Log JSON for production
 
       try {
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
