@@ -579,14 +579,14 @@ async function processNode(node, frameIndex, config) {
       clipShapeContent = maskDefMatch[1].trim();
       processedMaskIds.push(maskId);
 
-      // Center the uncropped image (iwReal x ihReal) onto the mask shape center
-      // This preserves full uncropped outer image bounds for Illustrator while eliminating anchor/scaling offsets
+      // Align image bounds to match the mask shape bounds
+      // This ensures the image scale and position match the mask 100%, showing the whole image at exact scale
       var maskBounds = getMaskShapeBounds(clipShapeContent);
       if (maskBounds && maskBounds.w > 0 && maskBounds.h > 0) {
-        var maskCenterX = maskBounds.x + (maskBounds.w / 2);
-        var maskCenterY = maskBounds.y + (maskBounds.h / 2);
-        ix = maskCenterX - (iwReal / 2);
-        iy = maskCenterY - (ihReal / 2);
+        ix = maskBounds.x;
+        iy = maskBounds.y;
+        iwReal = maskBounds.w;
+        ihReal = maskBounds.h;
       }
     } else {
       // Fallback: use image bounds as a rect (edge case safety net)
