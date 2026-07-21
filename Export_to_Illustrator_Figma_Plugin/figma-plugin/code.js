@@ -475,9 +475,8 @@ async function processNode(node, frameIndex, config) {
   for (var ri = 0; ri < rasterMapping.length; ri++) {
     var rNode = rasterMapping[ri].origNode;
     var rSvgId = rasterMapping[ri].svgId;
-    var absRender = rNode.absoluteRenderBounds;
-    var absBox = rNode.absoluteBoundingBox;
-    var abs = (absRender && absRender.width > 0 && absRender.height > 0) ? absRender : absBox;
+    // For images, we want the absolute bounding box of the unclipped original
+    var abs = rNode.absoluteBoundingBox;
     if (!abs || !frameAbs) continue;
     var x = abs.x - frameAbs.x;
     var y = abs.y - frameAbs.y;
@@ -489,7 +488,26 @@ async function processNode(node, frameIndex, config) {
       var baseScale = (config.imageDpi || 300) / 72;
       var targetScale = baseScale * (config.frameScaleFactor || 1);
       
-      var pngBytes = await rNode.exportAsync({format:"PNG",constraint:{type:"SCALE",value:targetScale}});
+      var exportTgt = rNode;
+      var tempClone = null;
+      try {
+        // Clone the node to export it free of any parent group masks.
+        // This guarantees we get the full unclipped image bounds in the PNG,
+        // which perfectly matches the unclipped absoluteBoundingBox in SVG.
+        tempClone = rNode.clone();
+        if (config.tempPage) {
+          config.tempPage.appendChild(tempClone);
+        }
+        exportTgt = tempClone;
+      } catch (e) {
+        // Fallback to original if cloning fails
+      }
+      
+      var pngBytes = await exportTgt.exportAsync({format:"PNG",constraint:{type:"SCALE",value:targetScale}});
+      
+      if (tempClone) {
+        tempClone.remove();
+      }
       var pngBase64 = toBase64(pngBytes);
       var fileName = safeFileName(rNode.name, frameIndex*100+ri);
       var imgPath = "images/"+fileName;

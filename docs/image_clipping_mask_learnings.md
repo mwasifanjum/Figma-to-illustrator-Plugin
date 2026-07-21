@@ -36,16 +36,17 @@ The objective of this module is to convert Figma image mask groups (`<g mask="..
 | **Attempt 4** | Use `preserveAspectRatio="xMidYMid slice"`. | ❌ **FAILED**: Caused browsers and Illustrator to zoom in on the PNG and slice off the bottom/left edges of the photo. |
 | **Attempt 5** | Anchor image at top-right corner `(840.709, 70.7095)`. | ❌ **FAILED**: Figma SVG exporter exports top-right anchored coordinates, which causes the image inside the mask to look shifted/scaled-in compared to Figma's canvas. |
 | **Attempt 6** | Center uncropped `1007x1007` image on mask shape center `(1488.92, 429.79)`. | ❌ **FAILED**: This assumed the PNG exported by Figma was the full uncropped image, but Figma's `exportAsync` on masked layers actually exports the *clipped* image. Sizing the `<image>` tag to the uncropped dimensions stretched the clipped PNG, creating a "scaled in from top right" bug. |
-| **Attempt 7** | Use `absoluteRenderBounds` instead of `absoluteBoundingBox` to determine the image size and position, bypassing manual centering. | ✅ **SUCCESS**: `absoluteRenderBounds` perfectly matches the actual pixels exported by `exportAsync`. The `<image>` tag is sized and positioned identically to the mask intersection, resulting in a perfect 1:1 pixel map that Illustrator and Browsers render identically to Figma Canvas. |
+| **Attempt 7** | Use `absoluteRenderBounds` instead of `absoluteBoundingBox`. | ❌ **FAILED**: `absoluteRenderBounds` of a masked node does not consistently reflect the group's mask clipping in all API versions, leading to the SVG container (`width="1007"`) still wrapping a cropped 718x718 PNG. |
+| **Attempt 8** | Export a *temporary unmasked clone* of the image node to extract the full 100% unclipped original photo pixels, perfectly mapping to the unclipped `absoluteBoundingBox` coordinates. | ✅ **SUCCESS**: By cloning the `rNode` and placing it on a temporary page outside of any mask groups, `exportAsync()` returns the FULL 1007x1007 image. The SVG's `absoluteBoundingBox` matches the PNG exactly, allowing the Illustrator `<clipPath>` to handle the mask natively. No more stretching! |
 
 ---
 
-## Current Working Implementation (v2.9.3 Final Setup)
+## Current Working Implementation (v2.9.4 Final Setup)
 
 To solve all the above challenges simultaneously, the conversion loop in `code.js` implements the following structure:
 
-1. **Extract Images using `absoluteRenderBounds`**: Instead of getting the outer bounds of a masked image, we get the exact rendered bounds (which match the mask intersection). This ensures the SVG `<image width="..." height="...">` matches the physical pixel dimensions returned by `node.exportAsync()`.
-2. **Translate `<g>` Group to `absoluteRenderBounds` (x, y)**: We use the exact physical position.
+1. **Clone & Export**: We temporarily clone the `rNode` to the `tempPage` so it escapes any parent mask groups. `exportAsync()` now safely returns the FULL unclipped image.
+2. **Translate `<g>` Group to `absoluteBoundingBox`**: The SVG translates the `<g>` group exactly to the unclipped coordinates `(x, y)` and sizes it to the unclipped `width/height`.
 
 ```xml
 <!-- 1. Preservation of exact vector geometry in <defs> -->
@@ -57,10 +58,10 @@ To solve all the above challenges simultaneously, the conversion loop in `code.j
 
 <!-- 2. Untransformed outer group applies clip-path in absolute frame space -->
 <g clip-path="url(#maskclip_0)">
-  <!-- 3. Inner group translates to the absoluteRenderBounds (exact clipped area) -->
-  <g transform="translate(1129.84, 70.71)">
-    <!-- 4. Image sized exactly to the absoluteRenderBounds (no stretching) -->
-    <image x="0" y="0" width="718.16" height="718.16" preserveAspectRatio="none" xlink:href="images/img_0.png" />
+  <!-- 3. Inner group translates to the unclipped image coordinates -->
+  <g transform="translate(840.71, 70.71)">
+    <!-- 4. Image sized exactly to the unclipped image bounds (no stretching) -->
+    <image x="0" y="0" width="1007.29" height="1007.29" preserveAspectRatio="none" xlink:href="images/img_0.png" />
   </g>
 </g>
 ```
