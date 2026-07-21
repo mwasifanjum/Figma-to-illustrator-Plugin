@@ -132,8 +132,7 @@ function main() {
     mergeTextFrames(doc);
     
     // ─── STEP 4: Reconstruction ───
-    cleanupUnwantedSwatches(doc);
-    applyNamedStylesToAll(doc);
+        applyNamedStylesToAll(doc);
     convertFigmaSymbols(doc);
 
     // ─── STEP 4b: Outline Strokes ───
@@ -477,13 +476,6 @@ function centerArtwork(layer) {
     }
 }
 
-function cleanupUnwantedSwatches(doc) {
-    for (var i = doc.swatches.length - 1; i >= 0; i--) {
-        try {
-            var swName = doc.swatches[i].name.toLowerCase();
-            if (swName.indexOf("pattern") !== -1 || swName.indexOf("image") !== -1 || swName === "rgb red") {
-                doc.swatches[i].remove();
-            }
         } catch(e) {}
     }
 }
