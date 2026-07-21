@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.6] - 2026-07-21
+
+### Fixed
+- **Pattern Fill Deletion Bug**: Removed legacy aggressive swatch cleanup from the Illustrator JSX script (`cleanupUnwantedSwatches`) that was accidentally destroying valid Figma pattern and image fills (e.g. `f0_pattern0...`) during import. Background patterns now render flawlessly.
+
+## [2.9.4] - 2026-07-21
+
+### Fixed
+- **Clipping Mask Scaling Bug**: Solved the notorious "scaled in" image bug where masked photos exported stretched in Illustrator. The plugin now guarantees the extraction of full 100% uncropped PNGs by exporting a temporary *unmasked clone* of the image node, ensuring a perfect 1:1 pixel coordinate map with the SVG unclipped bounds.
+
+## [2.9.2] - 2026-07-21
+
+### Fixed
+- **Clipping Mask Position Bug**: Removed aggressive manual centering math for masks, instead relying on the native absolute coordinates of the unclipped original image, fixing Illustrator coordinate offset issues.
+
 ## [2.9.1] - 2026-04-20
 
 ### Fixed
