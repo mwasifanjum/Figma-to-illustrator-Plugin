@@ -229,23 +229,48 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
   return { svgString: svgString, metaList: metaList };
 }
 
-function spliceLinkedImage(svgString, svgId, x, y, w, h, imgPath) {
+function spliceLinkedImage(svgString, svgId, fallbackX, fallbackY, fallbackW, fallbackH, imgPath) {
   // Illustrator mispositions <image x/y> when sibling of clip-path groups.
   // Fix: use <g transform="translate(x,y)"> with <image x="0" y="0">.
-  var imgTag = '<g id="'+svgId+'" transform="translate('+x+','+y+')">' +
-    '<image x="0" y="0" width="'+w+'" height="'+h+
-    '" preserveAspectRatio="xMidYMid slice" xlink:href="'+imgPath+'"/></g>';
   var eid = escapeRegex(svgId);
+
+  // Match self-closing elements: <rect>, <path>, <circle>, <ellipse>, <use>, <image>
+  var elemRe = new RegExp('<(?:rect|path|circle|ellipse|use|image)\\b([^>]*\\bid="'+eid+'"[^>]*?)(?:\\/>|>[\\s\\S]*?<\\/image>)');
+  var match = svgString.match(elemRe);
+  if (match) {
+    var fullTag = match[0];
+    var attrs = match[1];
+
+    var xMatch = attrs.match(/\bx="([^"]+)"/);
+    var yMatch = attrs.match(/\by="([^"]+)"/);
+    var wMatch = attrs.match(/\bwidth="([^"]+)"/);
+    var hMatch = attrs.match(/\bheight="([^"]+)"/);
+
+    var tagX = xMatch ? parseFloat(xMatch[1]) : fallbackX;
+    var tagY = yMatch ? parseFloat(yMatch[1]) : fallbackY;
+    var tagW = wMatch ? parseFloat(wMatch[1]) : fallbackW;
+    var tagH = hMatch ? parseFloat(hMatch[1]) : fallbackH;
+
+    var imgTag = '<g id="'+svgId+'" transform="translate('+tagX+','+tagY+')">' +
+      '<image x="0" y="0" width="'+tagW+'" height="'+tagH+
+      '" preserveAspectRatio="none" xlink:href="'+imgPath+'"/></g>';
+
+    return svgString.replace(fullTag, imgTag);
+  }
+
+  // Fallback to matching <g id="svgId">
   var gOpenRe = new RegExp('<g\\b[^>]*\\bid="'+eid+'"[^>]*>');
   var gMatch = svgString.match(gOpenRe);
   if (gMatch) {
     var gStart = svgString.indexOf(gMatch[0]), gEnd = findClosingG(svgString, gStart);
-    if (gEnd > gStart) return svgString.slice(0,gStart)+imgTag+svgString.slice(gEnd);
+    if (gEnd > gStart) {
+      var imgTag = '<g id="'+svgId+'" transform="translate('+fallbackX+','+fallbackY+')">' +
+        '<image x="0" y="0" width="'+fallbackW+'" height="'+fallbackH+
+        '" preserveAspectRatio="none" xlink:href="'+imgPath+'"/></g>';
+      return svgString.slice(0,gStart)+imgTag+svgString.slice(gEnd);
+    }
   }
-  var result = svgString.replace(new RegExp('<image\\b[^>]*\\bid="'+eid+'"[^>]*?(?:\\/>|>[\\s\\S]*?<\\/image>)'), imgTag);
-  if (result !== svgString) return result;
-  result = svgString.replace(new RegExp('<(?:rect|path|circle|ellipse|use)\\b[^>]*\\bid="'+eid+'"[^>]*?\\/>'), imgTag);
-  if (result !== svgString) return result;
+
   return null;
 }
 
@@ -452,7 +477,7 @@ async function processNode(node, frameIndex, config) {
       } else if (rNode.parent && rNode.parent.name) {
         var imgTag = '<g id="'+rSvgId+'" transform="translate('+x+','+y+')">' +
           '<image x="0" y="0" width="'+w+'" height="'+h+
-          '" preserveAspectRatio="xMidYMid slice" xlink:href="'+imgPath+'"/></g>';
+          '" preserveAspectRatio="none" xlink:href="'+imgPath+'"/></g>';
         var epid = escapeRegex(rNode.parent.name);
         var pgRe = new RegExp('<g\\b[^>]*\\bid="'+epid+'"[^>]*>');
         var pgMatch = svgString.match(pgRe);
@@ -466,8 +491,21 @@ async function processNode(node, frameIndex, config) {
     await new Promise(function(r){setTimeout(r,50);});
   }
 
-  // Fix: Illustrator ignores SVG <mask> — replace <g mask="..."> wrapping a linked
-  // image with a clipPath + translate structure that Illustrator handles correctly.
+  function getMaskShapeBounds(shapeStr) {
+    if (!shapeStr) return null;
+    var cxM = shapeStr.match(/\bcx="([^"]+)"/), cyM = shapeStr.match(/\bcy="([^"]+)"/), rM = shapeStr.match(/\br="([^"]+)"/);
+    if (cxM && cyM && rM) {
+      var cx = parseFloat(cxM[1]), cy = parseFloat(cyM[1]), r = parseFloat(rM[1]);
+      if (r > 0) return { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
+    }
+    var xM = shapeStr.match(/\bx="([^"]+)"/), yM = shapeStr.match(/\by="([^"]+)"/), wM = shapeStr.match(/\bwidth="([^"]+)"/), hM = shapeStr.match(/\bheight="([^"]+)"/);
+    if (xM && yM && wM && hM) {
+      return { x: parseFloat(xM[1]), y: parseFloat(yM[1]), w: parseFloat(wM[1]), h: parseFloat(hM[1]) };
+    }
+    return null;
+  }
+
+  var processedMaskIds = [];
   var searchFrom = 0;
   while (true) {
     var mIdx = svgString.indexOf('<g mask="url(#', searchFrom);
@@ -487,44 +525,87 @@ async function processNode(node, frameIndex, config) {
     var iw = parseFloat((imgTagMatch[0].match(/width="([^"]+)"/) || [0,0])[1]);
     var ih = parseFloat((imgTagMatch[0].match(/height="([^"]+)"/) || [0,0])[1]);
 
-    // True node position from filter definition (filter x/y = node's position in frame)
-    var beforeMask = svgString.slice(Math.max(0, mIdx - 4000), mIdx);
-    var filterMatch = beforeMask.match(/<filter\b[^>]*\bx="([^"]+)"[^>]*\by="([^"]+)"/);
-    // Also try from maskNodes lookup
-    var ix = 0, iy = 0;
-    for (var ni = 0; ni < maskNodes.length; ni++) {
-      if (maskNodes[ni].href === href) { ix = maskNodes[ni].x; iy = maskNodes[ni].y; break; }
-    }
-    // Filter is more reliable — always prefer it
-    if (filterMatch) { ix = parseFloat(filterMatch[1]); iy = parseFloat(filterMatch[2]); }
-    if (ix === 0 && iy === 0) { searchFrom = mEnd; continue; } // no useful position found
+    // Extract the mask ID from the <g mask="url(#maskId)"> attribute
+    var maskRefMatch = maskContent.match(/^<g[^>]*mask="url\(#([^)]+)\)"/);
+    if (!maskRefMatch) { searchFrom = mEnd; continue; }
+    var maskId = maskRefMatch[1];
 
-    // Visible clip bounds: use the parent clip-path rect if available, else frame size
-    var visX = Math.max(ix, 0), visY = Math.max(iy, 0);
-    var fW = Math.round(node.width), fH = Math.round(node.height);
-    // Find the parent clip-path applied to the group wrapping this mask
-    var parentClipIdMatch = beforeMask.match(/clip-path="url\(#([^)]+)\)"\s*>[\s\S]{0,200}$/);
-    var visW = fW, visH = fH;
-    if (parentClipIdMatch) {
-      var escapedId = parentClipIdMatch[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      var clipRectMatch = svgString.match(
-        new RegExp('<clipPath[^>]*id="' + escapedId + '"[^>]*>\\s*<rect[^>]*width="([^"]+)"[^>]*height="([^"]+)"')
-      );
-      if (clipRectMatch) { visW = parseFloat(clipRectMatch[1]); visH = parseFloat(clipRectMatch[2]); }
+    // Look up the <mask id="maskId"> definition and extract its shape content
+    var maskDefRe = new RegExp('<mask\\b[^>]*\\bid="' + escapeRegex(maskId) + '"[^>]*>([\\s\\S]*?)<\\/mask>');
+    var maskDefMatch = svgString.match(maskDefRe);
+
+    // Extract position and dimensions directly from the transformed <g> or <image> tag inside maskContent
+    var tagGMatch = maskContent.match(/<g\b[^>]*transform="translate\(([^,)]+)[,\s]+([^)]+)\)"/);
+    var tagImgMatch = maskContent.match(/<image\b([^>]*)\/>/);
+
+    var ix = 0, iy = 0, iwReal = iw, ihReal = ih;
+
+    if (tagGMatch) {
+      ix = parseFloat(tagGMatch[1]);
+      iy = parseFloat(tagGMatch[2]);
     }
-    visW = Math.min(visW, fW - visX);
-    visH = Math.min(visH, fH - visY);
-    if (visW <= 0 || visH <= 0) { searchFrom = mEnd; continue; }
+    if (tagImgMatch) {
+      var attrs = tagImgMatch[1];
+      var wM = attrs.match(/\bwidth="([^"]+)"/);
+      var hM = attrs.match(/\bheight="([^"]+)"/);
+      if (wM && parseFloat(wM[1]) > 0) iwReal = parseFloat(wM[1]);
+      if (hM && parseFloat(hM[1]) > 0) ihReal = parseFloat(hM[1]);
+    }
+
+    // Fallback to maskNodes lookup if needed
+    if (ix === 0 && iy === 0) {
+      for (var ni = 0; ni < maskNodes.length; ni++) {
+        if (maskNodes[ni].href === href) { 
+          ix = maskNodes[ni].x; 
+          iy = maskNodes[ni].y; 
+          if (iwReal === 0 || iwReal === iw) iwReal = maskNodes[ni].w;
+          if (ihReal === 0 || ihReal === ih) ihReal = maskNodes[ni].h;
+          break; 
+        }
+      }
+    }
 
     var clipId = 'maskclip_' + maskClipIdx++;
+    var clipShapeContent;
+
+    if (maskDefMatch && maskDefMatch[1].trim()) {
+      // Use the actual mask shape geometry (circle, path, ellipse, etc.)
+      // Coordinates are already in frame-relative space from Figma's SVG export
+      clipShapeContent = maskDefMatch[1].trim();
+      processedMaskIds.push(maskId);
+
+      // Automatically align image bounds to match the mask shape bounds
+      // This eliminates upper-right anchor scaling bugs and forces 100% visual match with Figma
+      var maskBounds = getMaskShapeBounds(clipShapeContent);
+      if (maskBounds && maskBounds.w > 0 && maskBounds.h > 0) {
+        ix = maskBounds.x;
+        iy = maskBounds.y;
+        iwReal = maskBounds.w;
+        ihReal = maskBounds.h;
+      }
+    } else {
+      // Fallback: use image bounds as a rect (edge case safety net)
+      clipShapeContent = '<rect x="' + ix + '" y="' + iy + '" width="' + iwReal + '" height="' + ihReal + '"/>';
+    }
+
+    // Build replacement: 
+    // 1. Outer <g> applies the clipPath in absolute frame space (no transform = no double-offset).
+    // 2. Inner <g> translates the image (Illustrator requires a translate transform for correct image positioning).
+    // 3. Image uses iwReal/ihReal aligned to mask bounds.
     var replacement =
-      '<defs><clipPath id="' + clipId + '"><rect x="' + visX + '" y="' + visY +
-      '" width="' + visW + '" height="' + visH + '"/></clipPath></defs>' +
-      '<g clip-path="url(#' + clipId + ')" transform="translate(' + ix + ',' + iy + ')">' +
-      '<image x="0" y="0" width="' + iw + '" height="' + ih +
-      '" preserveAspectRatio="xMidYMid slice" xlink:href="' + href + '"/></g>';
+      '<defs><clipPath id="' + clipId + '">' + clipShapeContent + '</clipPath></defs>' +
+      '<g clip-path="url(#' + clipId + ')">' +
+      '<g transform="translate(' + ix + ',' + iy + ')">' +
+      '<image x="0" y="0" width="' + iwReal + '" height="' + ihReal +
+      '" preserveAspectRatio="none" xlink:href="' + href + '"/></g></g>';
     svgString = svgString.slice(0, mIdx) + replacement + svgString.slice(mEnd);
     searchFrom = mIdx + replacement.length;
+  }
+
+  // Clean up orphaned <mask> definitions that were converted to <clipPath>
+  for (var mi = 0; mi < processedMaskIds.length; mi++) {
+    var orphanRe = new RegExp('<mask\\b[^>]*\\bid="' + escapeRegex(processedMaskIds[mi]) + '"[^>]*>[\\s\\S]*?<\\/mask>\\s*');
+    svgString = svgString.replace(orphanRe, '');
   }
 
   return { svgString: svgString, imageFiles: imageFiles, rasterCount: rasterCount, textMeta: textMetaList || [] };
