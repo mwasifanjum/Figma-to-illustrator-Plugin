@@ -317,6 +317,33 @@ function fixMissingFillNone(svgStr) {
   });
 }
 
+function dumpNodeHierarchy(n) {
+  if (!n) return null;
+  var info = {
+    id: n.id,
+    name: n.name,
+    type: n.type,
+    visible: n.visible,
+    x: n.x,
+    y: n.y,
+    width: n.width,
+    height: n.height,
+    isMask: n.isMask,
+    maskType: n.maskType,
+    absoluteBoundingBox: n.absoluteBoundingBox,
+    relativeTransform: n.relativeTransform
+  };
+  if (n.fills && Array.isArray(n.fills)) {
+    info.fills = n.fills.map(function(f) {
+      return { type: f.type, scaleMode: f.scaleMode, imageTransform: f.imageTransform, opacity: f.opacity };
+    });
+  }
+  if ("children" in n && n.children && n.children.length) {
+    info.children = n.children.map(dumpNodeHierarchy);
+  }
+  return info;
+}
+
 async function processNode(node, frameIndex, config) {
   var frameAbs = node.absoluteBoundingBox;
   var maskClipIdx = 0;
@@ -428,6 +455,7 @@ async function processNode(node, frameIndex, config) {
   });
   
   var svgString = bytesToString(svgBytes);
+  var rawSvgString = svgString;
   
   // Extract metadata for JSX (no longer injected into SVG)
   var metaResult = injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
@@ -613,7 +641,16 @@ async function processNode(node, frameIndex, config) {
     svgString = svgString.replace(orphanRe, '');
   }
 
-  return { svgString: svgString, imageFiles: imageFiles, rasterCount: rasterCount, textMeta: textMetaList || [] };
+  return { 
+    svgString: svgString, 
+    imageFiles: imageFiles, 
+    rasterCount: rasterCount, 
+    textMeta: textMetaList || [],
+    debugInfo: {
+      rawSvgString: rawSvgString,
+      nodeTree: dumpNodeHierarchy(node)
+    }
+  };
 }
 
 figma.ui.onmessage = async function(msg) {
@@ -794,6 +831,7 @@ figma.ui.onmessage = async function(msg) {
             content:parts.content,
             imageFiles:processed.imageFiles,
             textMeta:processed.textMeta || [],
+            debugInfo:processed.debugInfo,
             scaleFactor:frameScaleFactor,
             frameWidth:Math.round(node.width),
             frameHeight:Math.round(node.height)

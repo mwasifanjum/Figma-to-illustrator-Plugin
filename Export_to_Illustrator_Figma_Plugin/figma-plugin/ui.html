@@ -268,7 +268,7 @@
     btn.textContent = "Export Selected as SVG"; 
     progressArea.style.display = "none";
   }
-  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allFigmaMeta = []; fontManifest = ""; }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; fontManifest = ""; }
   function base64ToUint8(b64) {
     const bin = atob(b64); const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -453,7 +453,11 @@
       
       // Accumulate text metadata from each frame
       if (msg.textMeta && msg.textMeta.length > 0) {
-        for (const m of msg.textMeta) allFigmaMeta.push(m);
+        allFigmaMeta = allFigmaMeta.concat(msg.textMeta);
+      }
+
+      if (msg.debugInfo) {
+        allDebugLogs.push(msg.debugInfo);
       }
     }
 
@@ -500,6 +504,11 @@
       // Add Font Manifest
       if (fontManifest) {
         zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
+      }
+
+      // Add Debug Log JSON
+      if (allDebugLogs.length > 0) {
+        zip.file(svgMeta.folderName + "/debug_info.json", JSON.stringify(allDebugLogs, null, 2));
       }
 
       try {
