@@ -498,6 +498,11 @@ async function processNode(node, frameIndex, config) {
       var cx = parseFloat(cxM[1]), cy = parseFloat(cyM[1]), r = parseFloat(rM[1]);
       if (r > 0) return { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
     }
+    var cxE = shapeStr.match(/\bcx="([^"]+)"/), cyE = shapeStr.match(/\bcy="([^"]+)"/), rxE = shapeStr.match(/\brx="([^"]+)"/), ryE = shapeStr.match(/\bry="([^"]+)"/);
+    if (cxE && cyE && rxE && ryE) {
+      var cx = parseFloat(cxE[1]), cy = parseFloat(cyE[1]), rx = parseFloat(rxE[1]), ry = parseFloat(ryE[1]);
+      if (rx > 0 && ry > 0) return { x: cx - rx, y: cy - ry, w: 2 * rx, h: 2 * ry };
+    }
     var xM = shapeStr.match(/\bx="([^"]+)"/), yM = shapeStr.match(/\by="([^"]+)"/), wM = shapeStr.match(/\bwidth="([^"]+)"/), hM = shapeStr.match(/\bheight="([^"]+)"/);
     if (xM && yM && wM && hM) {
       return { x: parseFloat(xM[1]), y: parseFloat(yM[1]), w: parseFloat(wM[1]), h: parseFloat(hM[1]) };
@@ -573,6 +578,16 @@ async function processNode(node, frameIndex, config) {
       // Coordinates are already in frame-relative space from Figma's SVG export
       clipShapeContent = maskDefMatch[1].trim();
       processedMaskIds.push(maskId);
+
+      // Center the uncropped image (iwReal x ihReal) onto the mask shape center
+      // This preserves full uncropped outer image bounds for Illustrator while eliminating anchor/scaling offsets
+      var maskBounds = getMaskShapeBounds(clipShapeContent);
+      if (maskBounds && maskBounds.w > 0 && maskBounds.h > 0) {
+        var maskCenterX = maskBounds.x + (maskBounds.w / 2);
+        var maskCenterY = maskBounds.y + (maskBounds.h / 2);
+        ix = maskCenterX - (iwReal / 2);
+        iy = maskCenterY - (ihReal / 2);
+      }
     } else {
       // Fallback: use image bounds as a rect (edge case safety net)
       clipShapeContent = '<rect x="' + ix + '" y="' + iy + '" width="' + iwReal + '" height="' + ihReal + '"/>';
