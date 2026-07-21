@@ -573,16 +573,6 @@ async function processNode(node, frameIndex, config) {
       // Coordinates are already in frame-relative space from Figma's SVG export
       clipShapeContent = maskDefMatch[1].trim();
       processedMaskIds.push(maskId);
-
-      // Automatically align image bounds to match the mask shape bounds
-      // This eliminates upper-right anchor scaling bugs and forces 100% visual match with Figma
-      var maskBounds = getMaskShapeBounds(clipShapeContent);
-      if (maskBounds && maskBounds.w > 0 && maskBounds.h > 0) {
-        ix = maskBounds.x;
-        iy = maskBounds.y;
-        iwReal = maskBounds.w;
-        ihReal = maskBounds.h;
-      }
     } else {
       // Fallback: use image bounds as a rect (edge case safety net)
       clipShapeContent = '<rect x="' + ix + '" y="' + iy + '" width="' + iwReal + '" height="' + ihReal + '"/>';
