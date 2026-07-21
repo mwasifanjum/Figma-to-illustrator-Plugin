@@ -140,7 +140,7 @@
         </defs>
       </svg>
       <span class="title">Figma to Illustrator</span>
-      <span class="version">v2.9.5</span>
+      <span class="version">v2.9.3</span>
     </div>
   </div>
 
@@ -698,7 +698,8 @@ function main() {
     mergeTextFrames(doc);
     
     // ─── STEP 4: Reconstruction ───
-        applyNamedStylesToAll(doc);
+    cleanupUnwantedSwatches(doc);
+    applyNamedStylesToAll(doc);
     convertFigmaSymbols(doc);
 
     // ─── STEP 4b: Outline Strokes ───
@@ -1222,8 +1223,8 @@ function centerArtwork(layer) {
     }
 }
 
-        } catch(e) {}
-    }
+function cleanupUnwantedSwatches(doc) {
+    // Disabled in v2.9.6 to prevent deletion of valid Figma pattern/image swatches
 }
 
 function getColorIdentifier(color) {

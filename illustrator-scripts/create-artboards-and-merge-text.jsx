@@ -132,7 +132,8 @@ function main() {
     mergeTextFrames(doc);
     
     // ─── STEP 4: Reconstruction ───
-        applyNamedStylesToAll(doc);
+    cleanupUnwantedSwatches(doc);
+    applyNamedStylesToAll(doc);
     convertFigmaSymbols(doc);
 
     // ─── STEP 4b: Outline Strokes ───
@@ -476,8 +477,8 @@ function centerArtwork(layer) {
     }
 }
 
-        } catch(e) {}
-    }
+function cleanupUnwantedSwatches(doc) {
+    // Disabled in v2.9.6 to prevent deletion of valid Figma pattern/image swatches
 }
 
 function getColorIdentifier(color) {
