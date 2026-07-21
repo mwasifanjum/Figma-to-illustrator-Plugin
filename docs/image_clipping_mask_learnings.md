@@ -34,6 +34,8 @@ The objective of this module is to convert Figma image mask groups (`<g mask="..
 | **Attempt 2** | Use absolute `x, y` directly on `<image x="841" y="71">` without any parent `<g transform="...">` group. | ❌ **FAILED**: Rendered correctly in web browsers, but Adobe Illustrator ignored `<image x/y>` inside clip groups, resetting the image to `(0,0)` relative to the mask. |
 | **Attempt 3** | Force image bounds to snap directly to mask shape bounds (`718x718` at `x=1129`). | ❌ **TRADEOFF**: While it aligned visually, it cropped off the outer portions of the image extending outside the mask in Figma (`1007x1007` at `x=840`). |
 | **Attempt 4** | Use `preserveAspectRatio="xMidYMid slice"`. | ❌ **FAILED**: Caused browsers and Illustrator to zoom in on the PNG and slice off the bottom/left edges of the photo. |
+| **Attempt 5** | Anchor image at top-right corner `(840.709, 70.7095)`. | ❌ **FAILED**: Figma SVG exporter exports top-right anchored coordinates, which causes the image inside the mask to look shifted/scaled-in compared to Figma's canvas. |
+| **Attempt 6** | Center uncropped `1007x1007` image on mask shape center `(1488.92, 429.79)`. |  **SUCCESS**: Image center matches mask shape center (`ix = maskCenterX - iwReal/2`, `iy = maskCenterY - ihReal/2`), giving `translate(985.275, -73.855)`. Visually 100% matches Figma in Browser and Illustrator, while preserving full uncropped outer bounds when unmasked. |
 
 ---
 
@@ -51,8 +53,8 @@ To solve all the above challenges simultaneously, the conversion loop in `code.j
 
 <!-- 2. Untransformed outer group applies clip-path in absolute frame space -->
 <g clip-path="url(#maskclip_0)">
-  <!-- 3. Transformed inner group positions full uncropped image bounds -->
-  <g transform="translate(840.709, 70.7095)">
+  <!-- 3. Inner group translates full uncropped image centered on mask shape -->
+  <g transform="translate(985.275, -73.855)">
     <!-- 4. Image with preserveAspectRatio="none" preserving full outer size -->
     <image x="0" y="0" width="1007.29" height="1007.29" preserveAspectRatio="none" xlink:href="images/img_0.png" />
   </g>
@@ -60,7 +62,9 @@ To solve all the above challenges simultaneously, the conversion loop in `code.j
 ```
 
 ### Key Technical Characteristics:
-1. **Preserved Outer Bounds:** The full uncropped image bounds (`1007.29 x 1007.29` at `x=840.709, y=70.7095`) are preserved underneath the mask so designers can unclip or reposition the image in Illustrator later.
-2. **Untransformed Clip Group:** The outer `<g clip-path="...">` has no transform, preventing double-offset bugs.
-3. **Inner Transformed Group:** The inner `<g transform="translate(x, y)">` positions the image for 100% Illustrator compatibility.
-4. **`preserveAspectRatio="none"`:** Prevents artificial zooming or slicing.
+1. **Mask-Center Image Alignment:** The center of the uncropped image (`1007.29 x 1007.29`) is aligned to the center of the vector mask shape (`cx=1488.92, cy=429.79`), yielding `translate(985.275, -73.855)`. This ensures 100% identical visual positioning and scale between Figma, Web Browser, and Adobe Illustrator.
+2. **Preserved Outer Bounds:** The full uncropped image bounds (`1007.29 x 1007.29`) are preserved underneath the mask so designers can unclip or reposition the image in Illustrator later.
+3. **Untransformed Clip Group:** The outer `<g clip-path="...">` has no transform, preventing double-offset bugs.
+4. **Inner Transformed Group:** The inner `<g transform="translate(x, y)">` positions the image for 100% Illustrator compatibility.
+5. **`preserveAspectRatio="none"`:** Prevents artificial zooming or slicing.
+

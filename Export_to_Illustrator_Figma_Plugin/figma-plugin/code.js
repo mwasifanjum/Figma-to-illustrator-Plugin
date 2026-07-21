@@ -607,14 +607,20 @@ async function processNode(node, frameIndex, config) {
       clipShapeContent = maskDefMatch[1].trim();
       processedMaskIds.push(maskId);
 
-      // Align image bounds to match the mask shape bounds
-      // This ensures the image scale and position match the mask 100%, showing the whole image at exact scale
+      // Align image center to match mask shape center while preserving full uncropped image bounds (iwReal x ihReal)
       var maskBounds = getMaskShapeBounds(clipShapeContent);
       if (maskBounds && maskBounds.w > 0 && maskBounds.h > 0) {
-        ix = maskBounds.x;
-        iy = maskBounds.y;
-        iwReal = maskBounds.w;
-        ihReal = maskBounds.h;
+        var maskCenterX = maskBounds.x + (maskBounds.w / 2);
+        var maskCenterY = maskBounds.y + (maskBounds.h / 2);
+        if (iwReal > 0 && ihReal > 0) {
+          ix = maskCenterX - (iwReal / 2);
+          iy = maskCenterY - (ihReal / 2);
+        } else {
+          ix = maskBounds.x;
+          iy = maskBounds.y;
+          iwReal = maskBounds.w;
+          ihReal = maskBounds.h;
+        }
       }
     } else {
       // Fallback: use image bounds as a rect (edge case safety net)
