@@ -475,12 +475,14 @@ async function processNode(node, frameIndex, config) {
   for (var ri = 0; ri < rasterMapping.length; ri++) {
     var rNode = rasterMapping[ri].origNode;
     var rSvgId = rasterMapping[ri].svgId;
-    var abs = rNode.absoluteBoundingBox;
+    var absRender = rNode.absoluteRenderBounds;
+    var absBox = rNode.absoluteBoundingBox;
+    var abs = (absRender && absRender.width > 0 && absRender.height > 0) ? absRender : absBox;
     if (!abs || !frameAbs) continue;
-    var x = Math.round(abs.x - frameAbs.x);
-    var y = Math.round(abs.y - frameAbs.y);
-    var w = Math.round(abs.width);
-    var h = Math.round(abs.height);
+    var x = abs.x - frameAbs.x;
+    var y = abs.y - frameAbs.y;
+    var w = abs.width;
+    var h = abs.height;
 
     try {
       // Intelligent DPI Scaling based on requested output resolution
@@ -606,22 +608,6 @@ async function processNode(node, frameIndex, config) {
       // Coordinates are already in frame-relative space from Figma's SVG export
       clipShapeContent = maskDefMatch[1].trim();
       processedMaskIds.push(maskId);
-
-      // Align image center to match mask shape center while preserving full uncropped image bounds (iwReal x ihReal)
-      var maskBounds = getMaskShapeBounds(clipShapeContent);
-      if (maskBounds && maskBounds.w > 0 && maskBounds.h > 0) {
-        var maskCenterX = maskBounds.x + (maskBounds.w / 2);
-        var maskCenterY = maskBounds.y + (maskBounds.h / 2);
-        if (iwReal > 0 && ihReal > 0) {
-          ix = maskCenterX - (iwReal / 2);
-          iy = maskCenterY - (ihReal / 2);
-        } else {
-          ix = maskBounds.x;
-          iy = maskBounds.y;
-          iwReal = maskBounds.w;
-          ihReal = maskBounds.h;
-        }
-      }
     } else {
       // Fallback: use image bounds as a rect (edge case safety net)
       clipShapeContent = '<rect x="' + ix + '" y="' + iy + '" width="' + iwReal + '" height="' + ihReal + '"/>';

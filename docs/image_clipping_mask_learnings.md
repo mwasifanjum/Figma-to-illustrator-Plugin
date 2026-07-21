@@ -35,13 +35,17 @@ The objective of this module is to convert Figma image mask groups (`<g mask="..
 | **Attempt 3** | Force image bounds to snap directly to mask shape bounds (`718x718` at `x=1129`). | ❌ **TRADEOFF**: While it aligned visually, it cropped off the outer portions of the image extending outside the mask in Figma (`1007x1007` at `x=840`). |
 | **Attempt 4** | Use `preserveAspectRatio="xMidYMid slice"`. | ❌ **FAILED**: Caused browsers and Illustrator to zoom in on the PNG and slice off the bottom/left edges of the photo. |
 | **Attempt 5** | Anchor image at top-right corner `(840.709, 70.7095)`. | ❌ **FAILED**: Figma SVG exporter exports top-right anchored coordinates, which causes the image inside the mask to look shifted/scaled-in compared to Figma's canvas. |
-| **Attempt 6** | Center uncropped `1007x1007` image on mask shape center `(1488.92, 429.79)`. |  **SUCCESS**: Image center matches mask shape center (`ix = maskCenterX - iwReal/2`, `iy = maskCenterY - ihReal/2`), giving `translate(985.275, -73.855)`. Visually 100% matches Figma in Browser and Illustrator, while preserving full uncropped outer bounds when unmasked. |
+| **Attempt 6** | Center uncropped `1007x1007` image on mask shape center `(1488.92, 429.79)`. | ❌ **FAILED**: This assumed the PNG exported by Figma was the full uncropped image, but Figma's `exportAsync` on masked layers actually exports the *clipped* image. Sizing the `<image>` tag to the uncropped dimensions stretched the clipped PNG, creating a "scaled in from top right" bug. |
+| **Attempt 7** | Use `absoluteRenderBounds` instead of `absoluteBoundingBox` to determine the image size and position, bypassing manual centering. | ✅ **SUCCESS**: `absoluteRenderBounds` perfectly matches the actual pixels exported by `exportAsync`. The `<image>` tag is sized and positioned identically to the mask intersection, resulting in a perfect 1:1 pixel map that Illustrator and Browsers render identically to Figma Canvas. |
 
 ---
 
-## Current Working Implementation (v2.9.1 Final Setup)
+## Current Working Implementation (v2.9.3 Final Setup)
 
 To solve all the above challenges simultaneously, the conversion loop in `code.js` implements the following structure:
+
+1. **Extract Images using `absoluteRenderBounds`**: Instead of getting the outer bounds of a masked image, we get the exact rendered bounds (which match the mask intersection). This ensures the SVG `<image width="..." height="...">` matches the physical pixel dimensions returned by `node.exportAsync()`.
+2. **Translate `<g>` Group to `absoluteRenderBounds` (x, y)**: We use the exact physical position.
 
 ```xml
 <!-- 1. Preservation of exact vector geometry in <defs> -->
@@ -53,10 +57,10 @@ To solve all the above challenges simultaneously, the conversion loop in `code.j
 
 <!-- 2. Untransformed outer group applies clip-path in absolute frame space -->
 <g clip-path="url(#maskclip_0)">
-  <!-- 3. Inner group translates full uncropped image centered on mask shape -->
-  <g transform="translate(985.275, -73.855)">
-    <!-- 4. Image with preserveAspectRatio="none" preserving full outer size -->
-    <image x="0" y="0" width="1007.29" height="1007.29" preserveAspectRatio="none" xlink:href="images/img_0.png" />
+  <!-- 3. Inner group translates to the absoluteRenderBounds (exact clipped area) -->
+  <g transform="translate(1129.84, 70.71)">
+    <!-- 4. Image sized exactly to the absoluteRenderBounds (no stretching) -->
+    <image x="0" y="0" width="718.16" height="718.16" preserveAspectRatio="none" xlink:href="images/img_0.png" />
   </g>
 </g>
 ```
