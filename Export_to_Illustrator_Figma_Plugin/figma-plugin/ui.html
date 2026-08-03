@@ -496,7 +496,10 @@
           var psName = family.replace(/\s+/g, '') + '-' + styleName;
           var newFontFamily = 'font-family="' + psName + ', ' + family + '"';
           
-          return fullTag.replace('font-family="' + family + '"', newFontFamily);
+          var updatedTag = fullTag.replace('font-family="' + family + '"', newFontFamily);
+          // Strip font-weight so Illustrator's variable font engine uses the PostScript name directly instead of calculating axes
+          updatedTag = updatedTag.replace(/\sfont-weight="[^"]*"/gi, '');
+          return updatedTag;
         });
       }
 
@@ -1454,6 +1457,7 @@ function applyNamedStylesToAll(doc) {
                 var directFont = getExactFont(meta.ff, meta.fs);
                 if (directFont) {
                     try { item.textRange.characterAttributes.textFont = directFont; } catch(e) {}
+                    try { if (item.story) item.story.textRange.characterAttributes.textFont = directFont; } catch(e) {}
                 }
             }
 
