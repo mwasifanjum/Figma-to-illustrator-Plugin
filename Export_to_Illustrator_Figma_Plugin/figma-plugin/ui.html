@@ -140,7 +140,7 @@
         </defs>
       </svg>
       <span class="title">Figma to Illustrator</span>
-      <span class="version">v2.9.8</span>
+      <span class="version">v2.9.9</span>
     </div>
   </div>
 
@@ -1541,20 +1541,12 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
         var sampleAttr = sampleFrame.textRange.characterAttributes;
 
         // Font & Size (always bake these)
+        // Font & Size (always bake these)
         var appliedFont = false;
         if (meta && meta.ff && meta.fs) {
-            try {
-                // Try standard PostScript naming (NoSpaces-NoSpaces)
-                var ps1 = meta.ff.replace(/\s+/g, "") + "-" + meta.fs.replace(/\s+/g, "");
-                attr.textFont = app.textFonts.getByName(ps1);
-                appliedFont = true;
-            } catch (e1) {
-                try {
-                    // Try with spaces (SomeFonts-Style)
-                    var ps2 = meta.ff + "-" + meta.fs;
-                    attr.textFont = app.textFonts.getByName(ps2);
-                    appliedFont = true;
-                } catch (e2) {}
+            var tf = getExactFont(meta.ff, meta.fs);
+            if (tf) {
+                try { attr.textFont = tf; appliedFont = true; } catch(e) {}
             }
         }
         if (!appliedFont) {
@@ -1578,6 +1570,53 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
         }
     } catch(e) {}
     return newStyle;
+}
+var FONT_CACHE = {};
+function getExactFont(ff, fs) {
+    if (!ff || !fs) return null;
+    var cacheKey = ff + "|" + fs;
+    if (FONT_CACHE[cacheKey] !== undefined) return FONT_CACHE[cacheKey];
+    
+    // 1. Quick guesses (PostScript name construction)
+    try {
+        var ps1 = ff.replace(/\s+/g, "") + "-" + fs.replace(/\s+/g, "");
+        var f1 = app.textFonts.getByName(ps1);
+        FONT_CACHE[cacheKey] = f1;
+        return f1;
+    } catch(e) {}
+    try {
+        var ps2 = ff + "-" + fs;
+        var f2 = app.textFonts.getByName(ps2);
+        FONT_CACHE[cacheKey] = f2;
+        return f2;
+    } catch(e) {}
+    
+    // 2. Deep search for variable fonts or renamed font weights
+    try {
+        var targetFF = ff.toLowerCase().replace(/\s+/g, "");
+        var targetFS = fs.toLowerCase().replace(/\s+/g, "");
+        var fonts = app.textFonts;
+        for (var i = 0; i < fonts.length; i++) {
+            var tf = fonts[i];
+            try {
+                // Check if the font family and style strings match our Figma metadata
+                var familyStr = (tf.family || "").toLowerCase().replace(/\s+/g, "");
+                var nameStr = (tf.name || "").toLowerCase().replace(/\s+/g, "");
+                var styleStr = (tf.style || "").toLowerCase().replace(/\s+/g, "");
+                
+                var familyMatch = (familyStr === targetFF || nameStr.indexOf(targetFF) !== -1);
+                var styleMatch = (styleStr === targetFS || nameStr.indexOf("-" + targetFS) !== -1);
+                
+                if (familyMatch && styleMatch) {
+                    FONT_CACHE[cacheKey] = tf;
+                    return tf;
+                }
+            } catch(e) {}
+        }
+    } catch (e) {}
+
+    FONT_CACHE[cacheKey] = null;
+    return null;
 }
 
 main();
