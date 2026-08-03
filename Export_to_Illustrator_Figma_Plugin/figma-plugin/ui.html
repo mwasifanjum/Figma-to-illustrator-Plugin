@@ -1470,10 +1470,28 @@ function applyNamedStylesToAll(doc) {
     }
 
     // Pass 4: Typography and Text Formatting
+    // Clean up automatically imported SVG character styles (e.g. ArialMT 3.8pt) created by Illustrator's SVG importer
+    try {
+        for (var csIdx = doc.characterStyles.length - 1; csIdx >= 0; csIdx--) {
+            var csItem = doc.characterStyles[csIdx];
+            if (csItem && csItem.name !== "[Normal Character Style]") {
+                if (csItem.name.indexOf("Arial") !== -1 || csItem.name.indexOf("ArialMT") !== -1) {
+                    try { csItem.remove(); } catch(eCS) {}
+                }
+            }
+        }
+    } catch(eClean) {}
+
     for (var ti2 = 0; ti2 < textItems.length; ti2++) {
         var item = textItems[ti2];
         if (!isValid(item)) continue;
         try {
+            // Unbind old SVG character style bindings
+            try {
+                if (doc.characterStyles.length > 0) {
+                    doc.characterStyles[0].applyTo(item.textRange);
+                }
+            } catch(eUnbind) {}
             // Duplicate text frame to purge native SVG XML bindings and create a clean native TextFrame
             try {
                 var freshItem = item.duplicate();
