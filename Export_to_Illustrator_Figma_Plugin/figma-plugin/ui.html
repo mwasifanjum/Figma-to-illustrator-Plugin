@@ -1473,10 +1473,21 @@ function applyNamedStylesToAll(doc) {
                 }
             }
 
-            // --- Step E: Direct Font Override to clear SVG native import overrides ---
+            // --- Step E: Direct Font Override with Variable Font Axis Reset ---
             if (meta && meta.ff && meta.fs) {
                 var directFont = getExactFont(meta.ff, meta.fs);
                 if (directFont) {
+                    // Temporarily switch to standard non-variable font to wipe Illustrator's SVG variable axis overrides
+                    var resetFont = null;
+                    try { resetFont = app.textFonts.getByName("ArialMT"); } catch(e) {}
+                    if (!resetFont && app.textFonts.length > 0) resetFont = app.textFonts[0];
+
+                    if (resetFont) {
+                        try { item.textRange.characterAttributes.textFont = resetFont; } catch(e) {}
+                        try { if (item.story) item.story.textRange.characterAttributes.textFont = resetFont; } catch(e) {}
+                    }
+
+                    // Apply the clean target font
                     try { item.textRange.characterAttributes.textFont = directFont; } catch(e) {}
                     try { if (item.story) item.story.textRange.characterAttributes.textFont = directFont; } catch(e) {}
                 }
