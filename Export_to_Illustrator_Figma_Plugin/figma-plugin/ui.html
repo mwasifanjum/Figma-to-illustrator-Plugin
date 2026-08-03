@@ -1559,17 +1559,28 @@ function applyNamedStylesToAll(doc) {
                     var seg = meta.segments[sgi];
                     if (seg.ff && seg.fs) {
                         try {
+                            var segFont = getExactFont(seg.ff, seg.fs);
                             var szStr2 = meta.s ? (Math.round(meta.s * 10) / 10 + "pt") : "";
                             var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
                             var segMeta = { ff: seg.ff, fs: seg.fs, s: meta.s, lh: meta.lh, ls: meta.ls };
                             var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
-                            if (segCharStyle && item.textRange) {
-                                var subTR = item.textRange.duplicate();
-                                subTR.start = item.textRange.start + seg.start;
-                                subTR.end = item.textRange.start + Math.min(seg.end, item.textRange.characters.length);
-                                segCharStyle.applyTo(subTR, isMulti);
+                            
+                            if (item.textRange && item.textRange.characters) {
+                                var maxChar = Math.min(seg.end, item.textRange.characters.length);
+                                for (var chi = seg.start; chi < maxChar; chi++) {
+                                    try {
+                                        var cObj = item.textRange.characters[chi];
+                                        if (segCharStyle) {
+                                            try { segCharStyle.applyTo(cObj, isMulti); } catch(eCS) {}
+                                        }
+                                        if (segFont) {
+                                            try { cObj.textFont = segFont; } catch(eF1) {}
+                                            try { cObj.characterAttributes.textFont = segFont; } catch(eF2) {}
+                                        }
+                                    } catch(eChar) {}
+                                }
                             }
-                        } catch(e) {}
+                        } catch(eSeg) {}
                     }
                 }
             } else {
