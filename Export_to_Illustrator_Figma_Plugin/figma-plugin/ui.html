@@ -1741,28 +1741,30 @@ function getExactFont(ff, fs) {
     var cacheKey = ff + "|" + fs;
     if (FONT_CACHE[cacheKey] !== undefined) return FONT_CACHE[cacheKey];
 
+    var cleanFF = ff.replace(/\s+/g, "");
+    var cleanFS = fs.replace(/\s+/g, "");
+
     // 1. Quick guesses (PostScript name construction)
     var bestFont = null;
-    try {
-        var ps1 = ff.replace(/\s+/g, "") + "-" + fs.replace(/\s+/g, "");
-        bestFont = app.textFonts.getByName(ps1);
-    } catch(e) {}
-    if (!bestFont) {
-        try {
-            var ps2 = ff + "-" + fs;
-            bestFont = app.textFonts.getByName(ps2);
-        } catch(e) {}
-    }
+    try { bestFont = app.textFonts.getByName(cleanFF + "-" + cleanFS); } catch(e) {}
+    if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + "-" + fs); } catch(e) {} }
     
+    // Regular weight fonts often have no style suffix in PS name (e.g. "RedditSansCondensed")
+    var targetFSLower = fs.toLowerCase().replace(/\s+/g, "");
+    var isRegular = (targetFSLower === "regular" || targetFSLower === "normal" || targetFSLower === "book" || targetFSLower === "roman");
+    
+    if (!bestFont && isRegular) {
+        try { bestFont = app.textFonts.getByName(cleanFF); } catch(e) {}
+        if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Regular"); } catch(e) {} }
+        if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Normal"); } catch(e) {} }
+    }
+
     // 2. Deep search for variable fonts or renamed font weights (Fuzzy Scoring)
     if (!bestFont) {
         var targetFF = ff.toLowerCase().replace(/\s+/g, "");
-        var targetFS = fs.toLowerCase().replace(/\s+/g, "");
         var ffs = ff.toLowerCase().split(/\s+/);
         
-        var bestFont = null;
         var bestScore = 0;
-
         var fonts = app.textFonts;
         for (var i = 0; i < fonts.length; i++) {
             var tf = fonts[i];
@@ -1773,11 +1775,14 @@ function getExactFont(ff, fs) {
                 
                 var score = 0;
                 
-                // --- 1. Style match is REQUIRED ---
+                // --- 1. Style match ---
                 var styleMatch = false;
-                if (styleStr === targetFS) { styleMatch = true; score += 50; }
-                else if (nameStr.indexOf("-" + targetFS) !== -1) { styleMatch = true; score += 40; }
-                else if (nameStr.indexOf(targetFS) !== -1) { styleMatch = true; score += 20; }
+                if (styleStr === targetFSLower) { styleMatch = true; score += 50; }
+                else if (nameStr.indexOf("-" + targetFSLower) !== -1) { styleMatch = true; score += 40; }
+                else if (nameStr.indexOf(targetFSLower) !== -1) { styleMatch = true; score += 20; }
+                else if (isRegular && (styleStr === "regular" || styleStr === "normal" || styleStr === "book" || styleStr === "roman" || styleStr === "" || nameStr === targetFF)) {
+                    styleMatch = true; score += 30;
+                }
                 
                 if (!styleMatch) continue;
 
@@ -1789,14 +1794,14 @@ function getExactFont(ff, fs) {
                     var missingCoreWord = false;
                     for (var w=0; w < ffs.length; w++) {
                         var word = ffs[w];
-                        if (word === "variable" || word === "var") continue; // 'Variable' is highly mutable in PS names
+                        if (word === "variable" || word === "var") continue;
                         if (familyStr.indexOf(word) === -1 && nameStr.indexOf(word) === -1) {
                             missingCoreWord = true;
                             break;
                         }
                     }
                     if (missingCoreWord) continue;
-                    score += 10; // Partial fuzzy match on core words
+                    score += 10;
                 }
                 
                 if (score > bestScore) {
@@ -1805,15 +1810,10 @@ function getExactFont(ff, fs) {
                 }
             } catch(e) {}
         }
-        
-        if (bestFont) {
-            FONT_CACHE[cacheKey] = bestFont;
-            return bestFont;
-        }
     }
 
-    FONT_CACHE[cacheKey] = null;
-    return null;
+    FONT_CACHE[cacheKey] = bestFont;
+    return bestFont;
 }
 
 main();
