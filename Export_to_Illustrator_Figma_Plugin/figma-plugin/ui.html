@@ -499,7 +499,8 @@
         });
       }
 
-      const postProcessedSvg = fixSvgFontFamilies(svgOut);
+      const cleanSvgString = svgOut.replace(/[\u2028\u2029\u200B\uFEFF]/g, '');
+      const postProcessedSvg = fixSvgFontFamilies(cleanSvgString);
 
       const safeSvgOut = postProcessedSvg.replace(/="[^"]*"/g, function(m) {
         return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
