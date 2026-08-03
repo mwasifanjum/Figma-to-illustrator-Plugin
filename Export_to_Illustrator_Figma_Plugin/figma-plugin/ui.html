@@ -140,7 +140,7 @@
         </defs>
       </svg>
       <span class="title">Figma to Illustrator</span>
-      <span class="version">v2.9.6</span>
+      <span class="version">v2.9.7</span>
     </div>
   </div>
 
@@ -493,7 +493,10 @@
       // Bake the Figma metadata directly into the JSX as a variable
       let jsxContent = document.getElementById('jsx-script').textContent;
       if (jsxContent) {
-        const metaJSON = JSON.stringify(allFigmaMeta);
+        let metaJSON = JSON.stringify(allFigmaMeta, null, 2);
+        // Escape invisible unicode line separators that crash Adobe ExtendScript
+        metaJSON = metaJSON.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+        
         const scaleVal = svgMeta.scaleFactor || 1;
         const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\n';
         // Insert right after #target illustrator
