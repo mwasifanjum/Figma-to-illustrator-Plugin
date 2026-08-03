@@ -539,8 +539,8 @@
 
       // Add Detailed Debug Log for troubleshooting
       var debugLogTxt = "EXPORT DEBUG LOG\n========================================\n\n";
-      debugLogTxt += "Meta List Count: " + allMetaList.length + "\n\n";
-      debugLogTxt += JSON.stringify(allMetaList, null, 2);
+      debugLogTxt += "Meta List Count: " + allFigmaMeta.length + "\n\n";
+      debugLogTxt += JSON.stringify(allFigmaMeta, null, 2);
       zip.file(svgMeta.folderName + "/debug_log.txt", debugLogTxt);
 
       try {
