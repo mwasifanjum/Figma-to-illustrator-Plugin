@@ -478,37 +478,19 @@
         svgGroups.join('\n') + '\n</svg>';
 
       function fixSvgFontFamilies(svgStr) {
+        // Replace ALL text element font-family attributes with Arial placeholder.
+        // This prevents Illustrator's native SVG importer from creating broken axis/weight
+        // bindings on ANY font (variable or static weight fonts like Reddit Sans Condensed).
+        // The JSX script (Pass 4) will then cleanly assign the exact font family and weight
+        // for 100% of text frames using exact 1:1 metadata matching.
         return svgStr.replace(/(<(?:text|tspan)[^>]*>)/gi, function(fullTag) {
           var familyMatch = fullTag.match(/font-family="([^"]+)"/i);
           if (!familyMatch) return fullTag;
           
           var family = familyMatch[1];
-          // Skip if already contains PostScript hyphen
-          if (family.indexOf('-') !== -1) return fullTag;
           
-          var weightMatch = fullTag.match(/font-weight="([^"]+)"/i);
-          var weight = weightMatch ? weightMatch[1].toLowerCase() : "regular";
-          
-          var styleName = "Regular";
-          if (weight === "bold" || weight === "700") { styleName = "Bold"; }
-          else if (weight === "semibold" || weight === "600") { styleName = "Semibold"; }
-          else if (weight === "medium" || weight === "500") { styleName = "Medium"; }
-          else if (weight === "black" || weight === "900") { styleName = "Black"; }
-          else if (weight === "extrabold" || weight === "800") { styleName = "Extrabold"; }
-          else if (weight === "light" || weight === "300") { styleName = "Light"; }
-          else if (weight === "extralight" || weight === "200") { styleName = "Extralight"; }
-
-          var psName = family.replace(/\s+/g, '') + '-' + styleName;
-          var cssFont = "font-family: '" + psName + "', '" + family + "';";
-          
-          var updatedTag = fullTag;
-          if (updatedTag.indexOf('style="') !== -1) {
-            updatedTag = updatedTag.replace('style="', 'style="' + cssFont + ' ');
-          } else {
-            updatedTag = updatedTag.replace('>', ' style="' + cssFont + '">');
-          }
-          
-          updatedTag = updatedTag.replace(/\sfont-family="[^"]*"/gi, '');
+          // Replace font-family with Arial and strip font-weight
+          var updatedTag = fullTag.replace('font-family="' + family + '"', 'font-family="Arial"');
           updatedTag = updatedTag.replace(/\sfont-weight="[^"]*"/gi, '');
           updatedTag = updatedTag.replace(/font-weight:\s*[^;"]*;?/gi, '');
           
@@ -1565,12 +1547,12 @@ function applyNamedStylesToAll(doc) {
             }
 
             // --- Step D: Create/get the Character Style and apply ---
-            // For MULTICOLOR or MULTI-STYLE frames: do not apply a single character style 
-            // over the whole range, as that destroys per-character weight and color overrides.
-            var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
-            var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti || hasMultiSegments);
-            if (charStyle && !hasMultiSegments) {
+            // For MULTICOLOR frames: apply a base style (no fillColor) to keep the link
+            // without destroying per-character color overrides.
+            var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
+            if (charStyle) {
                 if (isMulti) {
+                    // Apply without touching colors — preserves per-char color overrides
                     charStyle.applyTo(item.textRange, false);
                 } else {
                     charStyle.applyTo(item.textRange);
@@ -1578,9 +1560,25 @@ function applyNamedStylesToAll(doc) {
             }
 
             // --- Step E: Direct Font Override from Exact Metadata ---
-            // For multi-segment frames, native SVG tspan PostScript styles are preserved natively.
-            if (meta && !hasMultiSegments) {
-                if (meta.ff && meta.fs) {
+            if (meta) {
+                if (meta.segments && meta.segments.length > 0) {
+                    for (var sgi = 0; sgi < meta.segments.length; sgi++) {
+                        var seg = meta.segments[sgi];
+                        if (seg.ff && seg.fs) {
+                            var segFont = getExactFont(seg.ff, seg.fs);
+                            if (segFont && item.textRange && item.textRange.characters) {
+                                var maxChar = Math.min(seg.end, item.textRange.characters.length);
+                                for (var chi = seg.start; chi < maxChar; chi++) {
+                                    try {
+                                        item.textRange.characters[chi].characterAttributes.textFont = segFont;
+                                    } catch(e) {
+                                        try { item.story.characters[chi].characterAttributes.textFont = segFont; } catch(e2) {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (meta.ff && meta.fs) {
                     var directFont = getExactFont(meta.ff, meta.fs);
                     if (directFont && item.textRange && item.textRange.characters) {
                         for (var chi = 0; chi < item.textRange.characters.length; chi++) {
