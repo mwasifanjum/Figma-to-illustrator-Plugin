@@ -255,6 +255,11 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       }
     } catch(e) {}
 
+    var autoResize = "";
+    try { if (tn.textAutoResize) autoResize = tn.textAutoResize; } catch(e) {}
+    var chars = tn.characters || "";
+    var isPoint = (autoResize === "WIDTH_AND_HEIGHT") || (chars.indexOf("\n") === -1 && chars.length <= 45);
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
@@ -267,6 +272,7 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       lh: lineHeight,
       ls: letterSpacing,
       ps: paragraphSpacing,
+      pt: isPoint ? 1 : 0,
       ff: ff,
       fs: fs,
       segments: segments

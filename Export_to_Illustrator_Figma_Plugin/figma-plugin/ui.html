@@ -1232,13 +1232,30 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     return areaFrame;
 }
 
+function applyPointTextConversion(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return;
+    if (meta.pt === 1) {
+        try {
+            if (textFrame.kind === TextKind.AREATEXT) {
+                try { textFrame.convertAreaToPointText(); } catch(e1) {
+                    try { textFrame.kind = TextKind.POINTTEXT; } catch(e2) {}
+                }
+            }
+        } catch(e) {}
+    }
+}
+
 function applyParagraphJustification(textFrame, meta) {
     if (!isValid(textFrame) || !meta) return;
     var align = meta.a;
     var just = Justification.LEFT;
-    if (align === "CENTER") just = Justification.CENTER;
-    if (align === "RIGHT") just = Justification.RIGHT;
-    if (align === "JUSTIFIED") just = Justification.FULLJUSTIFY;
+    if (meta.pt === 1) {
+        just = Justification.LEFT;
+    } else {
+        if (align === "CENTER") just = Justification.CENTER;
+        if (align === "RIGHT") just = Justification.RIGHT;
+        if (align === "JUSTIFIED") just = Justification.FULLJUSTIFY;
+    }
     
     try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
     try { 
@@ -1562,9 +1579,10 @@ function applyNamedStylesToAll(doc) {
                 styleName = styleName2;
             }
 
-            // --- Step C: Apply typography FIRST (leading, tracking, alignment) ---
+            // --- Step C: Apply typography FIRST (leading, tracking, alignment, Point Text conversion) ---
             // Must happen before charStyle.applyTo() so values are baked INTO the style.
             if (meta) {
+                applyPointTextConversion(item, meta);
                 applyParagraphJustification(item, meta);
                 applyVerticalAlignment(item, meta.v);
             }
