@@ -573,6 +573,27 @@
 #target illustrator
 
 function main() {
+    alert("DEBUG TEST: JSX script is running!");
+    
+    // DUMP ALL PRAMUKH FONTS IMMEDIATELY AT START
+    try {
+        var pramukhLog = [];
+        for (var d = 0; d < app.textFonts.length; d++) {
+            try {
+                var fontObj = app.textFonts[d];
+                var fName = ""; try { fName = fontObj.name || ""; } catch(e) {}
+                var fFamily = ""; try { fFamily = fontObj.family || ""; } catch(e) {}
+                var fStyle = ""; try { fStyle = fontObj.style || ""; } catch(e) {}
+                if (fName.toLowerCase().indexOf("pramukh") !== -1 || fFamily.toLowerCase().indexOf("pramukh") !== -1) {
+                    pramukhLog.push(fName + " | " + fFamily + " | " + fStyle);
+                }
+            } catch(e) {}
+        }
+        alert("DIRECT PRAMUKH FONT DUMP:\n\nTotal Matches: " + pramukhLog.length + "\n\n" + (pramukhLog.length > 0 ? pramukhLog.join("\n") : "NO PRAMUKH FONTS FOUND IN ILLUSTRATOR"));
+    } catch(e) {
+        alert("ERROR DURING FONT DUMP: " + e);
+    }
+
     if (app.documents.length === 0) {
         alert("Please open the exported SVG file first.");
         return;
