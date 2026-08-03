@@ -865,7 +865,6 @@ function main() {
           "\nCharacter styles: " + styleCount +
           "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
           "\nVariable font fixes: " + varFontFixed +
-          "\n[" + varFontDebug + "]" +
           (cmykError ? "\nCMYK conv error: " + cmykError : "");
 
     if (hasMEFrames) {
