@@ -215,6 +215,12 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       if (tn.fontName && tn.fontName !== figma.mixed) {
         ff = tn.fontName.family || "";
         fs = tn.fontName.style || "";
+      } else if (tn.fontName === figma.mixed) {
+        var fn0 = tn.getRangeFontName(0, 1);
+        if (fn0 && fn0 !== figma.mixed) {
+          ff = fn0.family || "";
+          fs = fn0.style || "";
+        }
       }
     } catch(e) {}
 
@@ -820,9 +826,17 @@ figma.ui.onmessage = async function(msg) {
           collectTextNodes(node, textNodesInFrame, {stripHidden: msg.stripHidden});
           for (var tn = 0; tn < textNodesInFrame.length; tn++) {
             var txt = textNodesInFrame[tn];
-            if (txt.fontName !== figma.mixed) {
+            if (txt.fontName && txt.fontName !== figma.mixed) {
               var fKey = txt.fontName.family + " " + txt.fontName.style;
               activeFonts[fKey] = true;
+            } else if (txt.fontName === figma.mixed) {
+              try {
+                var fn0 = txt.getRangeFontName(0, 1);
+                if (fn0 && fn0 !== figma.mixed) {
+                  var fKey0 = fn0.family + " " + fn0.style;
+                  activeFonts[fKey0] = true;
+                }
+              } catch(e) {}
             }
             if (txt.hasMissingFont) {
               missingFonts.push(txt.name + " (in " + node.name + ")");
