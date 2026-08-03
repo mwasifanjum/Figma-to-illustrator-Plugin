@@ -210,6 +210,14 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     var alignV = "TOP";
     try { if (tn.textAlignVertical) alignV = tn.textAlignVertical; } catch(e) {}
 
+    var ff = "", fs = "";
+    try {
+      if (tn.fontName && tn.fontName !== figma.mixed) {
+        ff = tn.fontName.family || "";
+        fs = tn.fontName.style || "";
+      }
+    } catch(e) {}
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
@@ -221,7 +229,9 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       s: fontSize,
       lh: lineHeight,
       ls: letterSpacing,
-      ps: paragraphSpacing
+      ps: paragraphSpacing,
+      ff: ff,
+      fs: fs
     });
   }
   

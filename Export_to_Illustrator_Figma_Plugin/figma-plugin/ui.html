@@ -140,7 +140,7 @@
         </defs>
       </svg>
       <span class="title">Figma to Illustrator</span>
-      <span class="version">v2.9.7</span>
+      <span class="version">v2.9.8</span>
     </div>
   </div>
 
@@ -1541,7 +1541,25 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
         var sampleAttr = sampleFrame.textRange.characterAttributes;
 
         // Font & Size (always bake these)
-        try { attr.textFont = sampleAttr.textFont; } catch(e) {}
+        var appliedFont = false;
+        if (meta && meta.ff && meta.fs) {
+            try {
+                // Try standard PostScript naming (NoSpaces-NoSpaces)
+                var ps1 = meta.ff.replace(/\s+/g, "") + "-" + meta.fs.replace(/\s+/g, "");
+                attr.textFont = app.textFonts.getByName(ps1);
+                appliedFont = true;
+            } catch (e1) {
+                try {
+                    // Try with spaces (SomeFonts-Style)
+                    var ps2 = meta.ff + "-" + meta.fs;
+                    attr.textFont = app.textFonts.getByName(ps2);
+                    appliedFont = true;
+                } catch (e2) {}
+            }
+        }
+        if (!appliedFont) {
+            try { attr.textFont = sampleAttr.textFont; } catch(e) {}
+        }
         try { attr.size = sampleAttr.size; } catch(e) {}
 
         // Color (skip for MULTICOLOR frames to preserve per-char colors)
