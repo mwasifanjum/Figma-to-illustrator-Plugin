@@ -478,22 +478,21 @@
         svgGroups.join('\n') + '\n</svg>';
 
       function fixSvgFontFamilies(svgStr) {
-        // Only target VARIABLE fonts — replace them with Arial placeholder.
-        // Illustrator's SVG importer creates an unfixable axis binding on variable fonts
-        // that locks the weight to Black. By importing as Arial, we get a clean text frame
-        // that the JSX script can then reassign to the correct variable font instance.
+        // Replace ALL text element font-family attributes with Arial placeholder.
+        // This prevents Illustrator's native SVG importer from creating broken axis/weight
+        // bindings on ANY font (variable or static weight fonts like Reddit Sans Condensed).
+        // The JSX script (Step 4c) will then cleanly assign the exact font family and weight
+        // for 100% of text frames.
         return svgStr.replace(/(<(?:text|tspan)[^>]*>)/gi, function(fullTag) {
           var familyMatch = fullTag.match(/font-family="([^"]+)"/i);
           if (!familyMatch) return fullTag;
           
           var family = familyMatch[1];
           
-          // Only replace fonts that contain "Variable" in the name
-          if (family.toLowerCase().indexOf('variable') === -1) return fullTag;
-          
           // Replace font-family with Arial and strip font-weight
           var updatedTag = fullTag.replace('font-family="' + family + '"', 'font-family="Arial"');
           updatedTag = updatedTag.replace(/\sfont-weight="[^"]*"/gi, '');
+          updatedTag = updatedTag.replace(/font-weight:\s*[^;"]*;?/gi, '');
           
           return updatedTag;
         });
@@ -744,7 +743,7 @@ function main() {
         var varFontMetas = [];
         for (var vfi = 0; vfi < BAKED_FIGMA_META.length; vfi++) {
             var vfm = BAKED_FIGMA_META[vfi];
-            if (vfm.ff && vfm.ff.toLowerCase().indexOf("variable") !== -1 && vfm.fs) {
+            if (vfm.ff && vfm.fs) {
                 varFontMetas.push(vfm);
             }
         }
