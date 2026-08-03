@@ -1395,6 +1395,13 @@ function applyNamedStylesToAll(doc) {
         var item = textItems[ti2];
         if (!isValid(item)) continue;
         try {
+            // Duplicate text frame to purge native SVG XML bindings and create a clean native TextFrame
+            try {
+                var freshItem = item.duplicate();
+                item.remove();
+                item = freshItem;
+            } catch(e) {}
+
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
             var isMulti = itemName.indexOf("__MULTICOLOR__") !== -1;
 
