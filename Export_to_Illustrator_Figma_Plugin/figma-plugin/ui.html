@@ -1531,10 +1531,15 @@ function applyNamedStylesToAll(doc) {
                     }
                 }
                 if (!styleName2) {
-                    var attr3 = item.textRange.characterAttributes;
-                    var fn3 = "Font"; try { fn3 = attr3.textFont.name; } catch(e) {}
-                    var sz3 = Math.round((attr3.size || 12) * 10) / 10;
-                    styleName2 = fn3 + " " + sz3 + "pt";
+                    if (meta && meta.ff && meta.fs) {
+                        var szStr = meta.s ? (Math.round(meta.s * 10) / 10 + "pt") : "";
+                        styleName2 = meta.ff + " " + meta.fs + (szStr ? " " + szStr : "");
+                    } else {
+                        var attr3 = item.textRange.characterAttributes;
+                        var fn3 = "Font"; try { fn3 = attr3.textFont.name; } catch(e) {}
+                        var sz3 = Math.round((attr3.size || 12) * 10) / 10;
+                        styleName2 = fn3 + " " + sz3 + "pt";
+                    }
                 }
                 styleName = styleName2;
             }
@@ -1554,7 +1559,8 @@ function applyNamedStylesToAll(doc) {
                     var seg = meta.segments[sgi];
                     if (seg.ff && seg.fs) {
                         try {
-                            var segStyleName = (seg.ff + "_" + seg.fs).replace(/[^a-zA-Z0-9_-]/g, "_");
+                            var szStr2 = meta.s ? (Math.round(meta.s * 10) / 10 + "pt") : "";
+                            var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
                             var segMeta = { ff: seg.ff, fs: seg.fs, s: meta.s, lh: meta.lh, ls: meta.ls };
                             var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
                             if (segCharStyle && item.textRange) {
