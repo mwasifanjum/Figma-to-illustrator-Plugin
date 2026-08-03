@@ -140,7 +140,7 @@
         </defs>
       </svg>
       <span class="title">Figma to Illustrator</span>
-      <span class="version">v2.9.9</span>
+      <span class="version">v2.9.10</span>
     </div>
   </div>
 
@@ -1591,27 +1591,61 @@ function getExactFont(ff, fs) {
         return f2;
     } catch(e) {}
     
-    // 2. Deep search for variable fonts or renamed font weights
+    // 2. Deep search for variable fonts or renamed font weights (Fuzzy Scoring)
     try {
         var targetFF = ff.toLowerCase().replace(/\s+/g, "");
         var targetFS = fs.toLowerCase().replace(/\s+/g, "");
+        var ffs = ff.toLowerCase().split(/\s+/);
+        
+        var bestFont = null;
+        var bestScore = 0;
+
         var fonts = app.textFonts;
         for (var i = 0; i < fonts.length; i++) {
             var tf = fonts[i];
             try {
-                // Check if the font family and style strings match our Figma metadata
-                var familyStr = (tf.family || "").toLowerCase().replace(/\s+/g, "");
-                var nameStr = (tf.name || "").toLowerCase().replace(/\s+/g, "");
+                var nameStr = (tf.name || "").toLowerCase();
+                var familyStr = (tf.family || "").toLowerCase();
                 var styleStr = (tf.style || "").toLowerCase().replace(/\s+/g, "");
                 
-                var familyMatch = (familyStr === targetFF || nameStr.indexOf(targetFF) !== -1);
-                var styleMatch = (styleStr === targetFS || nameStr.indexOf("-" + targetFS) !== -1);
+                var score = 0;
                 
-                if (familyMatch && styleMatch) {
-                    FONT_CACHE[cacheKey] = tf;
-                    return tf;
+                // --- 1. Style match is REQUIRED ---
+                var styleMatch = false;
+                if (styleStr === targetFS) { styleMatch = true; score += 50; }
+                else if (nameStr.indexOf("-" + targetFS) !== -1) { styleMatch = true; score += 40; }
+                else if (nameStr.indexOf(targetFS) !== -1) { styleMatch = true; score += 20; }
+                
+                if (!styleMatch) continue;
+
+                // --- 2. Family match ---
+                var familyNoSpace = familyStr.replace(/\s+/g, "");
+                if (familyNoSpace === targetFF) score += 50;
+                else if (nameStr.indexOf(targetFF) !== -1) score += 40;
+                else {
+                    var missingCoreWord = false;
+                    for (var w=0; w < ffs.length; w++) {
+                        var word = ffs[w];
+                        if (word === "variable" || word === "var") continue; // 'Variable' is highly mutable in PS names
+                        if (familyStr.indexOf(word) === -1 && nameStr.indexOf(word) === -1) {
+                            missingCoreWord = true;
+                            break;
+                        }
+                    }
+                    if (missingCoreWord) continue;
+                    score += 10; // Partial fuzzy match on core words
+                }
+                
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestFont = tf;
                 }
             } catch(e) {}
+        }
+        
+        if (bestFont) {
+            FONT_CACHE[cacheKey] = bestFont;
+            return bestFont;
         }
     } catch (e) {}
 
