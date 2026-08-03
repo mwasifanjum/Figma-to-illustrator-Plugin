@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.10] - 2026-08-03
+
+### Fixed
+- **Variable Font Weight Distortion Bug**: Solved the issue where variable fonts (e.g. *Pramukh Rounded Variable*) imported into Illustrator as Black (900 weight) instead of preserving their target weights (Bold/Semibold/Light). Implemented an `Arial` SVG placeholder strategy to bypass Illustrator's native SVG importer variable font axis lock, followed by an automated per-character PostScript font re-assignment pass in the JSX script (Step 4c).
+- **Unicode Line Separator Crash**: Sanitized `\u2028` and `\u2029` characters in metadata JSON strings to prevent Adobe ExtendScript engine parsing crashes.
+- **Robust Font Score Matching**: Enhanced `getExactFont` fuzzy scoring to handle PostScript name variations across custom variable font installations.
+
 ## [2.9.6] - 2026-07-21
 
 ### Fixed
