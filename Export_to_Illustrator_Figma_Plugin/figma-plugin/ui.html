@@ -481,8 +481,8 @@
         // Replace ALL text element font-family attributes with Arial placeholder.
         // This prevents Illustrator's native SVG importer from creating broken axis/weight
         // bindings on ANY font (variable or static weight fonts like Reddit Sans Condensed).
-        // The JSX script (Step 4c) will then cleanly assign the exact font family and weight
-        // for 100% of text frames.
+        // The JSX script (Pass 4) will then cleanly assign the exact font family and weight
+        // for 100% of text frames using exact 1:1 metadata matching.
         return svgStr.replace(/(<(?:text|tspan)[^>]*>)/gi, function(fullTag) {
           var familyMatch = fullTag.match(/font-family="([^"]+)"/i);
           if (!familyMatch) return fullTag;
@@ -1559,23 +1559,19 @@ function applyNamedStylesToAll(doc) {
                 }
             }
 
-            // --- Step E: Direct Font Override with Variable Font Axis Reset ---
+            // --- Step E: Direct Font Override from Exact Metadata ---
             if (meta && meta.ff && meta.fs) {
                 var directFont = getExactFont(meta.ff, meta.fs);
                 if (directFont) {
-                    // Temporarily switch to standard non-variable font to wipe Illustrator's SVG variable axis overrides
-                    var resetFont = null;
-                    try { resetFont = app.textFonts.getByName("ArialMT"); } catch(e) {}
-                    if (!resetFont && app.textFonts.length > 0) resetFont = app.textFonts[0];
-
-                    if (resetFont) {
-                        try { item.textRange.characterAttributes.textFont = resetFont; } catch(e) {}
-                        try { if (item.story) item.story.textRange.characterAttributes.textFont = resetFont; } catch(e) {}
+                    try {
+                        for (var chi = 0; chi < item.textRange.characters.length; chi++) {
+                            try {
+                                item.textRange.characters[chi].characterAttributes.textFont = directFont;
+                            } catch(e) {}
+                        }
+                    } catch(e) {
+                        try { item.textRange.characterAttributes.textFont = directFont; } catch(e) {}
                     }
-
-                    // Apply the clean target font
-                    try { item.textRange.characterAttributes.textFont = directFont; } catch(e) {}
-                    try { if (item.story) item.story.textRange.characterAttributes.textFont = directFont; } catch(e) {}
                 }
             }
 
