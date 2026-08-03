@@ -537,7 +537,11 @@
         zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
       }
 
-      // Removed Debug Log JSON for production
+      // Add Detailed Debug Log for troubleshooting
+      var debugLogTxt = "EXPORT DEBUG LOG\n========================================\n\n";
+      debugLogTxt += "Meta List Count: " + allMetaList.length + "\n\n";
+      debugLogTxt += JSON.stringify(allMetaList, null, 2);
+      zip.file(svgMeta.folderName + "/debug_log.txt", debugLogTxt);
 
       try {
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
