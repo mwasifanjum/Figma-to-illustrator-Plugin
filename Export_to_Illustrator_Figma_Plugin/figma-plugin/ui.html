@@ -573,27 +573,6 @@
 #target illustrator
 
 function main() {
-    alert("DEBUG TEST: JSX script is running!");
-    
-    // DUMP ALL PRAMUKH FONTS IMMEDIATELY AT START
-    try {
-        var pramukhLog = [];
-        for (var d = 0; d < app.textFonts.length; d++) {
-            try {
-                var fontObj = app.textFonts[d];
-                var fName = ""; try { fName = fontObj.name || ""; } catch(e) {}
-                var fFamily = ""; try { fFamily = fontObj.family || ""; } catch(e) {}
-                var fStyle = ""; try { fStyle = fontObj.style || ""; } catch(e) {}
-                if (fName.toLowerCase().indexOf("pramukh") !== -1 || fFamily.toLowerCase().indexOf("pramukh") !== -1) {
-                    pramukhLog.push(fName + " | " + fFamily + " | " + fStyle);
-                }
-            } catch(e) {}
-        }
-        alert("DIRECT PRAMUKH FONT DUMP:\n\nTotal Matches: " + pramukhLog.length + "\n\n" + (pramukhLog.length > 0 ? pramukhLog.join("\n") : "NO PRAMUKH FONTS FOUND IN ILLUSTRATOR"));
-    } catch(e) {
-        alert("ERROR DURING FONT DUMP: " + e);
-    }
-
     if (app.documents.length === 0) {
         alert("Please open the exported SVG file first.");
         return;
@@ -1445,7 +1424,15 @@ function applyNamedStylesToAll(doc) {
                 }
             }
 
-            // --- Step E: Re-apply leading/tracking after charStyle (in case it reset them) ---
+            // --- Step E: Direct Font Override to clear SVG native import overrides ---
+            if (meta && meta.ff && meta.fs) {
+                var directFont = getExactFont(meta.ff, meta.fs);
+                if (directFont) {
+                    try { item.textRange.characterAttributes.textFont = directFont; } catch(e) {}
+                }
+            }
+
+            // --- Step F: Re-apply leading/tracking after charStyle (in case it reset them) ---
             if (meta) applyParagraphJustification(item, meta);
 
             // --- Step F: Set Middle Eastern composer for complex scripts (Bangla, Arabic, etc.) ---
@@ -1598,29 +1585,6 @@ function getExactFont(ff, fs) {
     var cacheKey = ff + "|" + fs;
     if (FONT_CACHE[cacheKey] !== undefined) return FONT_CACHE[cacheKey];
 
-    // DEBUG ALERT FOR PRAMUKH
-    if (ff.toLowerCase().indexOf("pramukh") !== -1 && FONT_CACHE["DEBUG_SHOWN"] === undefined) {
-        FONT_CACHE["DEBUG_SHOWN"] = true; // only show once per session
-        var debugLog = [];
-        for (var k = 0; k < app.textFonts.length; k++) {
-            try {
-                var tf = app.textFonts[k];
-                var tfName = ""; try { tfName = tf.name || ""; } catch(e) {}
-                var tfFam = ""; try { tfFam = tf.family || ""; } catch(e) {}
-                var tfStyle = ""; try { tfStyle = tf.style || ""; } catch(e) {}
-                
-                if (tfName.toLowerCase().indexOf("pramukh") !== -1 || tfFam.toLowerCase().indexOf("pramukh") !== -1) {
-                    debugLog.push(tfName + " | " + tfFam + " | " + tfStyle);
-                }
-            } catch(e) {}
-        }
-        if (debugLog.length > 0) {
-            alert("DEBUG INFO FOR PRAMUKH:\n\nAvailable Pramukh fonts in Illustrator:\n" + debugLog.join("\n"));
-        } else {
-            alert("DEBUG INFO FOR PRAMUKH:\n\nZERO fonts found in Illustrator containing the word 'pramukh'!");
-        }
-    }
-    
     // 1. Quick guesses (PostScript name construction)
     var bestFont = null;
     try {
