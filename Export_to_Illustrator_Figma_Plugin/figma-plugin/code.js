@@ -224,6 +224,24 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       }
     } catch(e) {}
 
+    var segments = [];
+    try {
+      if (tn.getStyledTextSegments) {
+        var segs = tn.getStyledTextSegments(["fontName"]);
+        for (var si = 0; si < segs.length; si++) {
+          var s = segs[si];
+          if (s.fontName && s.fontName !== figma.mixed) {
+            segments.push({
+              start: s.start,
+              end: s.end,
+              ff: s.fontName.family || "",
+              fs: s.fontName.style || ""
+            });
+          }
+        }
+      }
+    } catch(e) {}
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
@@ -237,7 +255,8 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       ls: letterSpacing,
       ps: paragraphSpacing,
       ff: ff,
-      fs: fs
+      fs: fs,
+      segments: segments
     });
   }
   

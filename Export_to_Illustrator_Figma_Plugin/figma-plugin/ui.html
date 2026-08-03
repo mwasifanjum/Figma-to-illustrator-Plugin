@@ -1560,17 +1560,30 @@ function applyNamedStylesToAll(doc) {
             }
 
             // --- Step E: Direct Font Override from Exact Metadata ---
-            if (meta && meta.ff && meta.fs) {
-                var directFont = getExactFont(meta.ff, meta.fs);
-                if (directFont) {
-                    try {
+            if (meta) {
+                if (meta.segments && meta.segments.length > 0) {
+                    for (var sgi = 0; sgi < meta.segments.length; sgi++) {
+                        var seg = meta.segments[sgi];
+                        if (seg.ff && seg.fs) {
+                            var segFont = getExactFont(seg.ff, seg.fs);
+                            if (segFont && item.textRange && item.textRange.characters) {
+                                var maxChar = Math.min(seg.end, item.textRange.characters.length);
+                                for (var chi = seg.start; chi < maxChar; chi++) {
+                                    try {
+                                        item.textRange.characters[chi].characterAttributes.textFont = segFont;
+                                    } catch(e) {}
+                                }
+                            }
+                        }
+                    }
+                } else if (meta.ff && meta.fs) {
+                    var directFont = getExactFont(meta.ff, meta.fs);
+                    if (directFont && item.textRange && item.textRange.characters) {
                         for (var chi = 0; chi < item.textRange.characters.length; chi++) {
                             try {
                                 item.textRange.characters[chi].characterAttributes.textFont = directFont;
                             } catch(e) {}
                         }
-                    } catch(e) {
-                        try { item.textRange.characterAttributes.textFont = directFont; } catch(e) {}
                     }
                 }
             }
