@@ -501,8 +501,8 @@
 
           var psName = family.replace(/\s+/g, '') + '-' + styleName;
           
-          // Construct CSS font declaration
-          var cssFont = "font-family: '" + psName + "', '" + family + "'; font-weight: " + numericWeight + ";";
+          // Construct CSS font declaration without font-weight to prevent Illustrator axis recalculations
+          var cssFont = "font-family: '" + psName + "';";
           
           var updatedTag = fullTag;
           if (updatedTag.indexOf('style="') !== -1) {
@@ -511,9 +511,10 @@
             updatedTag = updatedTag.replace('>', ' style="' + cssFont + '">');
           }
           
-          // Remove old XML font-family and font-weight attributes to prevent conflicts
+          // Remove old XML font-family and font-weight attributes, and remove font-weight from inline style
           updatedTag = updatedTag.replace(/\sfont-family="[^"]*"/gi, '');
           updatedTag = updatedTag.replace(/\sfont-weight="[^"]*"/gi, '');
+          updatedTag = updatedTag.replace(/font-weight:\s*[^;"]*;?/gi, '');
           
           return updatedTag;
         });
