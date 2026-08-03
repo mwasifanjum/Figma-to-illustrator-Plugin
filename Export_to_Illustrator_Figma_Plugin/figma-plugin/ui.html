@@ -1547,12 +1547,12 @@ function applyNamedStylesToAll(doc) {
             }
 
             // --- Step D: Create/get the Character Style and apply ---
-            // For MULTICOLOR frames: apply a base style (no fillColor) to keep the link
-            // without destroying per-character color overrides.
-            var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
-            if (charStyle) {
+            // For MULTICOLOR or MULTI-STYLE frames: do not apply a single character style 
+            // over the whole range, as that destroys per-character weight overrides.
+            var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
+            var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti || hasMultiSegments);
+            if (charStyle && !hasMultiSegments) {
                 if (isMulti) {
-                    // Apply without touching colors — preserves per-char color overrides
                     charStyle.applyTo(item.textRange, false);
                 } else {
                     charStyle.applyTo(item.textRange);
