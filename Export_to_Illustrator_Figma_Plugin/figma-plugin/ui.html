@@ -1582,11 +1582,16 @@ function getExactFont(ff, fs) {
         FONT_CACHE["DEBUG_SHOWN"] = true; // only show once per session
         var debugLog = [];
         for (var k = 0; k < app.textFonts.length; k++) {
-            var tf = app.textFonts[k];
-            if ((tf.name && tf.name.toLowerCase().indexOf("pramukh") !== -1) || 
-                (tf.family && tf.family.toLowerCase().indexOf("pramukh") !== -1)) {
-                debugLog.push(tf.name + " | " + tf.family + " | " + tf.style);
-            }
+            try {
+                var tf = app.textFonts[k];
+                var tfName = ""; try { tfName = tf.name || ""; } catch(e) {}
+                var tfFam = ""; try { tfFam = tf.family || ""; } catch(e) {}
+                var tfStyle = ""; try { tfStyle = tf.style || ""; } catch(e) {}
+                
+                if (tfName.toLowerCase().indexOf("pramukh") !== -1 || tfFam.toLowerCase().indexOf("pramukh") !== -1) {
+                    debugLog.push(tfName + " | " + tfFam + " | " + tfStyle);
+                }
+            } catch(e) {}
         }
         if (debugLog.length > 0) {
             alert("DEBUG INFO FOR PRAMUKH:\n\nAvailable Pramukh fonts in Illustrator:\n" + debugLog.join("\n"));
