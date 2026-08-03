@@ -478,27 +478,43 @@
         svgGroups.join('\n') + '\n</svg>';
 
       function fixSvgFontFamilies(svgStr) {
-        return svgStr.replace(/(<(?:text|tspan)[^>]*\sfont-family="([^"]+)"[^>]*>)/gi, function(match, fullTag, family) {
-          if (family.indexOf('-') !== -1 || family.indexOf(',') !== -1) return match;
+        return svgStr.replace(/(<(?:text|tspan)[^>]*>)/gi, function(fullTag) {
+          var familyMatch = fullTag.match(/font-family="([^"]+)"/i);
+          if (!familyMatch) return fullTag;
+          
+          var family = familyMatch[1];
+          // Skip if already has PostScript hyphen or comma
+          if (family.indexOf('-') !== -1 || family.indexOf(',') !== -1) return fullTag;
           
           var weightMatch = fullTag.match(/font-weight="([^"]+)"/i);
           var weight = weightMatch ? weightMatch[1].toLowerCase() : "regular";
           
           var styleName = "Regular";
-          if (weight === "bold" || weight === "700") styleName = "Bold";
-          else if (weight === "semibold" || weight === "600") styleName = "Semibold";
-          else if (weight === "medium" || weight === "500") styleName = "Medium";
-          else if (weight === "black" || weight === "900") styleName = "Black";
-          else if (weight === "extrabold" || weight === "800") styleName = "Extrabold";
-          else if (weight === "light" || weight === "300") styleName = "Light";
-          else if (weight === "extralight" || weight === "200") styleName = "Extralight";
+          var numericWeight = "400";
+          if (weight === "bold" || weight === "700") { styleName = "Bold"; numericWeight = "700"; }
+          else if (weight === "semibold" || weight === "600") { styleName = "Semibold"; numericWeight = "600"; }
+          else if (weight === "medium" || weight === "500") { styleName = "Medium"; numericWeight = "500"; }
+          else if (weight === "black" || weight === "900") { styleName = "Black"; numericWeight = "900"; }
+          else if (weight === "extrabold" || weight === "800") { styleName = "Extrabold"; numericWeight = "800"; }
+          else if (weight === "light" || weight === "300") { styleName = "Light"; numericWeight = "300"; }
+          else if (weight === "extralight" || weight === "200") { styleName = "Extralight"; numericWeight = "200"; }
 
           var psName = family.replace(/\s+/g, '') + '-' + styleName;
-          var newFontFamily = 'font-family="' + psName + '"';
           
-          var updatedTag = fullTag.replace('font-family="' + family + '"', newFontFamily);
-          // Strip font-weight so Illustrator's variable font engine uses the PostScript name directly instead of calculating axes
+          // Construct CSS font declaration
+          var cssFont = "font-family: '" + psName + "', '" + family + "'; font-weight: " + numericWeight + ";";
+          
+          var updatedTag = fullTag;
+          if (updatedTag.indexOf('style="') !== -1) {
+            updatedTag = updatedTag.replace('style="', 'style="' + cssFont + ' ');
+          } else {
+            updatedTag = updatedTag.replace('>', ' style="' + cssFont + '">');
+          }
+          
+          // Remove old XML font-family and font-weight attributes to prevent conflicts
+          updatedTag = updatedTag.replace(/\sfont-family="[^"]*"/gi, '');
           updatedTag = updatedTag.replace(/\sfont-weight="[^"]*"/gi, '');
+          
           return updatedTag;
         });
       }
