@@ -1233,16 +1233,34 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
 }
 
 function applyPointTextConversion(textFrame, meta) {
-    if (!isValid(textFrame) || !meta) return;
-    if (meta.pt === 1) {
+    if (!isValid(textFrame) || !meta) return textFrame;
+    if (meta.pt === 1 && textFrame.kind === TextKind.AREATEXT) {
+        try {
+            var doc = app.activeDocument;
+            doc.selection = null;
+            textFrame.selected = true;
+            try { app.executeMenuCommand('convert text to point text'); } catch(eMenu) {}
+            textFrame.selected = false;
+        } catch(e) {}
+
+        // Fallback: If menu command was unavailable, re-create natively as Point Text
         try {
             if (textFrame.kind === TextKind.AREATEXT) {
-                try { textFrame.convertAreaToPointText(); } catch(e1) {
-                    try { textFrame.kind = TextKind.POINTTEXT; } catch(e2) {}
-                }
+                var parent = textFrame.parent;
+                var pos = [textFrame.left, textFrame.top];
+                var contents = textFrame.contents;
+                var ptFrame = parent.textFrames.add();
+                ptFrame.kind = TextKind.POINTTEXT;
+                ptFrame.position = pos;
+                ptFrame.contents = contents;
+                
+                try { ptFrame.name = textFrame.name; } catch(eN) {}
+                try { textFrame.remove(); } catch(eR) {}
+                return ptFrame;
             }
-        } catch(e) {}
+        } catch(eFallback) {}
     }
+    return textFrame;
 }
 
 function applyParagraphJustification(textFrame, meta) {
@@ -1582,7 +1600,7 @@ function applyNamedStylesToAll(doc) {
             // --- Step C: Apply typography FIRST (leading, tracking, alignment, Point Text conversion) ---
             // Must happen before charStyle.applyTo() so values are baked INTO the style.
             if (meta) {
-                applyPointTextConversion(item, meta);
+                item = applyPointTextConversion(item, meta);
                 applyParagraphJustification(item, meta);
                 applyVerticalAlignment(item, meta.v);
             }
