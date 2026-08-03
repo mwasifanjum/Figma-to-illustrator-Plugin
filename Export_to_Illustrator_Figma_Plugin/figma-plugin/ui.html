@@ -478,43 +478,22 @@
         svgGroups.join('\n') + '\n</svg>';
 
       function fixSvgFontFamilies(svgStr) {
+        // Only target VARIABLE fonts — replace them with Arial placeholder.
+        // Illustrator's SVG importer creates an unfixable axis binding on variable fonts
+        // that locks the weight to Black. By importing as Arial, we get a clean text frame
+        // that the JSX script can then reassign to the correct variable font instance.
         return svgStr.replace(/(<(?:text|tspan)[^>]*>)/gi, function(fullTag) {
           var familyMatch = fullTag.match(/font-family="([^"]+)"/i);
           if (!familyMatch) return fullTag;
           
           var family = familyMatch[1];
-          // Skip if already has PostScript hyphen or comma
-          if (family.indexOf('-') !== -1 || family.indexOf(',') !== -1) return fullTag;
           
-          var weightMatch = fullTag.match(/font-weight="([^"]+)"/i);
-          var weight = weightMatch ? weightMatch[1].toLowerCase() : "regular";
+          // Only replace fonts that contain "Variable" in the name
+          if (family.toLowerCase().indexOf('variable') === -1) return fullTag;
           
-          var styleName = "Regular";
-          var numericWeight = "400";
-          if (weight === "bold" || weight === "700") { styleName = "Bold"; numericWeight = "700"; }
-          else if (weight === "semibold" || weight === "600") { styleName = "Semibold"; numericWeight = "600"; }
-          else if (weight === "medium" || weight === "500") { styleName = "Medium"; numericWeight = "500"; }
-          else if (weight === "black" || weight === "900") { styleName = "Black"; numericWeight = "900"; }
-          else if (weight === "extrabold" || weight === "800") { styleName = "Extrabold"; numericWeight = "800"; }
-          else if (weight === "light" || weight === "300") { styleName = "Light"; numericWeight = "300"; }
-          else if (weight === "extralight" || weight === "200") { styleName = "Extralight"; numericWeight = "200"; }
-
-          var psName = family.replace(/\s+/g, '') + '-' + styleName;
-          
-          // Construct CSS font declaration without font-weight to prevent Illustrator axis recalculations
-          var cssFont = "font-family: '" + psName + "';";
-          
-          var updatedTag = fullTag;
-          if (updatedTag.indexOf('style="') !== -1) {
-            updatedTag = updatedTag.replace('style="', 'style="' + cssFont + ' ');
-          } else {
-            updatedTag = updatedTag.replace('>', ' style="' + cssFont + '">');
-          }
-          
-          // Remove old XML font-family and font-weight attributes, and remove font-weight from inline style
-          updatedTag = updatedTag.replace(/\sfont-family="[^"]*"/gi, '');
+          // Replace font-family with Arial and strip font-weight
+          var updatedTag = fullTag.replace('font-family="' + family + '"', 'font-family="Arial"');
           updatedTag = updatedTag.replace(/\sfont-weight="[^"]*"/gi, '');
-          updatedTag = updatedTag.replace(/font-weight:\s*[^;"]*;?/gi, '');
           
           return updatedTag;
         });
@@ -754,6 +733,81 @@ function main() {
     // ─── STEP 4b: Outline Strokes ───
     // Handled natively in Figma before export via outlineStroke() API
 
+    // ─── STEP 4c: Variable Font Replacement Pass ───
+    // Variable fonts are imported as Arial placeholder to avoid Illustrator's broken
+    // SVG variable font axis binding. Now replace Arial with the correct variable font.
+    var varFontFixed = 0;
+    try {
+        // Build a lookup of metadata entries that have variable fonts
+        var varFontMetas = [];
+        for (var vfi = 0; vfi < BAKED_FIGMA_META.length; vfi++) {
+            var vfm = BAKED_FIGMA_META[vfi];
+            if (vfm.ff && vfm.ff.toLowerCase().indexOf("variable") !== -1 && vfm.fs) {
+                varFontMetas.push(vfm);
+            }
+        }
+        
+        if (varFontMetas.length > 0) {
+            // Collect all text frames in the document
+            var allTextFrames = [];
+            for (var vfl = 0; vfl < doc.layers.length; vfl++) {
+                try {
+                    for (var vfti = 0; vfti < doc.layers[vfl].textFrames.length; vfti++) {
+                        allTextFrames.push(doc.layers[vfl].textFrames[vfti]);
+                    }
+                } catch(e) {}
+            }
+            // Also collect from nested groups
+            var allItems2 = [];
+            collectAllItems(doc, allItems2);
+            for (var vfa = 0; vfa < allItems2.length; vfa++) {
+                if (allItems2[vfa].typename === "TextFrame") {
+                    var alreadyAdded = false;
+                    for (var chk = 0; chk < allTextFrames.length; chk++) {
+                        if (allTextFrames[chk] === allItems2[vfa]) { alreadyAdded = true; break; }
+                    }
+                    if (!alreadyAdded) allTextFrames.push(allItems2[vfa]);
+                }
+            }
+            
+            for (var vtf = 0; vtf < allTextFrames.length; vtf++) {
+                try {
+                    var tf2 = allTextFrames[vtf];
+                    if (!tf2 || !tf2.textRange) continue;
+                    
+                    // Check if this text frame has metadata with a variable font
+                    var tfName2 = ""; try { tfName2 = tf2.name || ""; } catch(e) {}
+                    var varMeta = findMeta(tfName2, "");
+                    if (!varMeta) {
+                        var p2 = tf2.parent, d2 = 0;
+                        while (p2 && d2 < 12) {
+                            try {
+                                var pn2 = p2.name || "";
+                                varMeta = findMeta(pn2, "");
+                                if (varMeta) break;
+                                p2 = p2.parent;
+                            } catch(e) { break; }
+                            d2++;
+                        }
+                    }
+                    
+                    if (varMeta && varMeta.ff && varMeta.ff.toLowerCase().indexOf("variable") !== -1) {
+                        var targetVarFont = getExactFont(varMeta.ff, varMeta.fs);
+                        if (targetVarFont) {
+                            // Apply to each character individually for maximum reliability
+                            for (var chi = 0; chi < tf2.textRange.characters.length; chi++) {
+                                try {
+                                    tf2.textRange.characters[chi].characterAttributes.textFont = targetVarFont;
+                                } catch(e) {}
+                            }
+                            varFontFixed++;
+                        }
+                    }
+                } catch(e) {}
+            }
+        }
+    } catch(e) {}
+
     // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
     var cmykError = "";
     var docValid = false;
@@ -786,6 +840,7 @@ function main() {
           "\nDoc color mode: " + modeStr +
           "\nCharacter styles: " + styleCount +
           "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
+          "\nVariable font fixes: " + varFontFixed +
           (cmykError ? "\nCMYK conv error: " + cmykError : "");
 
     if (hasMEFrames) {
