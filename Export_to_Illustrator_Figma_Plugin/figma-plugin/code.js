@@ -230,12 +230,25 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
         var segs = tn.getStyledTextSegments(["fontName"]);
         for (var si = 0; si < segs.length; si++) {
           var s = segs[si];
+          var segFF = "", segFS = "";
           if (s.fontName && s.fontName !== figma.mixed) {
+            segFF = s.fontName.family || "";
+            segFS = s.fontName.style || "";
+          } else {
+            try {
+              var sFn = tn.getRangeFontName(s.start, Math.min(s.start + 1, tn.characters.length));
+              if (sFn && sFn !== figma.mixed) {
+                segFF = sFn.family || "";
+                segFS = sFn.style || "";
+              }
+            } catch(e) {}
+          }
+          if (segFF && segFS) {
             segments.push({
               start: s.start,
               end: s.end,
-              ff: s.fontName.family || "",
-              fs: s.fontName.style || ""
+              ff: segFF,
+              fs: segFS
             });
           }
         }

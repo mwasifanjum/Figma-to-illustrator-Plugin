@@ -1571,7 +1571,9 @@ function applyNamedStylesToAll(doc) {
                                 for (var chi = seg.start; chi < maxChar; chi++) {
                                     try {
                                         item.textRange.characters[chi].characterAttributes.textFont = segFont;
-                                    } catch(e) {}
+                                    } catch(e) {
+                                        try { item.story.characters[chi].characterAttributes.textFont = segFont; } catch(e2) {}
+                                    }
                                 }
                             }
                         }
@@ -1582,7 +1584,9 @@ function applyNamedStylesToAll(doc) {
                         for (var chi = 0; chi < item.textRange.characters.length; chi++) {
                             try {
                                 item.textRange.characters[chi].characterAttributes.textFont = directFont;
-                            } catch(e) {}
+                            } catch(e) {
+                                try { item.story.characters[chi].characterAttributes.textFont = directFont; } catch(e2) {}
+                            }
                         }
                     }
                 }
