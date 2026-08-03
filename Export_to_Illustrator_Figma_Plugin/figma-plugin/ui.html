@@ -1662,7 +1662,7 @@ function getExactFont(ff, fs) {
             FONT_CACHE[cacheKey] = bestFont;
             return bestFont;
         }
-    } catch (e) {}
+    }
 
     FONT_CACHE[cacheKey] = null;
     return null;
