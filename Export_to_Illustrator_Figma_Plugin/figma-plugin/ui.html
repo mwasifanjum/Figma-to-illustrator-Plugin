@@ -1647,6 +1647,20 @@ function getExactFont(ff, fs) {
             FONT_CACHE[cacheKey] = bestFont;
             return bestFont;
         }
+
+        // DEBUG ALERT FOR PRAMUKH
+        if (targetFF.indexOf("pramukh") !== -1) {
+            var debugLog = [];
+            for (var k = 0; k < fonts.length; k++) {
+                if ((fonts[k].name && fonts[k].name.toLowerCase().indexOf("pramukh") !== -1) || 
+                    (fonts[k].family && fonts[k].family.toLowerCase().indexOf("pramukh") !== -1)) {
+                    debugLog.push(fonts[k].name + " | " + fonts[k].family + " | " + fonts[k].style);
+                }
+            }
+            if (debugLog.length > 0) {
+                alert("DEBUG INFO: Could not find exact match for: " + ff + " " + fs + "\n\nAvailable Pramukh fonts in Illustrator:\n" + debugLog.join("\n"));
+            }
+        }
     } catch (e) {}
 
     FONT_CACHE[cacheKey] = null;
