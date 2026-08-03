@@ -1546,56 +1546,44 @@ function applyNamedStylesToAll(doc) {
                 applyVerticalAlignment(item, meta.v);
             }
 
-            // --- Step D: Create/get the Character Style and apply ---
-            // For MULTICOLOR or MULTI-STYLE frames: do not apply a single character style 
-            // over the whole range, as that destroys per-character weight overrides.
+            // --- Step D & E: Apply Character Styles per Segment or Frame ---
             var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
-            var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti || hasMultiSegments);
-            if (charStyle && !hasMultiSegments) {
-                if (isMulti) {
-                    charStyle.applyTo(item.textRange, false);
-                } else {
-                    charStyle.applyTo(item.textRange);
-                }
-            }
-
-            // --- Step E: Direct Font Override from Exact Metadata ---
-            if (meta) {
-                // 1. First apply default frame font to the whole character range
-                if (meta.ff && meta.fs) {
-                    var baseFont = getExactFont(meta.ff, meta.fs);
-                    if (baseFont && item.textRange && item.textRange.characters) {
-                        try { item.textRange.characterAttributes.textFont = baseFont; } catch(e) {}
-                        for (var chi = 0; chi < item.textRange.characters.length; chi++) {
-                            try {
-                                var bObj = item.textRange.characters[chi];
-                                try { bObj.textFont = baseFont; } catch(e0) {}
-                                bObj.characterAttributes.textFont = baseFont;
-                            } catch(e) {
-                                try { item.story.characters[chi].characterAttributes.textFont = baseFont; } catch(e2) {}
+            
+            if (hasMultiSegments) {
+                for (var sgi = 0; sgi < meta.segments.length; sgi++) {
+                    var seg = meta.segments[sgi];
+                    if (seg.ff && seg.fs) {
+                        try {
+                            var segStyleName = (seg.ff + "_" + seg.fs).replace(/[^a-zA-Z0-9_-]/g, "_");
+                            var segMeta = { ff: seg.ff, fs: seg.fs, s: meta.s, lh: meta.lh, ls: meta.ls };
+                            var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
+                            if (segCharStyle && item.textRange) {
+                                var subTR = item.textRange.duplicate();
+                                subTR.start = item.textRange.start + seg.start;
+                                subTR.end = item.textRange.start + Math.min(seg.end, item.textRange.characters.length);
+                                segCharStyle.applyTo(subTR, isMulti);
                             }
-                        }
+                        } catch(e) {}
                     }
                 }
-
-                // 2. Override specific character segments (e.g. Bold header range 0..13)
-                if (meta.segments && meta.segments.length > 0) {
-                    for (var sgi = 0; sgi < meta.segments.length; sgi++) {
-                        var seg = meta.segments[sgi];
-                        if (seg.ff && seg.fs) {
-                            var segFont = getExactFont(seg.ff, seg.fs);
-                            if (segFont && item.textRange && item.textRange.characters) {
-                                var maxChar = Math.min(seg.end, item.textRange.characters.length);
-                                for (var chi = seg.start; chi < maxChar; chi++) {
-                                    try {
-                                        var cObj = item.textRange.characters[chi];
-                                        try { cObj.textFont = segFont; } catch(e0) {}
-                                        cObj.characterAttributes.textFont = segFont;
-                                    } catch(e) {
-                                        try { item.story.characters[chi].characterAttributes.textFont = segFont; } catch(e2) {}
-                                    }
-                                }
-                            }
+            } else {
+                var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
+                if (charStyle) {
+                    if (isMulti) {
+                        charStyle.applyTo(item.textRange, false);
+                    } else {
+                        charStyle.applyTo(item.textRange);
+                    }
+                }
+                if (meta && meta.ff && meta.fs) {
+                    var directFont = getExactFont(meta.ff, meta.fs);
+                    if (directFont && item.textRange && item.textRange.characters) {
+                        for (var chi = 0; chi < item.textRange.characters.length; chi++) {
+                            try {
+                                var cObj = item.textRange.characters[chi];
+                                try { cObj.textFont = directFont; } catch(e0) {}
+                                cObj.characterAttributes.textFont = directFont;
+                            } catch(e) {}
                         }
                     }
                 }
