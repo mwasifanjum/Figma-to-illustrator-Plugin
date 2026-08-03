@@ -737,6 +737,7 @@ function main() {
     // Variable fonts are imported as Arial placeholder to avoid Illustrator's broken
     // SVG variable font axis binding. Now replace Arial with the correct variable font.
     var varFontFixed = 0;
+    var varFontDebug = "";
     try {
         // Build a lookup of metadata entries that have variable fonts
         var varFontMetas = [];
@@ -746,36 +747,35 @@ function main() {
                 varFontMetas.push(vfm);
             }
         }
+        varFontDebug += "VarFont metas: " + varFontMetas.length;
         
         if (varFontMetas.length > 0) {
-            // Collect all text frames in the document
+            // Collect ALL text frames from entire document tree
+            var allItems3 = [];
+            collectAllItems(doc, allItems3);
             var allTextFrames = [];
-            for (var vfl = 0; vfl < doc.layers.length; vfl++) {
-                try {
-                    for (var vfti = 0; vfti < doc.layers[vfl].textFrames.length; vfti++) {
-                        allTextFrames.push(doc.layers[vfl].textFrames[vfti]);
-                    }
-                } catch(e) {}
-            }
-            // Also collect from nested groups
-            var allItems2 = [];
-            collectAllItems(doc, allItems2);
-            for (var vfa = 0; vfa < allItems2.length; vfa++) {
-                if (allItems2[vfa].typename === "TextFrame") {
-                    var alreadyAdded = false;
-                    for (var chk = 0; chk < allTextFrames.length; chk++) {
-                        if (allTextFrames[chk] === allItems2[vfa]) { alreadyAdded = true; break; }
-                    }
-                    if (!alreadyAdded) allTextFrames.push(allItems2[vfa]);
+            for (var vfa = 0; vfa < allItems3.length; vfa++) {
+                if (allItems3[vfa].typename === "TextFrame") {
+                    allTextFrames.push(allItems3[vfa]);
                 }
             }
+            varFontDebug += ", TextFrames: " + allTextFrames.length;
             
+            var arialCount = 0;
             for (var vtf = 0; vtf < allTextFrames.length; vtf++) {
                 try {
                     var tf2 = allTextFrames[vtf];
-                    if (!tf2 || !tf2.textRange) continue;
+                    if (!tf2 || !tf2.textRange || tf2.textRange.characters.length === 0) continue;
                     
-                    // Check if this text frame has metadata with a variable font
+                    // Check current font of this text frame
+                    var curFontName = "";
+                    try { curFontName = tf2.textRange.characterAttributes.textFont.name || ""; } catch(e) {}
+                    
+                    // Target any text frame using Arial (our placeholder for variable fonts)
+                    if (curFontName.toLowerCase().indexOf("arial") === -1) continue;
+                    arialCount++;
+                    
+                    // Try findMeta first
                     var tfName2 = ""; try { tfName2 = tf2.name || ""; } catch(e) {}
                     var varMeta = findMeta(tfName2, "");
                     if (!varMeta) {
@@ -791,10 +791,33 @@ function main() {
                         }
                     }
                     
-                    if (varMeta && varMeta.ff && varMeta.ff.toLowerCase().indexOf("variable") !== -1) {
+                    // If findMeta failed, try position-based matching
+                    if (!varMeta) {
+                        var tfBounds = tf2.geometricBounds; // [left, top, right, bottom]
+                        var tfLeft = tfBounds[0];
+                        var tfTop = tfBounds[1];
+                        var bestDist = 999999;
+                        for (var vmi = 0; vmi < varFontMetas.length; vmi++) {
+                            var vm = varFontMetas[vmi];
+                            var mx = vm.x * GLOBAL_FIGMA_SCALE;
+                            var my = vm.y * GLOBAL_FIGMA_SCALE;
+                            var dist = Math.abs(tfLeft - mx) + Math.abs(tfTop + my); // top is positive in AI
+                            if (dist < bestDist) {
+                                bestDist = dist;
+                                varMeta = vm;
+                            }
+                        }
+                    }
+                    
+                    // Still no match? Use the first variable font metadata as fallback
+                    if (!varMeta && varFontMetas.length > 0) {
+                        varMeta = varFontMetas[0];
+                    }
+                    
+                    if (varMeta && varMeta.ff && varMeta.fs) {
                         var targetVarFont = getExactFont(varMeta.ff, varMeta.fs);
                         if (targetVarFont) {
-                            // Apply to each character individually for maximum reliability
+                            // Apply to each character individually
                             for (var chi = 0; chi < tf2.textRange.characters.length; chi++) {
                                 try {
                                     tf2.textRange.characters[chi].characterAttributes.textFont = targetVarFont;
@@ -805,8 +828,9 @@ function main() {
                     }
                 } catch(e) {}
             }
+            varFontDebug += ", Arial: " + arialCount;
         }
-    } catch(e) {}
+    } catch(e) { varFontDebug += " ERR:" + e; }
 
     // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
     var cmykError = "";
@@ -841,6 +865,7 @@ function main() {
           "\nCharacter styles: " + styleCount +
           "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
           "\nVariable font fixes: " + varFontFixed +
+          "\n[" + varFontDebug + "]" +
           (cmykError ? "\nCMYK conv error: " + cmykError : "");
 
     if (hasMEFrames) {
