@@ -494,7 +494,7 @@
           else if (weight === "extralight" || weight === "200") styleName = "Extralight";
 
           var psName = family.replace(/\s+/g, '') + '-' + styleName;
-          var newFontFamily = 'font-family="' + psName + ', ' + family + '"';
+          var newFontFamily = 'font-family="' + psName + '"';
           
           var updatedTag = fullTag.replace('font-family="' + family + '"', newFontFamily);
           // Strip font-weight so Illustrator's variable font engine uses the PostScript name directly instead of calculating axes
