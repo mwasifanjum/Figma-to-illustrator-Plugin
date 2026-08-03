@@ -477,7 +477,32 @@
         mergedDefs + '\n' +
         svgGroups.join('\n') + '\n</svg>';
 
-      const safeSvgOut = svgOut.replace(/="[^"]*"/g, function(m) {
+      function fixSvgFontFamilies(svgStr) {
+        return svgStr.replace(/(<(?:text|tspan)[^>]*\sfont-family="([^"]+)"[^>]*>)/gi, function(match, fullTag, family) {
+          if (family.indexOf('-') !== -1 || family.indexOf(',') !== -1) return match;
+          
+          var weightMatch = fullTag.match(/font-weight="([^"]+)"/i);
+          var weight = weightMatch ? weightMatch[1].toLowerCase() : "regular";
+          
+          var styleName = "Regular";
+          if (weight === "bold" || weight === "700") styleName = "Bold";
+          else if (weight === "semibold" || weight === "600") styleName = "Semibold";
+          else if (weight === "medium" || weight === "500") styleName = "Medium";
+          else if (weight === "black" || weight === "900") styleName = "Black";
+          else if (weight === "extrabold" || weight === "800") styleName = "Extrabold";
+          else if (weight === "light" || weight === "300") styleName = "Light";
+          else if (weight === "extralight" || weight === "200") styleName = "Extralight";
+
+          var psName = family.replace(/\s+/g, '') + '-' + styleName;
+          var newFontFamily = 'font-family="' + psName + ', ' + family + '"';
+          
+          return fullTag.replace('font-family="' + family + '"', newFontFamily);
+        });
+      }
+
+      const postProcessedSvg = fixSvgFontFamilies(svgOut);
+
+      const safeSvgOut = postProcessedSvg.replace(/="[^"]*"/g, function(m) {
         return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
       });
 
