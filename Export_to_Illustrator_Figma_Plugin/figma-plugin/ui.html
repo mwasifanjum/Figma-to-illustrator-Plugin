@@ -1288,12 +1288,13 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             boxWidth += 40;
         }
 
-        // We anchor the box using the true visual width (which accounts for merged fragments).
+        // We anchor the box using the single pointFrame's un-wrapped metrics
+        // because its geometry explicitly mirrors the SVG text-anchor insertion point.
         if (meta.a === "RIGHT") {
-            var anchorPointX = actualLeft + actualWidth;
+            var anchorPointX = pointFrame.left + safeNumber(pointFrame.width);
             boxLeft = anchorPointX - boxWidth;
         } else if (meta.a === "CENTER") {
-            var anchorPointX = actualLeft + (actualWidth / 2);
+            var anchorPointX = pointFrame.left + (safeNumber(pointFrame.width) / 2);
             boxLeft = anchorPointX - (boxWidth / 2);
         } else {
             boxLeft = actualLeft;
@@ -1448,23 +1449,7 @@ function applyParagraphJustification(textFrame, meta) {
     else if (align === "JUSTIFIED") just = Justification.FULLJUSTIFYLASTLINELEFT;
     else just = Justification.LEFT;
     
-    // Check if Point Text anchor adjustment is needed when applying justification
-    if (textFrame.kind === TextType.POINTTEXT) {
-        var oldJust = Justification.LEFT;
-        try { oldJust = textFrame.textRange.paragraphAttributes.justification; } catch(e) {}
-        if (oldJust !== just) {
-            var oldLeft = textFrame.left;
-            var w = safeNumber(textFrame.width);
-            try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
-            if (just === Justification.RIGHT && oldJust === Justification.LEFT) {
-                try { textFrame.left = oldLeft + w; } catch(e) {}
-            } else if (just === Justification.CENTER && oldJust === Justification.LEFT) {
-                try { textFrame.left = oldLeft + (w / 2); } catch(e) {}
-            }
-        }
-    } else {
-        try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
-    }
+    try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
 
     try { 
         for (var i = 0; i < textFrame.paragraphs.length; i++) {
