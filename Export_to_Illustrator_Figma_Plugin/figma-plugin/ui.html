@@ -1097,6 +1097,8 @@ function processGroup(group, doc) {
         }
 
         var target = items[0];
+        if (target.kind === TextType.AREATEXT) return;
+        
         var lastTop = target.top;
         try { target.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { return; }
 
@@ -1105,13 +1107,16 @@ function processGroup(group, doc) {
             if (!isValid(src)) continue;
             try {
                 if (Math.abs(lastTop - src.top) > 5) {
-                    src.textRange.contents = "\r" + src.textRange.contents;
+                    var insPt = target.textRange.insertionPoints[target.textRange.insertionPoints.length - 1];
+                    insPt.contents = "\r";
                 }
                 lastTop = src.top;
                 
-                // move() preserves character-level styling exactly!
-                src.textRange.move(target, ElementPlacement.PLACEATEND);
-                src.remove();
+                // moveTextPreservingColor preserves character-level styling exactly
+                moveTextPreservingColor(src, target);
+                try { src.locked = false; } catch(eL) {}
+                try { src.move(src.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
+                try { src.remove(); } catch (eR) { }
             } catch (e) { }
         }
 
@@ -1122,8 +1127,19 @@ function processGroup(group, doc) {
         } catch(e) {}
         
         var meta = findMeta(target.name || "", group.name || "");
-        var areaFrame = rebuildAsAreaText(doc, group, target, meta, trueVisualBounds);
-        try { areaFrame.name = (areaFrame.name || "") + "__MULTICOLOR__"; } catch(e) {}
+        if (meta && meta.pt === 1) {
+            applyParagraphJustification(target, meta);
+            try { 
+                var newName = (meta && meta.k) ? "[" + meta.k + "]" : (target.name || "");
+                target.name = newName + "__MULTICOLOR__"; 
+            } catch(e) {}
+        } else {
+            var areaFrame = rebuildAsAreaText(doc, group, target, meta, trueVisualBounds);
+            try { 
+                var newName = (meta && meta.k) ? "[" + meta.k + "]" : (areaFrame.name || "");
+                areaFrame.name = newName + "__MULTICOLOR__"; 
+            } catch(e) {}
+        }
 
         if (isValid(group)) { try { group.remove(); } catch (e) { } }
         
@@ -1131,15 +1147,68 @@ function processGroup(group, doc) {
         // For groups with mixed content, or single text frames wrapped in a group
         var frames = [];
         collectTextFrames(group, frames);
+        
+        // Group frames by their Figma metadata ID so fragments of the same text are merged
+        var framesByMeta = {};
         for (var fi = 0; fi < frames.length; fi++) {
             var tf = frames[fi];
+            if (tf.kind === TextType.AREATEXT) continue;
             
-            // Illustrator applies the SVG <g id="..."> to the GroupItem, not the TextFrame inside it.
-            // If the text frame has no name, we must check its parent group's name.
-            var meta = findMeta(tf.name || "", group.name || "");
+            var tfMeta = findMeta(tf.name || "", group.name || "");
+            if (tfMeta && tfMeta.k) {
+                var k = tfMeta.k;
+                if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
+                framesByMeta[k].frames.push(tf);
+            }
+        }
+        
+        for (var key in framesByMeta) {
+            var mData = framesByMeta[key];
+            var tfList = mData.frames;
+            var tMeta = mData.meta;
             
-            if (meta) {
-                var areaFrame = rebuildAsAreaText(doc, group, tf, meta);
+            var targetTf = tfList[0];
+            var lastTopTf = targetTf.top;
+            for (var fj = 1; fj < tfList.length; fj++) {
+                var srcTf = tfList[fj];
+                try {
+                    if (Math.abs(lastTopTf - srcTf.top) > 5) {
+                        var insPt2 = targetTf.textRange.insertionPoints[targetTf.textRange.insertionPoints.length - 1];
+                        insPt2.contents = "\r";
+                    }
+                    lastTopTf = srcTf.top;
+                    moveTextPreservingColor(srcTf, targetTf);
+                    try { srcTf.locked = false; } catch(eL) {}
+                    try { srcTf.move(srcTf.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
+                    try { srcTf.remove(); } catch(eR) {}
+                } catch(e) {}
+            }
+            
+            var vMinX = Infinity, vMaxX = -Infinity, vMinY = Infinity, vMaxY = -Infinity;
+            for (var mfk = 0; mfk < tfList.length; mfk++) {
+                try {
+                    var mgb = tfList[mfk].geometricBounds;
+                    if (mgb[0] < vMinX) vMinX = mgb[0];
+                    if (mgb[1] > vMaxY) vMaxY = mgb[1];
+                    if (mgb[2] > vMaxX) vMaxX = mgb[2];
+                    if (mgb[3] < vMinY) vMinY = mgb[3];
+                } catch(e) {}
+            }
+            var tBounds = null;
+            if (vMinX !== Infinity && vMaxX !== -Infinity) {
+                tBounds = { left: vMinX, width: vMaxX - vMinX, height: vMaxY - vMinY };
+            }
+
+            if (tMeta.pt === 1) {
+                applyParagraphJustification(targetTf, tMeta);
+                try { if (tMeta.k) targetTf.name = "[" + tMeta.k + "]"; } catch(e) {}
+                try { targetTf.name = targetTf.name + "__MULTICOLOR__"; } catch(e) {}
+            } else {
+                var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
+                try { 
+                    var newName = (tMeta && tMeta.k) ? "[" + tMeta.k + "]" : (areaFrame.name || "");
+                    areaFrame.name = newName + "__MULTICOLOR__"; 
+                } catch(e) {}
             }
         }
     }
@@ -1151,6 +1220,66 @@ function collectTextFrames(container, result) {
         if (!isValid(item)) continue;
         if (item.typename === "TextFrame") result.push(item);
         else if (item.typename === "GroupItem") collectTextFrames(item, result);
+    }
+}
+
+function getOrCreateCharacterStyle(doc, name, fontF, fontS, fontSz) {
+    try {
+        var cs = doc.characterStyles.getByName(name);
+        return cs;
+    } catch(e) {}
+    try {
+        var cs2 = doc.characterStyles.add(name);
+        try {
+            var aFont = textFontFromFamilyAndStyle(fontF, fontS);
+            if (aFont) cs2.characterAttributes.textFont = aFont;
+        } catch(e2) {}
+        try { if (fontSz) cs2.characterAttributes.size = fontSz; } catch(e3) {}
+        return cs2;
+    } catch(e) {}
+    return null;
+}
+
+function cloneColor(c) {
+    if (!c) return null;
+    if (c.typename === "RGBColor") {
+        var nc = new RGBColor(); nc.red = c.red; nc.green = c.green; nc.blue = c.blue; return nc;
+    }
+    if (c.typename === "CMYKColor") {
+        var nc2 = new CMYKColor(); nc2.cyan = c.cyan; nc2.magenta = c.magenta; nc2.yellow = c.yellow; nc2.black = c.black; return nc2;
+    }
+    if (c.typename === "GrayColor") {
+        var nc3 = new GrayColor(); nc3.gray = c.gray; return nc3;
+    }
+    return c;
+}
+
+function moveTextPreservingColor(srcTf, destTf) {
+    if (!isValid(srcTf) || !isValid(destTf)) return;
+    
+    var srcLen = 0;
+    try { srcLen = srcTf.textRange.characters.length; } catch(e) {}
+    
+    var oldColors = [];
+    for (var i = 0; i < srcLen; i++) {
+        var c = null;
+        try { c = cloneColor(srcTf.textRange.characters[i].characterAttributes.fillColor); } catch(e) {}
+        oldColors.push(c);
+    }
+    
+    var lenBefore = 0;
+    try { lenBefore = destTf.textRange.characters.length; } catch(e) {}
+    
+    srcTf.textRange.move(destTf, ElementPlacement.PLACEATEND);
+    
+    var lenAfter = 0;
+    try { lenAfter = destTf.textRange.characters.length; } catch(e) {}
+    
+    for (var i = 0; i < oldColors.length; i++) {
+        var cIdx = lenBefore + i;
+        if (cIdx < lenAfter && oldColors[i]) {
+            try { destTf.textRange.characters[cIdx].characterAttributes.fillColor = oldColors[i]; } catch(e) {}
+        }
     }
 }
 
@@ -1174,23 +1303,36 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     // ----- META DATA OVERRIDE -----
     if (meta) {
         var metaWidth = (meta.w * GLOBAL_FIGMA_SCALE);
-        // Ensure boxWidth is wide enough to contain ALL merged lines to prevent Illustrator overset 
-        boxWidth = Math.max(actualWidth + 2, metaWidth);
-        boxHeight = Math.max(safeNumber(pointFrame.height), (meta.h * GLOBAL_FIGMA_SCALE)) + 12;
         
-        // Targeted Safety: Only widen big, right-aligned headers (100pt+)
-        // This prevents overset text without affecting the rest of the layout.
+        // Intelligent Padding based on the size of the text box
+        // Smaller boxes get less padding to avoid looking messed up, larger boxes get more safety padding
+        var safePaddingW = Math.min(24, Math.max(4, metaWidth * 0.04)); 
+        boxWidth = metaWidth + safePaddingW;
+        
+        boxHeight = meta.h * GLOBAL_FIGMA_SCALE;
+        // Also add an intelligent height buffer to ensure no overset text 
+        var safePaddingH = Math.min(100, Math.max(30, boxHeight * 0.25));
+        
+        if (trueVisualBounds && trueVisualBounds.height && trueVisualBounds.height > boxHeight) {
+            boxHeight = trueVisualBounds.height + safePaddingH;
+        } else {
+            boxHeight += safePaddingH; 
+        }
+        
+        // Targeted Safety: Widen big, right-aligned headers (100pt+) ONLY if they are truly huge
         if (meta.a === "RIGHT" && meta.s >= 100) {
-            var LARGE_PAD = 60;
-            boxWidth += LARGE_PAD;
-            var rightEdge = actualLeft + actualWidth;
-            boxLeft = rightEdge - boxWidth;
-        } else if (meta.a === "RIGHT") {
-            var rightEdge = actualLeft + actualWidth;
-            boxLeft = rightEdge - boxWidth;
+            boxWidth += 40;
+        }
+
+        // Anchor logic
+        // We anchor the box using the single pointFrame's un-wrapped metrics
+        // because its geometry explicitly mirrors the SVG text-anchor insertion point.
+        if (meta.a === "RIGHT") {
+            var anchorPointX = pointFrame.left + safeNumber(pointFrame.width);
+            boxLeft = anchorPointX - boxWidth;
         } else if (meta.a === "CENTER") {
-            var centerPoint = actualLeft + (actualWidth / 2);
-            boxLeft = centerPoint - (boxWidth / 2);
+            var anchorPointX = pointFrame.left + (safeNumber(pointFrame.width) / 2);
+            boxLeft = anchorPointX - (boxWidth / 2);
         } else {
             boxLeft = actualLeft;
         }
@@ -1205,8 +1347,11 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         areaFrame = doc.textFrames.areaText(textPath);
         try { areaFrame.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { }
         try { areaFrame.name = pointFrame.name; } catch (e) { }
-        pointFrame.textRange.move(areaFrame, ElementPlacement.PLACEATEND);
-        pointFrame.remove();
+        
+        moveTextPreservingColor(pointFrame, areaFrame);
+        try { pointFrame.locked = false; } catch(eL) {}
+        try { pointFrame.move(pointFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
+        try { pointFrame.remove(); } catch(eRemove) {}
         
         if (meta) {
             applyParagraphJustification(areaFrame, meta);
@@ -1234,29 +1379,34 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
 
 function applyPointTextConversion(textFrame, meta) {
     if (!isValid(textFrame) || !meta) return textFrame;
-    if (meta.pt === 1 && textFrame.kind === TextKind.AREATEXT) {
+    if (meta.pt === 1 && textFrame.kind === TextType.AREATEXT) {
+        var oldTop = textFrame.top;
+        var oldLeft = textFrame.left;
+
         try {
-            var doc = app.activeDocument;
-            doc.selection = null;
-            textFrame.selected = true;
-            try { app.executeMenuCommand('convert text to point text'); } catch(eMenu) {}
-            textFrame.selected = false;
+            var ptFrame = textFrame.convertAreaObjectToPointObject();
+            if (ptFrame && ptFrame.kind === TextType.POINTTEXT) {
+                try { ptFrame.top = oldTop; ptFrame.left = oldLeft; } catch(ePos) {}
+                return ptFrame;
+            }
         } catch(e) {}
 
-        // Fallback: If menu command was unavailable, re-create natively as Point Text
+        // Fallback: If native command fails, re-create natively as Point Text
         try {
-            if (textFrame.kind === TextKind.AREATEXT) {
+            if (textFrame.kind === TextType.AREATEXT) {
                 var parent = textFrame.parent;
-                var pos = [textFrame.left, textFrame.top];
-                var contents = textFrame.contents;
-                var ptFrame = parent.textFrames.add();
-                ptFrame.kind = TextKind.POINTTEXT;
-                ptFrame.position = pos;
-                ptFrame.contents = contents;
+                var ptFrame2 = parent.textFrames.add();
+                ptFrame2.top = textFrame.top;
+                ptFrame2.left = textFrame.left;
+                try { textFrame.textRange.duplicate(ptFrame2, ElementPlacement.PLACEATEND); } catch(eDup) {
+                    ptFrame2.contents = textFrame.contents;
+                }
                 
-                try { ptFrame.name = textFrame.name; } catch(eN) {}
+                try { ptFrame2.name = textFrame.name; } catch(eN) {}
+                try { textFrame.locked = false; } catch(eL) {}
+                try { textFrame.move(textFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
                 try { textFrame.remove(); } catch(eR) {}
-                return ptFrame;
+                return ptFrame2;
             }
         } catch(eFallback) {}
     }
@@ -1505,34 +1655,49 @@ function applyNamedStylesToAll(doc) {
     }
 
     // Pass 4: Typography and Text Formatting
+
     // Clean up automatically imported SVG character styles (e.g. ArialMT 3.8pt) created by Illustrator's SVG importer
+    var initialStyles = [];
     try {
-        for (var csIdx = doc.characterStyles.length - 1; csIdx >= 0; csIdx--) {
+        for (var csIdx = 0; csIdx < doc.characterStyles.length; csIdx++) {
             var csItem = doc.characterStyles[csIdx];
             if (csItem && csItem.name !== "[Normal Character Style]") {
-                if (csItem.name.indexOf("Arial") !== -1 || csItem.name.indexOf("ArialMT") !== -1) {
-                    try { csItem.remove(); } catch(eCS) {}
-                }
+                initialStyles.push(csItem.name);
             }
         }
-    } catch(eClean) {}
+    } catch(e) {}
+
+    function saveColors(textItem) {
+        var colors = [];
+        try {
+            var chars = textItem.textRange.characters;
+            for (var i = 0; i < chars.length; i++) {
+                var c = null;
+                try { c = cloneColor(chars[i].characterAttributes.fillColor); } catch(e) {}
+                colors.push(c);
+            }
+        } catch(e) {}
+        return colors;
+    }
+    
+    function restoreColors(textItem, colors) {
+        try {
+            var chars = textItem.textRange.characters;
+            for (var j = 0; j < chars.length && j < colors.length; j++) {
+                if (colors[j]) {
+                    try { chars[j].characterAttributes.fillColor = colors[j]; } catch(e) {}
+                }
+            }
+        } catch(e) {}
+    }
 
     for (var ti2 = 0; ti2 < textItems.length; ti2++) {
         var item = textItems[ti2];
         if (!isValid(item)) continue;
         try {
-            // Unbind old SVG character style bindings
-            try {
-                if (doc.characterStyles.length > 0) {
-                    doc.characterStyles[0].applyTo(item.textRange);
-                }
-            } catch(eUnbind) {}
-            // Duplicate text frame to purge native SVG XML bindings and create a clean native TextFrame
-            try {
-                var freshItem = item.duplicate();
-                item.remove();
-                item = freshItem;
-            } catch(e) {}
+            // Save colors ONCE at the start, before any applyTo() calls can destroy them
+            var savedColors = saveColors(item);
+            try { doc.characterStyles[0].applyTo(item.textRange); } catch(e) {}
 
             var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
             var isMulti = itemName.indexOf("__MULTICOLOR__") !== -1;
@@ -1558,12 +1723,17 @@ function applyNamedStylesToAll(doc) {
             // live attributes (which have been mutated by swatch conversion in Pass 3).
             var styleName = null;
             if (meta) {
-                var attr2 = item.textRange.characterAttributes;
-                var fontName2 = "Font";
-                try { fontName2 = attr2.textFont.name; } catch(e) {}
+                // Use Figma metadata font names (e.g. "Reddit Sans Condensed Bold") instead of
+                // ArialMT from live Illustrator attrs (we replaced all fonts with Arial in SVG)
+                var metaFontName = "Font";
+                if (meta.ff && meta.fs) {
+                    metaFontName = meta.ff + " " + meta.fs;
+                } else {
+                    try { metaFontName = item.textRange.characterAttributes.textFont.name; } catch(e) {}
+                }
                 var leadStr = meta.lh > 0 ? " lh" + Math.round(meta.lh * GLOBAL_FIGMA_SCALE * 10) / 10 : "";
                 var trackStr = meta.ls !== 0 ? " tr" + Math.round(meta.ls) : "";
-                styleName = fontName2 + " " + meta.s + "pt" + leadStr + trackStr;
+                styleName = metaFontName + " " + meta.s + "pt" + leadStr + trackStr;
             }
 
             // Fallback: derive from live Illustrator attrs (legacy path, no meta available)
@@ -1625,7 +1795,7 @@ function applyNamedStylesToAll(doc) {
                                     try {
                                         var cObj = item.textRange.characters[chi];
                                         if (segCharStyle) {
-                                            try { segCharStyle.applyTo(cObj, isMulti); } catch(eCS) {}
+                                            try { segCharStyle.applyTo(cObj, true); } catch(eCS) {}
                                         }
                                         if (segFont) {
                                             try { cObj.textFont = segFont; } catch(eF1) {}
@@ -1640,11 +1810,8 @@ function applyNamedStylesToAll(doc) {
             } else {
                 var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
                 if (charStyle) {
-                    if (isMulti) {
-                        charStyle.applyTo(item.textRange, false);
-                    } else {
-                        charStyle.applyTo(item.textRange);
-                    }
+                    // applyTo ALWAYS resets fillColor, so skip color for all frames
+                    try { charStyle.applyTo(item.textRange, true); } catch(eApply) {}
                 }
                 if (meta && meta.ff && meta.fs) {
                     var directFont = getExactFont(meta.ff, meta.fs);
@@ -1661,13 +1828,33 @@ function applyNamedStylesToAll(doc) {
             }
 
             // --- Step F: Re-apply leading/tracking after charStyle (in case it reset them) ---
-            if (meta) applyParagraphJustification(item, meta);
+            if (meta) {
+                applyParagraphJustification(item, meta);
+                // Force leading as local override to fix squished lines
+                if (meta.lh > 0) {
+                    try { item.textRange.characterAttributes.leading = meta.lh * GLOBAL_FIGMA_SCALE; } catch(e) {}
+                }
+            }
 
-            // --- Step F: Set Middle Eastern composer for complex scripts (Bangla, Arabic, etc.) ---
+            // --- Step G: RESTORE COLORS as the very last step ---
+            // Every applyTo() call above may have destroyed the fill colors.
+            // We saved them at the very start, so restore them now.
+            restoreColors(item, savedColors);
+
+            // --- Step H: Set Middle Eastern composer for complex scripts (Bangla, Arabic, etc.) ---
             applyComposer(item, meta);
 
         } catch(e) {}
     }
+
+    // Clean up automatically imported SVG character styles (e.g. ArialMT 3.8pt) created by Illustrator's SVG importer
+    // We do this at the END so that the text items have successfully un-bound from them,
+    // avoiding Illustrator's rigid lock which prevents deletion of actively applied styles.
+    try {
+        for (var i = 0; i < initialStyles.length; i++) {
+            try { doc.characterStyles.getByName(initialStyles[i]).remove(); } catch(eCS) {}
+        }
+    } catch(eClean) {}
 }
 
 function collectAllItems(container, result) {
