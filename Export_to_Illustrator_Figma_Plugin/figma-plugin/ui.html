@@ -1398,7 +1398,10 @@ function applyFontFromMeta(textFrame, meta) {
     if (meta.ff && meta.fs) {
         try {
             var baseFont = getExactFont(meta.ff, meta.fs);
-            if (baseFont) {
+            if (!baseFont) {
+                MISSING_FONTS[meta.ff + " " + meta.fs] = true;
+                logMsg("      getExactFont: FAILED to find " + meta.ff + " " + meta.fs);
+            } else {
                 logMsg("    applyFontFromMeta: applying " + meta.ff + " " + meta.fs + " to entire frame");
                 for (var ci = 0; ci < textFrame.textRange.characters.length; ci++) {
                     try {
@@ -1861,12 +1864,14 @@ function applyNamedStylesToAll(doc) {
 
             // --- Step D & E: Apply Character Styles per Segment or Frame ---
             var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
+            logMsg("    Pass4: " + itemName + " hasMultiSegments=" + hasMultiSegments + (hasMultiSegments ? " (" + meta.segments.length + ")" : ""));
             
             if (hasMultiSegments) {
                 for (var sgi = 0; sgi < meta.segments.length; sgi++) {
                     var seg = meta.segments[sgi];
                     if (seg.ff && seg.fs) {
                         try {
+                            logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s + " start=" + seg.start + " end=" + seg.end);
                             var segFont = getExactFont(seg.ff, seg.fs);
                             var segSize = seg.s > 0 ? seg.s : meta.s;
                             var segLh = seg.lh > 0 ? seg.lh : meta.lh;
@@ -1940,6 +1945,18 @@ function applyNamedStylesToAll(doc) {
             applyComposer(item, meta);
 
         } catch(e) {}
+    }
+
+    // --- Step I: Alert User About Missing Fonts ---
+    var missingFontNames = [];
+    for (var mFont in MISSING_FONTS) { missingFontNames.push(mFont); }
+    if (missingFontNames.length > 0) {
+        var msg = "WARNING: The following fonts are used in your Figma design but are NOT INSTALLED on this Windows computer:\n\n";
+        msg += missingFontNames.join("\n") + "\n\n";
+        msg += "Illustrator has substituted them with a default font (e.g. Arial). This causes the text size, weight, and spacing to look incorrect.\n\n";
+        msg += "To fix this, please install these fonts (e.g., from Google Fonts) on your system, restart Illustrator, and run this script again.";
+        logMsg(msg);
+        try { alert(msg); } catch(e) {}
     }
 
     // Clean up automatically imported SVG character styles (e.g. ArialMT 3.8pt) created by Illustrator's SVG importer
@@ -2095,24 +2112,25 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
     return newStyle;
 }
 var FONT_CACHE = {};
+var MISSING_FONTS = {};
+
 function getExactFont(ff, fs) {
     if (!ff || !fs) return null;
     var cacheKey = ff + "|" + fs;
     if (FONT_CACHE[cacheKey] !== undefined) return FONT_CACHE[cacheKey];
 
+    var bestFont = null;
     var cleanFF = ff.replace(/\s+/g, "");
     var cleanFS = fs.replace(/\s+/g, "");
-
-    // 1. Quick guesses (PostScript name construction)
-    var bestFont = null;
+    
     try { bestFont = app.textFonts.getByName(cleanFF + "-" + cleanFS); } catch(e) {}
     if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + "-" + fs); } catch(e) {} }
     
-    // Regular weight fonts often have no style suffix in PS name (e.g. "RedditSansCondensed")
-    var targetFSLower = fs.toLowerCase().replace(/\s+/g, "");
-    var isRegular = (targetFSLower === "regular" || targetFSLower === "normal" || targetFSLower === "book" || targetFSLower === "roman");
-    
-    if (!bestFont && isRegular) {
+    // Check spaces if hyphen fails
+    if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + " " + fs); } catch(e) {} }
+
+    // Fallback: search through all installed fonts
+    if (!bestFont) {
         try { bestFont = app.textFonts.getByName(cleanFF); } catch(e) {}
         if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Regular"); } catch(e) {} }
         if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Normal"); } catch(e) {} }
