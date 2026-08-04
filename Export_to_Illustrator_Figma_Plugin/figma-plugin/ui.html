@@ -375,65 +375,6 @@
           parserError[pi].parentNode.removeChild(parserError[pi]);
         }
       }
-      var groups = doc.querySelectorAll('g[id*="TID_"]');
-      for (var i = 0; i < groups.length; i++) {
-          var g = groups[i];
-          var texts = [];
-          for (var c = 0; c < g.childNodes.length; c++) {
-              if (g.childNodes[c].nodeName === "text") texts.push(g.childNodes[c]);
-          }
-          if (texts.length > 1) {
-              var tspans = [];
-              for (var tIdx = 0; tIdx < texts.length; tIdx++) {
-                  var t = texts[tIdx];
-                  var children = t.querySelectorAll('tspan');
-                  if (children.length === 0 && t.textContent.trim()) {
-                      var dummy = doc.createElementNS("http://www.w3.org/2000/svg", "tspan");
-                      dummy.textContent = t.textContent;
-                      dummy.setAttribute('x', t.getAttribute('x') || "0");
-                      dummy.setAttribute('y', t.getAttribute('y') || "0");
-                      tspans.push({ node: dummy, parent: t, x: parseFloat(t.getAttribute('x')||0), y: parseFloat(t.getAttribute('y')||0) });
-                  } else {
-                      for(var cIdx=0; cIdx<children.length; cIdx++) {
-                          var span = children[cIdx];
-                          tspans.push({ node: span, parent: t, x: parseFloat(span.getAttribute('x')||0), y: parseFloat(span.getAttribute('y')||0) });
-                      }
-                  }
-              }
-              
-              tspans.sort(function(a,b) {
-                  var yDiff = a.y - b.y;
-                  if (Math.abs(yDiff) > 5) return yDiff; 
-                  return a.x - b.x; 
-              });
-              
-              var newText = doc.createElementNS("http://www.w3.org/2000/svg", "text");
-              var firstText = texts[0];
-              for(var attrIdx=0; attrIdx<firstText.attributes.length; attrIdx++) {
-                  var attr = firstText.attributes[attrIdx];
-                  if (attr.name !== 'fill' && attr.name !== 'x' && attr.name !== 'y') {
-                      newText.setAttribute(attr.name, attr.value);
-                  }
-              }
-              
-              for(var sIdx=0; sIdx<tspans.length; sIdx++) {
-                  var item = tspans[sIdx];
-                  var span = item.node.cloneNode(true);
-                  if (item.parent.hasAttribute('fill')) {
-                      span.setAttribute('fill', item.parent.getAttribute('fill'));
-                  }
-                  if (item.parent.hasAttribute('class')) {
-                      span.setAttribute('class', item.parent.getAttribute('class'));
-                  }
-                  newText.appendChild(span);
-              }
-              
-              for (var tx = 0; tx < texts.length; tx++) {
-                  g.removeChild(texts[tx]);
-              }
-              g.appendChild(newText);
-          }
-      }
 
       msg.content = doc.documentElement.innerHTML;
 
@@ -1043,7 +984,9 @@ function findMeta(tfName, groupName) {
     var nm = unescapeAIName(tfName);
     var groupNm = unescapeAIName(groupName);
     for (var key in FIGMA_META_MAP) {
-        if ((nm && nm.indexOf(key) > -1) || (groupNm && groupNm.indexOf(key) > -1)) {
+        var boundaryKey = key + "__";
+        if ((nm && (nm === key || nm.indexOf(boundaryKey) > -1)) || 
+            (groupNm && (groupNm === key || groupNm.indexOf(boundaryKey) > -1))) {
             return FIGMA_META_MAP[key];
         }
     }
