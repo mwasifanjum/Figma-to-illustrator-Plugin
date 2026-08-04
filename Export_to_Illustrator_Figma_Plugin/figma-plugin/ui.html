@@ -1901,7 +1901,7 @@ function applyNamedStylesToAll(doc) {
                                 for (var chi = maxChar - 1; chi >= seg.start; chi--) {
                                     try {
                                         var cObj = item.textRange.characters[chi];
-                                        if (segCharStyle) {
+                                        if (segCharStyle && !hasMultiSegments) {
                                             try { segCharStyle.applyTo(cObj, true); } catch(eCS) {}
                                         }
                                         if (segFont) {
