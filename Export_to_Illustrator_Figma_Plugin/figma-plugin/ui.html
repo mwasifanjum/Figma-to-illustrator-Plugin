@@ -1912,6 +1912,19 @@ function applyNamedStylesToAll(doc) {
                                             var finalSize = parseFloat(segSize) * GLOBAL_FIGMA_SCALE;
                                             try { cObj.characterAttributes.size = finalSize; } catch(eS1) {}
                                             try { cObj.size = finalSize; } catch(eS2) {}
+                                            
+                                            // Nuclear fallback: if CharacterAttributes.size fails on AreaText, 
+                                            // we explicitly add a CharacterStyle with the precise size and apply it.
+                                            try {
+                                                var fallbackStyleName = "FigmaSize_" + Math.round(finalSize * 10);
+                                                var fStyle;
+                                                try { fStyle = doc.characterStyles.getByName(fallbackStyleName); }
+                                                catch(e) { 
+                                                    fStyle = doc.characterStyles.add(fallbackStyleName); 
+                                                    fStyle.characterAttributes.size = finalSize;
+                                                }
+                                                fStyle.applyTo(cObj, false); // false = do NOT clear other overrides (preserves font)
+                                            } catch(eNuke) {}
                                         }
                                         if (segLh > 0) {
                                             try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
