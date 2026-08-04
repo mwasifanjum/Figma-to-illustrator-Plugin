@@ -1379,9 +1379,10 @@ function applyParagraphJustification(textFrame, meta) {
     } catch (e) { }
 
     // Universal Leading & Tracking Fix: Enforce Figma's specific typography
-    if (meta.lh > 0 || meta.ls !== 0) {
+    if (meta.lh > 0 || meta.ls !== 0 || meta.s > 0) {
         var lh = meta.lh > 0 ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
         var trackingInt = meta.ls !== 0 ? Math.round(meta.ls) : 0;
+        var fSize = meta.s > 0 ? (meta.s * GLOBAL_FIGMA_SCALE) : 0;
         try {
             var charAttr = textFrame.textRange.characterAttributes;
             if (lh > 0) {
@@ -1389,6 +1390,7 @@ function applyParagraphJustification(textFrame, meta) {
                 charAttr.leading = lh;
             }
             if (trackingInt !== 0) charAttr.tracking = trackingInt;
+            if (fSize > 0) charAttr.size = fSize;
         } catch(e) {
             // Mixed styles throw errors on unified characterAttributes assignment. Fallback to words/characters.
             try {
@@ -1400,6 +1402,7 @@ function applyParagraphJustification(textFrame, meta) {
                             wAttr.leading = lh;
                         }
                         if (trackingInt !== 0) wAttr.tracking = trackingInt;
+                        if (fSize > 0) wAttr.size = fSize;
                     } catch(we) {
                         for (var c = 0; c < textFrame.words[i].characters.length; c++) {
                             try {
@@ -1409,6 +1412,7 @@ function applyParagraphJustification(textFrame, meta) {
                                     cAttr.leading = lh;
                                 }
                                 if (trackingInt !== 0) cAttr.tracking = trackingInt;
+                                if (fSize > 0) cAttr.size = fSize;
                             } catch(ce) {}
                         }
                     }
