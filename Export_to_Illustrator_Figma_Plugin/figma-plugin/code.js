@@ -183,12 +183,16 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
 
     var lineHeight = 0;
     try {
-      var lhData = (tn.lineHeight === figma.mixed) ? tn.getRangeLineHeight(0, 1) : tn.lineHeight;
-      if (lhData) {
-        if (lhData.unit === "PIXELS") {
-          lineHeight = lhData.value;
-        } else if (lhData.unit === "PERCENT") {
-          lineHeight = (fontSize * lhData.value) / 100;
+      if (tn.lineHeight === figma.mixed) {
+        lineHeight = -1; // Let Illustrator use Auto leading for mixed blocks
+      } else {
+        var lhData = tn.lineHeight;
+        if (lhData) {
+          if (lhData.unit === "PIXELS") {
+            lineHeight = lhData.value;
+          } else if (lhData.unit === "PERCENT") {
+            lineHeight = (fontSize * lhData.value) / 100;
+          }
         }
       }
     } catch(e) {}
