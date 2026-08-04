@@ -1896,6 +1896,12 @@ function applyNamedStylesToAll(doc) {
                                         if (segSize > 0) {
                                             try { cObj.characterAttributes.size = segSize * GLOBAL_FIGMA_SCALE; } catch(eS1) {}
                                         }
+                                        if (segLh > 0) {
+                                            try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
+                                        }
+                                        if (segLs !== undefined && segLs !== 0) {
+                                            try { cObj.characterAttributes.tracking = segLs; } catch(eT1) {}
+                                        }
 
                                     } catch(eChar) {}
                                 }
