@@ -439,49 +439,8 @@
         });
       }
 
-      function preserveSvgNewlines(svgString, metaList) {
-        return svgString.replace(/<text\b[^>]*>([\s\S]*?)<\/text>/gi, function(textMatch, textContent) {
-          var idMatch = textMatch.match(/id="([^"]+)"/);
-          var tMeta = null;
-          if (idMatch && metaList) {
-            var tid = idMatch[1];
-            for (var m = 0; m < metaList.length; m++) {
-              if (tid.indexOf(metaList[m].k) > -1) {
-                tMeta = metaList[m];
-                break;
-              }
-            }
-          }
-          
-          var estLineHeight = (tMeta && tMeta.lh > 0) ? tMeta.lh : ((tMeta ? tMeta.s : 12) * 1.25);
-          if (estLineHeight < 1) estLineHeight = 12;
-
-          var lastY = null;
-          var newContent = textContent.replace(/<tspan\b([^>]*)>([\s\S]*?)<\/tspan>/gi, function(tspanMatch, tspanAttrs, tspanText) {
-            var yMatch = tspanAttrs.match(/y="([^"]+)"/);
-            var y = yMatch ? parseFloat(yMatch[1]) : null;
-            
-            var tMatch = tspanMatch;
-            if (lastY !== null && y !== null) {
-              var yDiff = Math.abs(y - lastY);
-              if (yDiff > 2) {
-                var newlinesCount = Math.max(1, Math.round(yDiff / estLineHeight));
-                var breaks = "";
-                for (var b = 0; b < newlinesCount; b++) breaks += "&#13;";
-                tMatch = tspanMatch.replace(/>/, '>' + breaks);
-              }
-            }
-            if (y !== null) lastY = y;
-            
-            return tMatch;
-          });
-          return textMatch.replace(textContent, newContent);
-        });
-      }
-
       const cleanSvgString = svgOut.replace(/\u2028|\u2029/g, '&#13;').replace(/[\u200B\uFEFF]/g, '');
-      const withNewlinesSvg = preserveSvgNewlines(cleanSvgString, allFigmaMeta);
-      const postProcessedSvg = fixSvgFontFamilies(withNewlinesSvg);
+      const postProcessedSvg = fixSvgFontFamilies(cleanSvgString);
 
       const safeSvgOut = postProcessedSvg.replace(/="[^"]*"/g, function(m) {
         return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
@@ -1047,7 +1006,8 @@ function findMeta(tfName, groupName) {
     var groupNm = unescapeAIName(groupName);
     for (var key in FIGMA_META_MAP) {
         var boundaryKey = key + "__";
-        if ((nm && (nm === key || nm.indexOf(boundaryKey) > -1)) || 
+        var bracketKey = "[" + key + "]";
+        if ((nm && (nm === key || nm.indexOf(boundaryKey) > -1 || nm.indexOf(bracketKey) > -1)) || 
             (groupNm && (groupNm === key || groupNm.indexOf(boundaryKey) > -1))) {
             return FIGMA_META_MAP[key];
         }
