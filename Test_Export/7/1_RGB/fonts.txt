@@ -1,6 +1,0 @@
-FONT MANIFEST - 1_RGB
-========================================
-
-USED FONTS:
-- Inter Light
-- Inter Regular
