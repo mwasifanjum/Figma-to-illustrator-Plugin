@@ -1,0 +1,536 @@
+Script started.
+BAKED_FIGMA_META has 11 entries
+  META[f0_TID_I663_5587_2_874] = s:12 lh:14.4000005722046 a:LEFT pt:1 ff:Inter fs:Regular ps:0
+  META[f0_TID_I663_5588_2_875] = s:16 lh:21.4400005340576 a:RIGHT pt:1 ff:Inter fs:Regular ps:0
+  META[f0_TID_I663_5589_547_3743] = s:12 lh:14.4000005722046 a:LEFT pt:1 ff:Inter fs:Regular ps:0
+  META[f0_TID_I663_5590_2_877] = s:12 lh:14.4000005722046 a:LEFT pt:1 ff:Inter fs:Regular ps:0
+  META[f0_TID_I663_5591_547_3741] = s:12 lh:14.4000005722046 a:LEFT pt:1 ff:Inter fs:Regular ps:0
+  META[f0_TID_663_5592] = s:96 lh:103.680004119873 a:LEFT pt:1 ff:Inter fs:Light ps:0
+  META[f0_TID_663_5593] = s:36 lh:-1 a:LEFT pt:0 ff:Inter fs:Light ps:0
+  META[f0_TID_663_5594] = s:36 lh:-1 a:LEFT pt:0 ff:Inter fs:Light ps:0
+  META[f0_TID_663_5595] = s:36 lh:-1 a:LEFT pt:0 ff:Inter fs:Light ps:0
+  META[f0_TID_663_5596] = s:36 lh:-1 a:LEFT pt:0 ff:Inter fs:Light ps:0
+  META[f0_TID_663_5597] = s:36 lh:-1 a:LEFT pt:0 ff:Inter fs:Light ps:0
+GLOBAL_FIGMA_SCALE = 1
+Processing Group: f0_TID_I663_5587;2_874__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer  SYMBOL    SYMBOL' unescaped='f0_Footer__SYMBOL____SYMBOL'
+Processing Group: f0 Footer  SYMBOL    SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5588;2_875__Slide_number | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0_Slide number__ALIGN_RIGHT' unescaped='f0_Slide_number__ALIGN_RIGHT'
+Processing Group: f0_Slide number__ALIGN_RIGHT | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5589;547_3743__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 56  SYMBOL' unescaped='f0_56__SYMBOL'
+Processing Group: f0 56  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5590;2_877__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer 2' unescaped='f0_Footer_2'
+Processing Group: f0 Footer 2 | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5591;547_3741__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 55  SYMBOL' unescaped='f0_55__SYMBOL'
+Processing Group: f0 55  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0 TID 663 5592  Brand Values | Items: 1
+  TextFrame 0: ID=f0_TID_663_5592 | Contents=Brand Values
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5593  01 Radical Integrity We choose truth over convenience  depth over display  knowing that trust is earned  not claimed  | Items: 2
+  TextFrame 0: ID=f0_TID_663_5593 | Contents=01 
+  TextFrame 1: ID=f0_TID_663_5593 | Contents=trust is earned, not claimed.
+  TextFrame 2: ID=f0_TID_663_5593 | Contents=depth over display; knowing th
+  TextFrame 3: ID=f0_TID_663_5593 | Contents=We choose truth over convenien
+  TextFrame 4: ID=f0_TID_663_5593 | Contents= 
+  TextFrame 5: ID=f0_TID_663_5593 | Contents=Radical Integrity 
+  MetaGroup [f0_TID_663_5593]: 6 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5593 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5594  04 Vertical Growth Mindset Like nature itself  we evolve upward while staying firmly rooted  | Items: 2
+  TextFrame 0: ID=f0_TID_663_5594 | Contents=04 
+  TextFrame 1: ID=f0_TID_663_5594 | Contents=rooted.
+  TextFrame 2: ID=f0_TID_663_5594 | Contents=upward while staying firmly 
+  TextFrame 3: ID=f0_TID_663_5594 | Contents=Like nature itself, we evolve 
+  TextFrame 4: ID=f0_TID_663_5594 | Contents= 
+  TextFrame 5: ID=f0_TID_663_5594 | Contents=Vertical Growth Mindset 
+  MetaGroup [f0_TID_663_5594]: 6 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5594 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5595  02 Psychological Architecture We design spaces that resonate with people  offering comfort to the heart and clarity to the mind  | Items: 2
+  TextFrame 0: ID=f0_TID_663_5595 | Contents=02 
+  TextFrame 1: ID=f0_TID_663_5595 | Contents=the heart and clarity to the m
+  TextFrame 2: ID=f0_TID_663_5595 | Contents=with people, offering comfort 
+  TextFrame 3: ID=f0_TID_663_5595 | Contents=We design spaces that resonate
+  TextFrame 4: ID=f0_TID_663_5595 | Contents= 
+  TextFrame 5: ID=f0_TID_663_5595 | Contents=Psychological Architecture 
+  MetaGroup [f0_TID_663_5595]: 6 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5595 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5596  03 Ethical Excellence We build with precision and conscience  ensuring every project upholds social  economic  and environmental responsibilities  and meets all required standards  | Items: 2
+  TextFrame 0: ID=f0_TID_663_5596 | Contents=03 
+  TextFrame 1: ID=f0_TID_663_5596 | Contents=responsibilities, and meets al
+  TextFrame 2: ID=f0_TID_663_5596 | Contents=project upholds social, econom
+  TextFrame 3: ID=f0_TID_663_5596 | Contents=We build with precision and co
+  TextFrame 4: ID=f0_TID_663_5596 | Contents= 
+  TextFrame 5: ID=f0_TID_663_5596 | Contents=Ethical Excellence 
+  MetaGroup [f0_TID_663_5596]: 6 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5596 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5597  05 Partnership Over Sales We invest in relationships  not just transactions  | Items: 2
+  TextFrame 0: ID=f0_TID_663_5597 | Contents=05 
+  TextFrame 1: ID=f0_TID_663_5597 | Contents=just transactions.
+  TextFrame 2: ID=f0_TID_663_5597 | Contents=We invest in relationships, no
+  TextFrame 3: ID=f0_TID_663_5597 | Contents= 
+  TextFrame 4: ID=f0_TID_663_5597 | Contents=Partnership Over Sales 
+  MetaGroup [f0_TID_663_5597]: 5 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5597 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Frame' unescaped='f0_Frame'
+Processing Group: f0 Frame | Items: 18
+  TextFrame 5: ID=f0_TID_663_5592 | Contents=Brand Values
+  TextFrame 6: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  TextFrame 7: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  TextFrame 8: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  TextFrame 9: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  TextFrame 10: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='FRAME  Frame' unescaped='FRAME__Frame'
+Processing Group: FRAME  Frame | Items: 1
+  TextFrame 5: ID=f0_TID_663_5592 | Contents=Brand Values
+  TextFrame 6: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  TextFrame 7: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  TextFrame 8: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  TextFrame 9: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  TextFrame 10: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5587;2_874__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5587;2_874__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer  SYMBOL    SYMBOL' unescaped='f0_Footer__SYMBOL____SYMBOL'
+Processing Group: f0 Footer  SYMBOL    SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5588;2_875__Slide_number | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5588;2_875__Slide_number | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0_Slide number__ALIGN_RIGHT' unescaped='f0_Slide_number__ALIGN_RIGHT'
+Processing Group: f0_Slide number__ALIGN_RIGHT | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5589;547_3743__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5589;547_3743__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 56  SYMBOL' unescaped='f0_56__SYMBOL'
+Processing Group: f0 56  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5590;2_877__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5590;2_877__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer 2' unescaped='f0_Footer_2'
+Processing Group: f0 Footer 2 | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5591;547_3741__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5591;547_3741__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 55  SYMBOL' unescaped='f0_55__SYMBOL'
+Processing Group: f0 55  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0 TID 663 5592  Brand Values | Items: 1
+  TextFrame 0: ID=f0_TID_663_5592 | Contents=Brand Values
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5593  01 Radical Integrity We choose truth over convenience  depth over display  knowing that trust is earned  not claimed  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5594  04 Vertical Growth Mindset Like nature itself  we evolve upward while staying firmly rooted  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5595  02 Psychological Architecture We design spaces that resonate with people  offering comfort to the heart and clarity to the mind  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5596  03 Ethical Excellence We build with precision and conscience  ensuring every project upholds social  economic  and environmental responsibilities  and meets all required standards  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5597  05 Partnership Over Sales We invest in relationships  not just transactions  | Items: 2
+Processing Group: f0_TID_I663_5587;2_874__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer  SYMBOL    SYMBOL' unescaped='f0_Footer__SYMBOL____SYMBOL'
+Processing Group: f0 Footer  SYMBOL    SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5588;2_875__Slide_number | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0_Slide number__ALIGN_RIGHT' unescaped='f0_Slide_number__ALIGN_RIGHT'
+Processing Group: f0_Slide number__ALIGN_RIGHT | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5589;547_3743__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 56  SYMBOL' unescaped='f0_56__SYMBOL'
+Processing Group: f0 56  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5590;2_877__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer 2' unescaped='f0_Footer_2'
+Processing Group: f0 Footer 2 | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5591;547_3741__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 55  SYMBOL' unescaped='f0_55__SYMBOL'
+Processing Group: f0 55  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0 TID 663 5592  Brand Values | Items: 1
+  TextFrame 0: ID=f0_TID_663_5592 | Contents=Brand Values
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5593  01 Radical Integrity We choose truth over convenience  depth over display  knowing that trust is earned  not claimed  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5594  04 Vertical Growth Mindset Like nature itself  we evolve upward while staying firmly rooted  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5595  02 Psychological Architecture We design spaces that resonate with people  offering comfort to the heart and clarity to the mind  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5596  03 Ethical Excellence We build with precision and conscience  ensuring every project upholds social  economic  and environmental responsibilities  and meets all required standards  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5597  05 Partnership Over Sales We invest in relationships  not just transactions  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Frame' unescaped='f0_Frame'
+Processing Group: f0 Frame | Items: 18
+  TextFrame 5: ID=f0_TID_663_5592 | Contents=Brand Values
+  TextFrame 6: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  TextFrame 7: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  TextFrame 8: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  TextFrame 9: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  TextFrame 10: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5587;2_874__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer  SYMBOL    SYMBOL' unescaped='f0_Footer__SYMBOL____SYMBOL'
+Processing Group: f0 Footer  SYMBOL    SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5588;2_875__Slide_number | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0_Slide number__ALIGN_RIGHT' unescaped='f0_Slide_number__ALIGN_RIGHT'
+Processing Group: f0_Slide number__ALIGN_RIGHT | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5589;547_3743__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 56  SYMBOL' unescaped='f0_56__SYMBOL'
+Processing Group: f0 56  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5590;2_877__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Footer 2' unescaped='f0_Footer_2'
+Processing Group: f0 Footer 2 | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0_TID_I663_5591;547_3741__Footer | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='f0 55  SYMBOL' unescaped='f0_55__SYMBOL'
+Processing Group: f0 55  SYMBOL | Items: 1
+  TextFrame 0: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+Processing Group: f0 TID 663 5592  Brand Values | Items: 1
+  TextFrame 0: ID=f0_TID_663_5592 | Contents=Brand Values
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5593  01 Radical Integrity We choose truth over convenience  depth over display  knowing that trust is earned  not claimed  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5594  04 Vertical Growth Mindset Like nature itself  we evolve upward while staying firmly rooted  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5595  02 Psychological Architecture We design spaces that resonate with people  offering comfort to the heart and clarity to the mind  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5596  03 Ethical Excellence We build with precision and conscience  ensuring every project upholds social  economic  and environmental responsibilities  and meets all required standards  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+  findMeta MISS: tfName='' unescaped='' groupName='' unescaped=''
+Processing Group: unnamed - SKIPPED (Inner artifact of TID group)
+Processing Group: f0 TID 663 5597  05 Partnership Over Sales We invest in relationships  not just transactions  | Items: 2
+  findMeta MISS: tfName='' unescaped='' groupName='f0 Frame' unescaped='f0_Frame'
+Processing Group: f0 Frame | Items: 18
+  TextFrame 5: ID=f0_TID_663_5592 | Contents=Brand Values
+  TextFrame 6: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  TextFrame 7: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  TextFrame 8: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  TextFrame 9: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  TextFrame 10: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  findMeta MISS: tfName='' unescaped='' groupName='FRAME  Frame' unescaped='FRAME__Frame'
+Processing Group: FRAME  Frame | Items: 1
+  TextFrame 5: ID=f0_TID_663_5592 | Contents=Brand Values
+  TextFrame 6: ID=f0_TID_I663_5591_547_3741 | Contents=ORTHOTROPIC
+  TextFrame 7: ID=f0_TID_I663_5590_2_877 | Contents=2025
+  TextFrame 8: ID=f0_TID_I663_5589_547_3743 | Contents=BRAND FOUNDATION & IDENTITY
+  TextFrame 9: ID=f0_TID_I663_5588_2_875 | Contents=7 / 54
+  TextFrame 10: ID=f0_TID_I663_5587_2_874 | Contents=AAMAL STUDIO
+  MetaGroup [f0_TID_663_5592]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  MetaGroup [f0_TID_I663_5591_547_3741]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5590_2_877]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5589_547_3743]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5588_2_875]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  MetaGroup [f0_TID_I663_5587_2_874]: 1 frames
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+
+=== SECOND PASS: Apply styles to ALL text frames ===
+Total text frames found: 11
+  TF[0]: name='[f0_TID_663_5597]__MULTICOLOR__' parent='f0 Frame' kind=TextType.AREATEXT curSize=36 meta=f0_TID_663_5597 s:36 contents='05 Partnership Over Sales We invest in r'
+    applyParagraphJustification: meta.k=f0_TID_663_5597 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  TF[1]: name='[f0_TID_663_5596]__MULTICOLOR__' parent='f0 Frame' kind=TextType.AREATEXT curSize=36 meta=f0_TID_663_5596 s:36 contents='03 Ethical Excellence We build with prec'
+    applyParagraphJustification: meta.k=f0_TID_663_5596 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  TF[2]: name='[f0_TID_663_5595]__MULTICOLOR__' parent='f0 Frame' kind=TextType.AREATEXT curSize=36 meta=f0_TID_663_5595 s:36 contents='02 Psychological Architecture We design '
+    applyParagraphJustification: meta.k=f0_TID_663_5595 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  TF[3]: name='[f0_TID_663_5594]__MULTICOLOR__' parent='f0 Frame' kind=TextType.AREATEXT curSize=36 meta=f0_TID_663_5594 s:36 contents='04 Vertical Growth Mindset Like nature i'
+    applyParagraphJustification: meta.k=f0_TID_663_5594 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  TF[4]: name='[f0_TID_663_5593]__MULTICOLOR__' parent='f0 Frame' kind=TextType.AREATEXT curSize=36 meta=f0_TID_663_5593 s:36 contents='01 Radical Integrity We choose truth ove'
+    applyParagraphJustification: meta.k=f0_TID_663_5593 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+  TF[5]: name='[f0_TID_663_5592]__MULTICOLOR__' parent='f0 TID 663 5592  Brand Values' kind=TextType.POINTTEXT curSize=96 meta=f0_TID_663_5592 s:96 contents='Brand Values'
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+  TF[6]: name='[f0_TID_I663_5591_547_3741]__MULTICOLOR__' parent='f0_TID_I663_5591;547_3741__Footer' kind=TextType.POINTTEXT curSize=12 meta=f0_TID_I663_5591_547_3741 s:12 contents='ORTHOTROPIC'
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  TF[7]: name='[f0_TID_I663_5590_2_877]__MULTICOLOR__' parent='f0_TID_I663_5590;2_877__Footer' kind=TextType.POINTTEXT curSize=12 meta=f0_TID_I663_5590_2_877 s:12 contents='2025'
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  TF[8]: name='[f0_TID_I663_5589_547_3743]__MULTICOLOR__' parent='f0_TID_I663_5589;547_3743__Footer' kind=TextType.POINTTEXT curSize=12 meta=f0_TID_I663_5589_547_3743 s:12 contents='BRAND FOUNDATION & IDENTITY'
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+  TF[9]: name='[f0_TID_I663_5588_2_875]__MULTICOLOR__' parent='f0_TID_I663_5588;2_875__Slide_number' kind=TextType.POINTTEXT curSize=16 meta=f0_TID_I663_5588_2_875 s:16 contents='7 / 54'
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+  TF[10]: name='[f0_TID_I663_5587_2_874]__MULTICOLOR__' parent='f0_TID_I663_5587;2_874__Footer' kind=TextType.POINTTEXT curSize=12 meta=f0_TID_I663_5587_2_874 s:12 contents='AAMAL STUDIO'
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_663_5597 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5597 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5596 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5596 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5595 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5595 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5594 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5594 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5593 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5593 a=LEFT s=36 lh=-1 ls=-10 pt=0 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_663_5592 a=LEFT s=96 lh=103.680004119873 ls=-50 pt=1 ff=Inter fs=Light
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5591_547_3741 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5590_2_877 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5589_547_3743 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5588_2_875 a=RIGHT s=16 lh=21.4400005340576 ls=0 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular
+    applyParagraphJustification: meta.k=f0_TID_I663_5587_2_874 a=LEFT s=12 lh=14.4000005722046 ls=150 pt=1 ff=Inter fs=Regular

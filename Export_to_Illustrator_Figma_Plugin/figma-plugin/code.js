@@ -294,7 +294,8 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       pt: isPoint ? 1 : 0,
       ff: ff,
       fs: fs,
-      segments: segments
+      segments: segments,
+      chars: chars
     });
   }
   

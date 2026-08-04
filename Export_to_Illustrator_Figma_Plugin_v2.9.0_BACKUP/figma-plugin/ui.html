@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Inter, -apple-system, sans-serif; font-size: 12px; background: #1e1e1e; color: #e5e5e5; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .title-group { display: flex; align-items: baseline; gap: 8px; }
+  .brand-icon { width: 20px; height: 20px; flex-shrink: 0; align-self: center; }
+  .title { font-size: 14px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
+  .version { font-size: 10px; color: #666; font-weight: 400; }
+  .how-to-link { font-size: 11px; color: #0d99ff; text-decoration: underline; cursor: pointer; }
+  .how-to-link:hover { color: #1aa8ff; }
+  
+  /* Progress Bar */
+  .progress-container { display: none; background: #333; border-radius: 100px; height: 12px; position: relative; overflow: hidden; margin: 4px 0 8px 0; }
+  .progress-fill { background: #0d99ff; width: 0%; height: 100%; transition: width 0.3s ease; }
+  .progress-text { font-size: 10px; color: #999; text-align: center; margin-bottom: 2px; }
+
+  /* Modern Glass Modal */
+  #howToModal { 
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+    background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 1000; padding: 24px; box-sizing: border-box; align-items: center; justify-content: center; 
+  }
+  .modal-content { 
+    background: #2a2a2a; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; 
+    height: auto; max-height: 90%; overflow-y: auto; padding: 20px; color: #eee; 
+    font-size: 12px; line-height: 1.5; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    animation: modalPop 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  }
+  @keyframes modalPop {
+    from { opacity: 0; transform: scale(0.9) translateY(20px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  #howToModal.visible { display: flex; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 12px; }
+  .modal-title { font-weight: 700; font-size: 15px; color: #fff; letter-spacing: -0.01em; }
+  .close-modal { width: 24px; height: 24px; border-radius: 50%; background: #3a3a3a; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; transition: 0.2s; }
+  .close-modal:hover { background: #4a4a4a; transform: rotate(90deg); }
+  
+  .step-card { 
+    background: #333; padding: 12px; border-radius: 8px; margin-bottom: 10px; 
+    border: 1px solid #444; display: flex; gap: 12px; align-items: flex-start;
+  }
+  .step-num { 
+    background: #0d99ff; color: #fff; width: 20px; height: 20px; border-radius: 4px; 
+    font-weight: 800; font-size: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .step-text b { color: #fff; display: block; margin-bottom: 2px; }
+  .step-text { color: #aaa; font-size: 11px; }
+  
+  .frame-info { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #ccc; min-height: 36px; display: flex; align-items: center; gap: 8px; }
+  .frame-info.empty { color: #666; font-style: italic; }
+  .legend { display: flex; flex-direction: column; gap: 4px; }
+  .legend-item { font-size: 10px; color: #666; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .dot.green { background: #4CAF8A; } .dot.blue { background: #4a9eff; } .dot.amber { background: #f59e0b; } .dot.red { background: #ff4b4b; }
+  .input-group { display: flex; flex-direction: column; gap: 4px; }
+  .input-label { font-size: 11px; color: #999; }
+  .input-row { display: flex; gap: 8px; align-items: center; }
+  .input-field { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 4px; padding: 6px 10px; color: #e5e5e5; font-size: 12px; width: 80px; outline: none; }
+  .input-field:focus { border-color: #0d99ff; }
+  .input-unit { font-size: 11px; color: #666; }
+  .btn { background: #0d99ff; color: #fff; border: none; border-radius: 6px; padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.15s; }
+  .btn:hover { background: #1aa8ff; } .btn:disabled { background: #333; color: #555; cursor: not-allowed; }
+  .message { font-size: 11px; padding: 6px 10px; border-radius: 4px; display: none; }
+  .message.error { background: #3a1a1a; color: #f87171; display: block; }
+  .message.success { background: #1a3a2a; color: #4ade80; display: block; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #e5e5e5; cursor: pointer; margin-bottom: 4px; }
+  .section-title { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #333; padding-bottom: 4px; margin-top: 8px; margin-bottom: 8px; }
+  hr { border: none; border-top: 1px solid #333; margin: 4px 0; }
+  
+  /* Modern minimalist select arrow */
+  select.input-field { 
+    appearance: none; 
+    background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%23666%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); 
+    background-repeat: no-repeat; background-position: right 10px center; background-size: 10px auto; padding-right: 28px; 
+  }
+  select.input-field:focus { background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%230d99ff%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+
+  /* Hide number spinners */
+  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+  
+  html, body { height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 0; }
+  .content { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .footer { padding: 12px 16px 16px; background: #1e1e1e; border-top: 1px solid #333; }
+  .resize-handle { position: fixed; bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 100; }
+  .resize-handle::after { content: ''; position: absolute; bottom: 3px; right: 3px; width: 8px; height: 8px; border-right: 2px solid #555; border-bottom: 2px solid #555; }
+</style>
+</head>
+<body>
+<div id="howToModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div class="modal-title">How to Use Figma to Illustrator</div>
+      <div class="close-modal" id="closeModal">&times;</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">1</div>
+      <div class="step-text"><b>Export</b>Select frames and click Export to download a ZIP.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">2</div>
+      <div class="step-text"><b>Open SVG</b>Extract the ZIP and open the .svg file in Illustrator.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">3</div>
+      <div class="step-text"><b>Run Script</b>File &gt; Scripts &gt; Other Script... &gt; select the .jsx file.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">4</div>
+      <div class="step-text"><b>Done!</b>Wait for the magic to finish and verify your artboards.</div>
+    </div>
+  </div>
+</div>
+
+<div class="content">
+  <div class="title-row">
+    <div class="title-group">
+      <svg class="brand-icon" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g clip-path="url(#clip0_brand)">
+          <rect width="128" height="128" rx="22" fill="white"/>
+          <path d="M128 0H0V128H128V0Z" fill="white"/>
+          <path d="M32.5647 111.656C31.2021 111.656 30.0342 111.177 29.0609 110.218C28.0876 109.26 27.6084 108.092 27.6234 106.715C27.6084 105.367 28.0876 104.214 29.0609 103.255C30.0342 102.297 31.2021 101.818 32.5647 101.818C33.8824 101.818 35.0278 102.297 36.0011 103.255C36.9894 104.214 37.491 105.367 37.5059 106.715C37.491 107.628 37.2514 108.459 36.7872 109.208C36.338 109.957 35.7391 110.556 34.9904 111.005C34.2567 111.439 33.4481 111.656 32.5647 111.656Z" fill="black"/>
+          <path d="M100.215 65.4106V111.409H91.8828V65.4106H100.215Z" fill="black"/>
+          <path d="M52.0231 111.409H43.1289L59.3227 65.4106H69.6096L85.8259 111.409H76.9316L64.6458 74.844H64.2864L52.0231 111.409ZM52.3151 93.3737H76.5722V100.067H52.3151V93.3737Z" fill="black"/>
+          <path d="M100.217 36.2651V42.9583H69.8457V36.2651H100.217Z" fill="black"/>
+          <path d="M27.7715 62.611V16.6123H57.2394V23.5975H36.1043V36.0854H55.2179V43.0705H36.1043V62.611H27.7715Z" fill="black"/>
+        </g>
+        <defs>
+          <clipPath id="clip0_brand">
+            <rect width="128" height="128" rx="22" fill="white"/>
+          </clipPath>
+        </defs>
+      </svg>
+      <span class="title">Figma to Illustrator</span>
+      <span class="version">v2.9.1</span>
+    </div>
+  </div>
+
+  <div id="frameInfo" class="frame-info empty">
+    <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" style="opacity: 0.6;">
+        <path d="M3.5 0V12M8.5 0V12M0 3.5H12M0 8.5H12" stroke="currentColor" stroke-width="1.2"/>
+      </svg>
+      <span id="frameName">No frames selected</span>
+    </div>
+    <div class="how-to-link" id="showHowTo">How to Use</div>
+  </div>
+  
+  <div class="section-title">Grid Configuration</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Frames per Row</div>
+      <input type="number" id="framesPerRow" class="input-field" value="5" min="1" max="100" style="width:100%">
+    </div>
+    <div class="input-group">
+      <div class="input-label">Gap Spacing (pt)</div>
+      <input type="number" id="gapSpacing" class="input-field" value="72" min="0" style="width:100%">
+    </div>
+  </div>
+
+  <div class="section-title">Sizing & Format</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Size Mode</div>
+      <select id="scaleMode" class="input-field" style="width:100%">
+        <option value="actual" selected>Actual Size (1x)</option>
+        <option value="fixed">Custom Width</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <div class="input-label">Color Mode</div>
+      <select id="colorMode" class="input-field" style="width:100%">
+        <option value="RGB">RGB (Digital)</option>
+        <option value="CMYK">CMYK (Print)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="input-group" id="widthGroup" style="margin-top: 4px; display: none;">
+    <div class="input-row">
+      <input type="number" id="widthInput" class="input-field" value="11" min="0.1" step="0.1" style="width:80px">
+      <select id="widthUnit" class="input-field" style="width:80px">
+        <option value="inch">Inches</option>
+        <option value="cm">CM</option>
+        <option value="mm">MM</option>
+        <option value="scale">Multiplier (x)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section-title">Output Processing</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Image DPI (Linked)</div>
+      <select id="imageDpi" class="input-field" style="width:100%">
+        <option value="72">72 PPI (Web)</option>
+        <option value="150">150 PPI (Draft)</option>
+        <option value="300" selected>300 DPI (Print)</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <div class="input-label">&nbsp;</div>
+      <label class="checkbox-label"><input type="checkbox" id="outlineStrokes" checked> Outline Strokes</label>
+      <label class="checkbox-label"><input type="checkbox" id="outlineText"> Outline Text</label>
+      <label class="checkbox-label"><input type="checkbox" id="stripHidden" checked> Strip Hidden</label>
+    </div>
+  </div>
+  
+  <div class="legend">
+    <div class="legend-item"><div class="dot green"></div>Text layers — fully editable with Character Styles</div>
+    <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths & swatches</div>
+    <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
+    <div class="legend-item"><div class="dot red"></div>Effects rasterized to PNG</div>
+  </div>
+  
+  <div id="message" class="message"></div>
+</div>
+
+<div class="footer">
+  <div id="progressArea" style="display: none; margin-bottom: 12px;">
+    <div class="progress-text" id="progressText">Processing frames...</div>
+    <div class="progress-container" style="display: block;">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+  <button id="exportBtn" class="btn" disabled>Export Selected as SVG</button>
+</div>
+<div class="resize-handle" id="resizeHandle"></div>
+
+<script>
+  const btn = document.getElementById("exportBtn");
+  const frameInfo = document.getElementById("frameInfo");
+  const frameName = document.getElementById("frameName");
+  const messageEl = document.getElementById("message");
+  const widthGroup = document.getElementById("widthGroup");
+  const sizeMode = document.getElementById("scaleMode");
+  const showHowTo = document.getElementById("showHowTo");
+  const closeModal = document.getElementById("closeModal");
+  const howToModal = document.getElementById("howToModal");
+  const progressArea = document.getElementById("progressArea");
+  const progressFill = document.getElementById("progressFill");
+  const progressText = document.getElementById("progressText");
+
+  showHowTo.onclick = () => howToModal.classList.add("visible");
+  closeModal.onclick = () => howToModal.classList.remove("visible");
+
+  sizeMode.addEventListener('change', (e) => {
+    widthGroup.style.display = e.target.value === 'fixed' ? 'block' : 'none';
+  });
+
+  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [], fontManifest = "";
+
+  function showMessage(text, type) {
+    messageEl.className = "message " + type;
+    messageEl.textContent = text;
+    if (type === "success") setTimeout(() => { messageEl.className = "message"; }, 6000);
+  }
+  function resetBtn() { 
+    btn.disabled = false; 
+    btn.textContent = "Export Selected as SVG"; 
+    progressArea.style.display = "none";
+  }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allFigmaMeta = []; fontManifest = ""; }
+  function base64ToUint8(b64) {
+    const bin = atob(b64); const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  window.onmessage = async (event) => {
+    const msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === "selection") {
+      if (msg.count > 0) {
+        frameInfo.classList.remove("empty");
+        const preview = msg.names.join(", ") + (msg.count > 3 ? " +" + (msg.count - 3) + " more" : "");
+        frameName.textContent = msg.count + " frame" + (msg.count > 1 ? "s" : "") + ": " + preview;
+        btn.disabled = false; messageEl.className = "message";
+      } else {
+        frameInfo.classList.add("empty");
+        frameName.textContent = "No frames selected"; btn.disabled = true;
+      }
+    }
+
+    if (msg.type === "export-init") {
+      resetState();
+      zip = new JSZip();
+      svgMeta = { folderName: msg.folderName };
+      progressArea.style.display = "block";
+      progressFill.style.width = "0%";
+    }
+
+    if (msg.type === "export-chunk-start") {
+      svgDefs = []; svgGroups = [];
+      svgMeta.chunkW = msg.totalW; 
+      svgMeta.chunkH = msg.totalH; 
+      svgMeta.chunkFileName = msg.fileName;
+      svgMeta.scaleFactor = msg.scaleFactor || 1;
+      svgMeta.totalW = msg.totalW; // For message display
+      svgMeta.totalH = msg.totalH;
+    }
+
+    if (msg.type === "progress") {
+      const pct = Math.round((msg.current / msg.total) * 100);
+      progressFill.style.width = pct + "%";
+      progressText.textContent = msg.message;
+      btn.textContent = "Exporting (" + pct + "%)";
+    }
+
+    if (msg.type === "export-complete") {
+      fontManifest = msg.fontManifest;
+      if (msg.hasMissingFonts) {
+        showMessage("⚠️ Missing fonts detected. Check fonts.txt in ZIP.", "error");
+      }
+    }
+
+    if (msg.type === "status") { btn.disabled = true; btn.textContent = msg.message; }
+
+    if (msg.type === "frame-data") {
+      if (!svgMeta || !zip) return;
+
+      const prefix = 'f' + msg.index + '_';
+      const scaleFactor = msg.scaleFactor || 1;
+      // Store scaleFactor for __FIGMA_SCALE__ tag (use the first frame's value)
+      if (!svgMeta.scaleFactor || svgMeta.scaleFactor === 1) svgMeta.scaleFactor = scaleFactor;
+      const scaledOffsetX = Math.round(msg.offsetX); // Grid coordinates are already scaled
+      const scaledOffsetY = Math.round(msg.offsetY);
+      const scaledFrameW = Math.round(msg.frameW * scaleFactor);
+      const scaledFrameH = Math.round(msg.frameH * scaleFactor);
+      const combined = (msg.defs || '') + '\n' + msg.content;
+
+      // Track maximum dimensions for SVG canvas size
+      if (!svgMeta.maxScaledW) svgMeta.maxScaledW = 0;
+      if (!svgMeta.maxScaledH) svgMeta.maxScaledH = 0;
+      const frameRight = scaledOffsetX + scaledFrameW;
+      const frameBottom = scaledOffsetY + scaledFrameH;
+      if (frameRight > svgMeta.maxScaledW) svgMeta.maxScaledW = frameRight;
+      if (frameBottom > svgMeta.maxScaledH) svgMeta.maxScaledH = frameBottom;
+
+      // Collect all id values defined in this frame
+      const ids = new Set();
+      combined.replace(/\bid="([^"]+)"/g, (_, id) => ids.add(id));
+
+      function ns(str) {
+        // Prefix id definitions
+        str = str.replace(/\bid="([^"]+)"/g, (_, id) => 'id="' + prefix + id + '"');
+        // Prefix url(#...) references that exist as IDs in this frame
+        str = str.replace(/url\(#([^)]+)\)/g, (_, id) =>
+          ids.has(id) ? 'url(#' + prefix + id + ')' : 'url(#' + id + ')');
+        // Prefix xlink:href="#..." references
+        str = str.replace(/xlink:href="#([^"]+)"/g, (_, id) =>
+          ids.has(id) ? 'xlink:href="#' + prefix + id + '"' : 'xlink:href="#' + id + '"');
+        return str;
+      }
+
+      if (msg.defs) svgDefs.push(ns(msg.defs));
+
+      var parser = new DOMParser();
+      var doc = parser.parseFromString("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'>" + msg.content + "</svg>", "image/svg+xml");
+      
+      // If the parser encountered an error (e.g. invalid XML in a frame), clean it up
+      // so we don't dump the browser's red error text into the final SVG.
+      var parserError = doc.getElementsByTagName('parsererror');
+      if (parserError.length > 0) {
+        for (var pi = 0; pi < parserError.length; pi++) {
+          parserError[pi].parentNode.removeChild(parserError[pi]);
+        }
+      }
+      var groups = doc.querySelectorAll('g[id*="TID_"]');
+      for (var i = 0; i < groups.length; i++) {
+          var g = groups[i];
+          var texts = [];
+          for (var c = 0; c < g.childNodes.length; c++) {
+              if (g.childNodes[c].nodeName === "text") texts.push(g.childNodes[c]);
+          }
+          if (texts.length > 1) {
+              var tspans = [];
+              for (var tIdx = 0; tIdx < texts.length; tIdx++) {
+                  var t = texts[tIdx];
+                  var children = t.querySelectorAll('tspan');
+                  if (children.length === 0 && t.textContent.trim()) {
+                      var dummy = doc.createElementNS("http://www.w3.org/2000/svg", "tspan");
+                      dummy.textContent = t.textContent;
+                      dummy.setAttribute('x', t.getAttribute('x') || "0");
+                      dummy.setAttribute('y', t.getAttribute('y') || "0");
+                      tspans.push({ node: dummy, parent: t, x: parseFloat(t.getAttribute('x')||0), y: parseFloat(t.getAttribute('y')||0) });
+                  } else {
+                      for(var cIdx=0; cIdx<children.length; cIdx++) {
+                          var span = children[cIdx];
+                          tspans.push({ node: span, parent: t, x: parseFloat(span.getAttribute('x')||0), y: parseFloat(span.getAttribute('y')||0) });
+                      }
+                  }
+              }
+              
+              tspans.sort(function(a,b) {
+                  var yDiff = a.y - b.y;
+                  if (Math.abs(yDiff) > 5) return yDiff; 
+                  return a.x - b.x; 
+              });
+              
+              var newText = doc.createElementNS("http://www.w3.org/2000/svg", "text");
+              var firstText = texts[0];
+              for(var attrIdx=0; attrIdx<firstText.attributes.length; attrIdx++) {
+                  var attr = firstText.attributes[attrIdx];
+                  if (attr.name !== 'fill' && attr.name !== 'x' && attr.name !== 'y') {
+                      newText.setAttribute(attr.name, attr.value);
+                  }
+              }
+              
+              for(var sIdx=0; sIdx<tspans.length; sIdx++) {
+                  var item = tspans[sIdx];
+                  var span = item.node.cloneNode(true);
+                  if (item.parent.hasAttribute('fill')) {
+                      span.setAttribute('fill', item.parent.getAttribute('fill'));
+                  }
+                  if (item.parent.hasAttribute('class')) {
+                      span.setAttribute('class', item.parent.getAttribute('class'));
+                  }
+                  newText.appendChild(span);
+              }
+              
+              for (var tx = 0; tx < texts.length; tx++) {
+                  g.removeChild(texts[tx]);
+              }
+              g.appendChild(newText);
+          }
+      }
+
+      msg.content = doc.documentElement.innerHTML;
+
+      const group =
+        '<g id="' + msg.safeId + '" transform="translate(' + scaledOffsetX + ',' + scaledOffsetY + ') scale(' + scaleFactor + ')">\n' +
+        ns(msg.content) + '\n</g>';
+      svgGroups.push(group);
+
+      // Add images to zip
+      if (msg.imageFiles && msg.imageFiles.length > 0) {
+        for (const f of msg.imageFiles) {
+          zip.file(svgMeta.folderName + "/images/" + f.fileName, base64ToUint8(f.pngBase64));
+          totalImages++;
+        }
+        msg.imageFiles.length = 0;
+      }
+      
+      // Accumulate text metadata from each frame
+      if (msg.textMeta && msg.textMeta.length > 0) {
+        for (const m of msg.textMeta) allFigmaMeta.push(m);
+      }
+    }
+
+    if (msg.type === "export-chunk-end") {
+      if (!svgMeta || !zip) return;
+
+      const canvasW = svgMeta.chunkW;
+      const canvasH = svgMeta.chunkH;
+
+      const mergedDefs = '<defs>\n' + svgDefs.map(d => d.replace(/^<defs[^>]*>|<\/defs>$/g,'')).join('\n') + '\n</defs>';
+
+      const svgOut =
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
+        ' width="' + canvasW + '" height="' + canvasH + '"' +
+        ' viewBox="0 0 ' + canvasW + ' ' + canvasH + '">\n' +
+        mergedDefs + '\n' +
+        svgGroups.join('\n') + '\n</svg>';
+
+      const safeSvgOut = svgOut.replace(/="[^"]*"/g, function(m) {
+        return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+      });
+
+      zip.file(svgMeta.folderName + "/" + svgMeta.chunkFileName, safeSvgOut);
+      svgDefs = []; svgGroups = []; // Clear for next chunk
+    }
+
+    if (msg.type === "export-complete") {
+      if (!zip) return;
+      btn.textContent = "Packaging...";
+
+      // Bundle the Illustrator post-processing script inside the ZIP
+      // Bake the Figma metadata directly into the JSX as a variable
+      let jsxContent = document.getElementById('jsx-script').textContent;
+      if (jsxContent) {
+        const metaJSON = JSON.stringify(allFigmaMeta);
+        const scaleVal = svgMeta.scaleFactor || 1;
+        const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\n';
+        // Insert right after #target illustrator
+        jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
+        zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", jsxContent);
+      }
+
+      // Add Font Manifest
+      if (fontManifest) {
+        zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
+      }
+
+      try {
+        const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = svgMeta.folderName + ".zip";
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a); URL.revokeObjectURL(url);
+        showMessage("✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked", "success");
+      } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
+
+      resetState(); resetBtn();
+    }
+
+    if (msg.type === "error") { showMessage(msg.message, "error"); resetState(); resetBtn(); }
+  };
+
+  // Resize handle
+  const resizeHandle = document.getElementById("resizeHandle");
+  let resizing = false, startX, startY, startW, startH;
+  resizeHandle.addEventListener("mousedown", (e) => {
+    resizing = true;
+    startX = e.clientX; startY = e.clientY;
+    startW = window.innerWidth; startH = window.innerHeight;
+    e.preventDefault();
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!resizing) return;
+    const w = Math.max(280, startW + (e.clientX - startX));
+    const h = Math.max(200, startH + (e.clientY - startY));
+    parent.postMessage({ pluginMessage: { type: "resize", width: Math.round(w), height: Math.round(h) } }, "*");
+  });
+  document.addEventListener("mouseup", () => { resizing = false; });
+
+  btn.addEventListener("click", () => {
+    messageEl.className = "message";
+    parent.postMessage({ 
+      pluginMessage: { 
+        type: "export-selected", 
+        scaleMode: document.getElementById("scaleMode").value,
+        widthVal: parseFloat(document.getElementById("widthInput").value) || 11,
+        widthUnit: document.getElementById("widthUnit").value,
+        framesPerRow: parseInt(document.getElementById("framesPerRow").value) || 5,
+        gapSpacing: parseFloat(document.getElementById("gapSpacing").value) || 72,
+        imageDpi: parseInt(document.getElementById("imageDpi").value) || 300,
+        colorMode: document.getElementById("colorMode").value,
+        outlineStrokes: document.getElementById("outlineStrokes").checked,
+        outlineText: document.getElementById("outlineText").checked,
+        stripHidden: document.getElementById("stripHidden").checked
+      } 
+    }, "*");
+  });
+</script>
+<script type="text/plain" id="jsx-script">
+// create-artboards-and-merge-text.jsx
+// Step 1: Document CMYK configuration & Import Setup
+// Step 2: Creates artboards & layer organization from Figma frame groups
+// Step 3: Merges split text frames and applies alignment
+// Step 4: Reconstructs named styles, swatches, and Symbol Masters
+
+#target illustrator
+
+function main() {
+    if (app.documents.length === 0) {
+        alert("Please open the exported SVG file first.");
+        return;
+    }
+    
+    var doc = app.activeDocument;
+
+    // ─── STEP 1: Detect CMYK Config via Filename ───
+    // Color mode encoded in filename (_CMYK / _RGB suffix). Conversion deferred to
+    // end of script so a menu-command failure can't corrupt earlier processing state.
+    var docName = ""; try { docName = doc.name || ""; } catch(e) {}
+    var isCmyk = docName.toUpperCase().indexOf("CMYK") !== -1;
+    var isOutlineStrokes = docName.toUpperCase().indexOf("_OL") !== -1;
+
+    // Strip any legacy config marker groups (from older exports) as a safety net
+    removeConfigMarkers(doc);
+
+    // ─── STEP 2: Create Artboards & Sort Layers ───
+    var frameGroups = [];
+    // centerArtwork(doc.layers[0]); // REMOVED: Artboards are centered natively in SVG. Invoking translate() corrupts SVG Clipping Masks and causes severe distortion.
+    
+    // First pass: look for groups with FRAME__ prefix (new export format)
+    var hasPrefixedFrames = false;
+    for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
+        var item = doc.layers[0].pageItems[i];
+        if (item.typename === "GroupItem" && item.name.indexOf("FRAME__") === 0) {
+            hasPrefixedFrames = true;
+            break;
+        }
+    }
+
+    // Build frame list — use prefix detection if available, else fall back to ALL GroupItems
+    for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
+        var item = doc.layers[0].pageItems[i];
+        // Skip config marker groups
+        if (item.name && item.name.indexOf("__CONFIG_") === 0) continue;
+        
+        var isFrame = hasPrefixedFrames
+            ? (item.typename === "GroupItem" && item.name.indexOf("FRAME__") === 0)
+            : (item.typename === "GroupItem");
+
+        if (isFrame) {
+            var rawName = item.name.replace(/^FRAME__/, "").replace(/__SYMBOL__$/, "");
+            var frameData = { item: item, width: 0, height: 0, x: 0, y: 0, found: false, name: rawName };
+            
+            if (item.pageItems.length > 0) {
+                var clipGroup = item.pageItems[0];
+                if (clipGroup.typename === "GroupItem" && clipGroup.pageItems.length > 0) {
+                    var clipPathItem = clipGroup.pageItems[clipGroup.pageItems.length - 1];
+                    if (clipPathItem.typename === "PathItem") {
+                        var bounds = clipPathItem.geometricBounds;
+                        frameData.x = bounds[0]; frameData.y = bounds[3];
+                        frameData.width = bounds[2] - bounds[0]; frameData.height = bounds[1] - bounds[3];
+                        frameData.found = true;
+                    }
+                }
+            }
+            if (!frameData.found) {
+                var bounds = item.geometricBounds;
+                frameData.width = bounds[2] - bounds[0]; frameData.height = bounds[1] - bounds[3];
+                frameData.x = bounds[0]; frameData.y = bounds[3];
+            }
+            // Only add frames with real dimensions
+            if (frameData.width > 0 && frameData.height > 0) {
+                frameGroups.push(frameData);
+            }
+        }
+    }
+
+    if (frameGroups.length === 0) return alert("No Figma frames detected.\n\nMake sure you're using the SVG exported from the Figma plugin.");
+
+    frameGroups.sort(function (a, b) {
+        var yDiff = Math.abs(a.y - b.y);
+        if (yDiff > 100) return b.y - a.y;
+        return a.x - b.x;
+    });
+
+    var firstFrame = frameGroups[0];
+    
+    // Illustrator canvas limit is ±16383pt — clamp artboard rects to prevent 'AOoC' Error 1200
+    var CANVAS_MAX = 16383;
+    function clampRect(left, top, right, bottom) {
+        return [
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, left)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, top)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, right)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, bottom))
+        ];
+    }
+    
+    try {
+        doc.artboards[0].artboardRect = clampRect(firstFrame.x, firstFrame.y + firstFrame.height, firstFrame.x + firstFrame.width, firstFrame.y);
+    } catch(e) {
+        // Fallback: reset artboard to a safe default size at origin
+        doc.artboards[0].artboardRect = clampRect(0, firstFrame.height, firstFrame.width, 0);
+    }
+    doc.artboards[0].name = firstFrame.name;
+    
+    // Distribute into dedicated Layers intelligently
+    var bgLayer = doc.layers[0];
+    bgLayer.name = firstFrame.name + " Content";
+    firstFrame.item.move(bgLayer, ElementPlacement.PLACEATEND);
+    try { firstFrame.item.name = firstFrame.name; } catch(e) {} // strip FRAME__ prefix
+
+    for (var i = 1; i < frameGroups.length; i++) {
+        var frame = frameGroups[i];
+        try {
+            doc.artboards.add(clampRect(frame.x, frame.y + frame.height, frame.x + frame.width, frame.y));
+        } catch(e) {
+            // If artboard creation fails, try at origin offset
+            try { doc.artboards.add(clampRect(0, (i + 1) * frame.height, frame.width, i * frame.height)); } catch(e2) {}
+        }
+        try { doc.artboards[i].name = frame.name; } catch(e) {}
+
+        var newLayer = doc.layers.add();
+        newLayer.name = frame.name + " Content";
+        frame.item.move(newLayer, ElementPlacement.PLACEATEND);
+        try { frame.item.name = frame.name; } catch(e) {} // strip FRAME__ prefix
+    }
+    app.redraw();
+
+    // ─── STEP 3: Merge Text Frames ───
+    mergeTextFrames(doc);
+    
+    // ─── STEP 4: Reconstruction ───
+    cleanupUnwantedSwatches(doc);
+    applyNamedStylesToAll(doc);
+    convertFigmaSymbols(doc);
+
+    // ─── STEP 4b: Outline Strokes ───
+    // Handled natively in Figma before export via outlineStroke() API
+
+    // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
+    var cmykError = "";
+    var docValid = false;
+    try { docValid = (app.documents.length > 0 && doc && doc.documentColorSpace !== null); } catch(e) {}
+
+    if (isCmyk && docValid && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
+        try {
+            app.activeDocument = doc;
+            app.executeMenuCommand('doc-color-cmyk');
+        } catch(e) { cmykError = String(e); }
+        // Re-acquire doc reference only if documents still exist
+        docValid = false;
+        try { if (app.documents.length > 0) { doc = app.activeDocument; docValid = true; } } catch(e) {}
+    }
+
+    var modeStr = "?";
+    var styleCount = 0;
+    if (docValid) {
+        try { modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB"; } catch(e) {}
+        try { styleCount = doc.characterStyles.length; } catch(e) {}
+    }
+
+    // ─── STEP 6: ME Composer Instruction ───
+    // Select all complex-script text frames and instruct the user.
+    var hasMEFrames = selectMEComposerFrames();
+    var meCount = _meComposerFrames.length;
+
+    var summaryMsg = "Done!\n\nArtboards: " + frameGroups.length +
+          "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
+          "\nDoc color mode: " + modeStr +
+          "\nCharacter styles: " + styleCount +
+          "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
+          (cmykError ? "\nCMYK conv error: " + cmykError : "");
+
+    if (hasMEFrames) {
+        summaryMsg += "\n\n── ACTION REQUIRED ──" +
+            "\n" + meCount + " text frame(s) with Bangla/Arabic/Indic script detected." +
+            "\nThey have been PRE-SELECTED for you." +
+            "\n\nPlease follow these steps to fix rendering:" +
+            "\n  1. Go to the Paragraph panel" +
+            "\n  2. Click the Hamburger menu (top-right)" +
+            "\n  3. Select \"Middle Eastern & South Asian Every-line Composer\"" +
+            "\n\n(This is an Adobe API limitation \u2014 the composer" +
+            "\n cannot be set automatically via scripting.)";
+    }
+
+    alert(summaryMsg);
+}
+
+function detectColorModeConfig(container, mode) {
+    var marker = "__CONFIG_COLOR_MODE_" + mode + "__";
+    if (container.typename === "Document") {
+        for (var l = 0; l < container.layers.length; l++) {
+            if (detectColorModeConfig(container.layers[l], mode)) return true;
+        }
+        return false;
+    }
+    try {
+        for (var i = 0; i < container.pageItems.length; i++) {
+            var item = container.pageItems[i];
+            try { if ((item.name || "") === marker) return true; } catch(e) {}
+            if (item.typename === "GroupItem") {
+                if (detectColorModeConfig(item, mode)) return true;
+            }
+        }
+    } catch(e) {}
+    return false;
+}
+
+function removeConfigMarkers(container) {
+    if (container.typename === "Document") {
+        for (var l = 0; l < container.layers.length; l++) removeConfigMarkers(container.layers[l]);
+        return;
+    }
+    try {
+        for (var i = container.pageItems.length - 1; i >= 0; i--) {
+            var item = container.pageItems[i];
+            var nm = ""; try { nm = item.name || ""; } catch(e) {}
+            if (nm.indexOf("__CONFIG_COLOR_MODE_") !== -1) {
+                try { item.remove(); } catch(e) {}
+                continue;
+            }
+            if (item.typename === "GroupItem") removeConfigMarkers(item);
+        }
+    } catch(e) {}
+}
+
+// ─── FIGMA METADATA EXTRACTOR ───
+var FIGMA_META_MAP = {};
+var GLOBAL_FIGMA_SCALE = 1;
+
+function extractFigmaMeta(doc) {
+    // Metadata is now baked directly into the JSX as BAKED_FIGMA_META
+    // No need to scan text frames — Illustrator strips display:none SVG elements
+    try {
+        if (typeof BAKED_FIGMA_META !== 'undefined' && BAKED_FIGMA_META.length > 0) {
+            for (var j = 0; j < BAKED_FIGMA_META.length; j++) {
+                var d = BAKED_FIGMA_META[j];
+                var key = d.k || d.n || "";
+                if (key) FIGMA_META_MAP[key] = d;
+            }
+        }
+    } catch(e) {}
+
+    try {
+        if (typeof BAKED_FIGMA_SCALE !== 'undefined') {
+            GLOBAL_FIGMA_SCALE = BAKED_FIGMA_SCALE || 1;
+        }
+    } catch(e) {}
+}
+
+function mergeTextFrames(doc) {
+    app.coordinateSystem = CoordinateSystem.ARTBOARDCOORDINATESYSTEM;
+    extractFigmaMeta(doc);
+    var allGroups = [];
+    collectGroups(doc, allGroups);
+    for (var i = allGroups.length - 1; i >= 0; i--) processGroup(allGroups[i], doc);
+    
+    // SECOND PASS: Force-apply alignment to ALL text frames matching metadata.
+    var allTFs = [];
+    function collectAllTFs(cont) {
+        for (var i = 0; i < cont.textFrames.length; i++) allTFs.push(cont.textFrames[i]);
+        for (var j = 0; j < cont.groupItems.length; j++) collectAllTFs(cont.groupItems[j]);
+    }
+    
+    try {
+        for (var li = 0; li < doc.layers.length; li++) collectAllTFs(doc.layers[li]);
+        
+        for (var ti = 0; ti < allTFs.length; ti++) {
+            var tf = allTFs[ti];
+            if (!isValid(tf)) continue;
+            var parentName = "";
+            try { parentName = tf.parent.name || ""; } catch(e) {}
+            var meta = findMeta(tf.name || "", parentName);
+            
+            if (meta) {
+                applyParagraphJustification(tf, meta);
+            }
+            applyComposer(tf, meta);
+        }
+    } catch(e) {}
+}
+
+function convertFigmaSymbols(doc) {
+    var allGroups = [];
+    collectGroups(doc, allGroups);
+    var symbolMap = {}; 
+    for(var i=allGroups.length-1; i>=0; i--) {
+        var g = allGroups[i];
+        if (g.name && g.name.indexOf("__SYMBOL__") !== -1) {
+            var sname = g.name.replace("__SYMBOL__", "");
+            try {
+                if (!symbolMap[sname]) {
+                    var newSym = doc.symbols.add(g);
+                    newSym.name = sname;
+                    symbolMap[sname] = newSym;
+                    var instance = doc.symbolItems.add(newSym);
+                    instance.position = [g.left, g.top];
+                    instance.move(g.parent, ElementPlacement.PLACEBEFORE);
+                    g.remove();
+                } else {
+                    var instance = doc.symbolItems.add(symbolMap[sname]);
+                    instance.position = [g.left, g.top];
+                    instance.move(g.parent, ElementPlacement.PLACEBEFORE);
+                    g.remove();
+                }
+            } catch(e) {}
+        }
+    }
+}
+
+// ─── UTILITIES & LOGIC ───
+
+function isValid(item) {
+    try { var t = item.typename; return true; } catch (e) { return false; }
+}
+
+function collectGroups(container, result) {
+    try {
+        for (var i = 0; i < container.pageItems.length; i++) {
+            var item = container.pageItems[i];
+            if (!isValid(item)) continue;
+            if (item.typename === "GroupItem") { result.push(item); collectGroups(item, result); }
+        }
+    } catch(e) {}
+    try {
+        if (container.typename === "Document") {
+            for(var l=0; l < container.layers.length; l++){
+                collectGroups(container.layers[l], result);
+            }
+        }
+    } catch(e) {}
+}
+
+// getAlignFromName and fitAreaTextToAlignment have been removed and replaced by FIGMA_META_MAP driven assignment.
+
+function unescapeAIName(name) {
+    if (!name) return "";
+    // First unescape Illustrator's XML encoding (_x5F_ = _, _x3B_ = ;, etc)
+    var s = name.replace(/_x5F_/g, "_").replace(/_x3B_/g, "_").replace(/_x(?:[0-9A-Fa-f]{2})_/g, "_");
+    // Then normalize literal semicolons, colons, and SPACES to underscore.
+    // (Illustrator often converts underscores to spaces when wrapping <text id> elements into groups)
+    s = s.replace(/[:; ]/g, "_");
+    return s;
+}
+
+function findMeta(tfName, groupName) {
+    var nm = unescapeAIName(tfName);
+    var groupNm = unescapeAIName(groupName);
+    for (var key in FIGMA_META_MAP) {
+        if ((nm && nm.indexOf(key) > -1) || (groupNm && groupNm.indexOf(key) > -1)) {
+            return FIGMA_META_MAP[key];
+        }
+    }
+    return null;
+}
+
+function processGroup(group, doc) {
+    if (!isValid(group)) return;
+    
+    var items = [];
+    for (var i = 0; i < group.pageItems.length; i++) {
+        if (isValid(group.pageItems[i])) items.push(group.pageItems[i]);
+    }
+
+    var allText = (items.length >= 2);
+    for (var j = 0; j < items.length; j++) {
+        if (items[j].typename !== "TextFrame") { allText = false; break; }
+    }
+
+    if (allText) {
+        // Collect __STYLE__ tag from any item before merge
+        var inheritedStyle = "";
+        for (var jj = 0; jj < items.length; jj++) {
+            try {
+                var sm = (items[jj].name || "").match(/__STYLE_[A-Za-z0-9_]+/);
+                if (sm && !inheritedStyle) { inheritedStyle = sm[0]; break; }
+            } catch(e) {}
+        }
+
+        // Illustrator's importer may split styled text inside a `<g>` into multiple TextFrames.
+        // We sort them intuitively (top-to-bottom, then left-to-right) and merge them perfectly.
+        items.sort(function (a, b) {
+            var yDiff = b.top - a.top; 
+            if (Math.abs(yDiff) > 5) return yDiff;
+            return a.left - b.left; 
+        });
+        
+        // Calculate true geometric bounds BEFORE merging, because merging text into a point-text frame 
+        // collapses paragraph origins and shifts the internal geometric boundaries!
+        var vMinX = Infinity, vMaxX = -Infinity;
+        for (var kk = 0; kk < items.length; kk++) {
+            try {
+                var gb = items[kk].geometricBounds; 
+                if (gb[0] < vMinX) vMinX = gb[0];
+                if (gb[2] > vMaxX) vMaxX = gb[2];
+            } catch(e) {}
+        }
+        var trueVisualBounds = null;
+        if (vMinX !== Infinity && vMaxX !== -Infinity) {
+            trueVisualBounds = { left: vMinX, width: vMaxX - vMinX };
+        }
+
+        var target = items[0];
+        var lastTop = target.top;
+        try { target.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { return; }
+
+        for (var k = 1; k < items.length; k++) {
+            var src = items[k];
+            if (!isValid(src)) continue;
+            try {
+                if (Math.abs(lastTop - src.top) > 5) {
+                    src.textRange.contents = "\r" + src.textRange.contents;
+                }
+                lastTop = src.top;
+                
+                // move() preserves character-level styling exactly!
+                src.textRange.move(target, ElementPlacement.PLACEATEND);
+                src.remove();
+            } catch (e) { }
+        }
+
+        try {
+            if (inheritedStyle && (target.name || "").indexOf("__STYLE_") === -1) {
+                target.name = target.name + inheritedStyle;
+            }
+        } catch(e) {}
+        
+        var meta = findMeta(target.name || "", group.name || "");
+        var areaFrame = rebuildAsAreaText(doc, group, target, meta, trueVisualBounds);
+        try { areaFrame.name = (areaFrame.name || "") + "__MULTICOLOR__"; } catch(e) {}
+
+        if (isValid(group)) { try { group.remove(); } catch (e) { } }
+        
+    } else {
+        // For groups with mixed content, or single text frames wrapped in a group
+        var frames = [];
+        collectTextFrames(group, frames);
+        for (var fi = 0; fi < frames.length; fi++) {
+            var tf = frames[fi];
+            
+            // Illustrator applies the SVG <g id="..."> to the GroupItem, not the TextFrame inside it.
+            // If the text frame has no name, we must check its parent group's name.
+            var meta = findMeta(tf.name || "", group.name || "");
+            
+            if (meta) {
+                var areaFrame = rebuildAsAreaText(doc, group, tf, meta);
+            }
+        }
+    }
+}
+
+function collectTextFrames(container, result) {
+    for (var i = 0; i < container.pageItems.length; i++) {
+        var item = container.pageItems[i];
+        if (!isValid(item)) continue;
+        if (item.typename === "TextFrame") result.push(item);
+        else if (item.typename === "GroupItem") collectTextFrames(item, result);
+    }
+}
+
+function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
+    if (!isValid(pointFrame)) return pointFrame;
+    
+    // Robust padding to prevent Illustrator's overset text due to font metric differences. 
+    // Because we anchor the box via alignment math below, this padding safely expands 
+    // outward from the text without shifting its baseline or origin.
+    var PAD_W = 20; 
+    var PAD_H = 30;
+
+    var actualLeft = trueVisualBounds ? trueVisualBounds.left : pointFrame.left;
+    var actualWidth = trueVisualBounds ? trueVisualBounds.width : safeNumber(pointFrame.width);
+
+    var boxLeft = actualLeft;
+    var boxTop = pointFrame.top;
+    var boxWidth = actualWidth + 2;
+    var boxHeight = safeNumber(pointFrame.height) + 12;
+    
+    // ----- META DATA OVERRIDE -----
+    if (meta) {
+        var metaWidth = (meta.w * GLOBAL_FIGMA_SCALE);
+        // Ensure boxWidth is wide enough to contain ALL merged lines to prevent Illustrator overset 
+        boxWidth = Math.max(actualWidth + 2, metaWidth);
+        boxHeight = Math.max(safeNumber(pointFrame.height), (meta.h * GLOBAL_FIGMA_SCALE)) + 12;
+        
+        // Targeted Safety: Only widen big, right-aligned headers (100pt+)
+        // This prevents overset text without affecting the rest of the layout.
+        if (meta.a === "RIGHT" && meta.s >= 100) {
+            var LARGE_PAD = 60;
+            boxWidth += LARGE_PAD;
+            var rightEdge = actualLeft + actualWidth;
+            boxLeft = rightEdge - boxWidth;
+        } else if (meta.a === "RIGHT") {
+            var rightEdge = actualLeft + actualWidth;
+            boxLeft = rightEdge - boxWidth;
+        } else if (meta.a === "CENTER") {
+            var centerPoint = actualLeft + (actualWidth / 2);
+            boxLeft = centerPoint - (boxWidth / 2);
+        } else {
+            boxLeft = actualLeft;
+        }
+    }
+    // ------------------------------
+
+    var areaFrame = null;
+    var textPath = null;
+    try {
+        textPath = doc.pathItems.rectangle(boxTop, boxLeft, boxWidth, boxHeight);
+        textPath.stroked = false; textPath.filled = false;
+        areaFrame = doc.textFrames.areaText(textPath);
+        try { areaFrame.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { }
+        try { areaFrame.name = pointFrame.name; } catch (e) { }
+        pointFrame.textRange.move(areaFrame, ElementPlacement.PLACEATEND);
+        pointFrame.remove();
+        
+        if (meta) {
+            applyParagraphJustification(areaFrame, meta);
+            applyVerticalAlignment(areaFrame, meta.v);
+        }
+        applyComposer(areaFrame, meta);
+        
+        return areaFrame;
+    } catch (e) {
+        if (isValid(areaFrame)) try { areaFrame.remove(); } catch (e2) { }
+        if (isValid(textPath)) try { textPath.remove(); } catch (e2) { }
+    }
+    
+    // Fallback
+    areaFrame = pointFrame;
+    try { areaFrame = pointFrame.convertPointObjectToAreaObject(); } catch (e) { }
+    try { areaFrame.left = boxLeft; areaFrame.top = boxTop; } catch (e) { }
+    if (meta) {
+        applyParagraphJustification(areaFrame, meta);
+        applyVerticalAlignment(areaFrame, meta.v);
+    }
+    applyComposer(areaFrame, meta);
+    return areaFrame;
+}
+
+function applyParagraphJustification(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return;
+    var align = meta.a;
+    var just = Justification.LEFT;
+    if (align === "CENTER") just = Justification.CENTER;
+    if (align === "RIGHT") just = Justification.RIGHT;
+    if (align === "JUSTIFIED") just = Justification.FULLJUSTIFY;
+    
+    try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+    try { 
+        for (var i = 0; i < textFrame.paragraphs.length; i++) {
+            var p = textFrame.paragraphs[i];
+            p.paragraphAttributes.justification = just; 
+            // Universal Paragraph Spacing Fix
+            if (meta.ps > 0) {
+                p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
+            }
+        }
+    } catch (e) { }
+
+    // Universal Leading & Tracking Fix: Enforce Figma's specific typography
+    if (meta.lh > 0 || meta.ls !== 0) {
+        try {
+            var charAttr = textFrame.textRange.characterAttributes;
+            if (meta.lh > 0) charAttr.leading = meta.lh * GLOBAL_FIGMA_SCALE;
+            if (meta.ls !== 0) charAttr.tracking = meta.ls; // Tracking is EM-based (size independent)
+        } catch(e) {}
+    }
+}
+
+function applyVerticalAlignment(textFrame, vAlign) {
+    if (!isValid(textFrame) || !vAlign) return;
+    try {
+        var vj = VerticalJustification.TOP_WR;
+        if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
+        if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
+        textFrame.textPath.areaTypeOptions.verticalJustification = vj;
+    } catch(e) {}
+}
+
+// ME Composer — Complex Script Detection & Frame Collection
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIRMED ADOBE API LIMITATION: The Middle Eastern composer CANNOT be set
+// via ExtendScript. Paragraph styles also can't carry the composer, and they
+// auto-initialize with default black fillColor which destroys text colors.
+//
+// Strategy: Detect complex-script frames → collect → pre-select at end of
+// script → instruct user to click ONE menu item.
+// ─────────────────────────────────────────────────────────────────────────────
+var _meComposerFrames = [];
+
+function textFrameHasComplexScript(textFrame) {
+    try {
+        var content = textFrame.textRange.contents || "";
+        for (var ci = 0; ci < content.length; ci++) {
+            var code = content.charCodeAt(ci);
+            if (
+                (code >= 0x0600 && code <= 0x06FF) || // Arabic
+                (code >= 0x0750 && code <= 0x077F) || // Arabic Supplement
+                (code >= 0x08A0 && code <= 0x08FF) || // Arabic Extended-A
+                (code >= 0x0980 && code <= 0x09FF) || // Bengali / Bangla
+                (code >= 0x0900 && code <= 0x097F) || // Devanagari
+                (code >= 0x0A00 && code <= 0x0A7F) || // Gurmukhi
+                (code >= 0x0590 && code <= 0x05FF) || // Hebrew
+                (code >= 0xFB50 && code <= 0xFDFF) || // Arabic Pres. Forms-A
+                (code >= 0xFE70 && code <= 0xFEFF)    // Arabic Pres. Forms-B
+            ) { return true; }
+        }
+    } catch(e) {}
+    return false;
+}
+
+function applyComposer(textFrame, meta) {
+    if (!isValid(textFrame)) return;
+    if (textFrameHasComplexScript(textFrame)) {
+        _meComposerFrames.push(textFrame);
+        // Try setting everyLineComposer on each paragraph — when Illustrator's
+        // "Show Indic Options" preference is enabled, this boolean may activate
+        // the Middle Eastern & South Asian Every-line Composer engine.
+        try {
+            for (var i = 0; i < textFrame.paragraphs.length; i++) {
+                try {
+                    textFrame.paragraphs[i].paragraphAttributes.everyLineComposer = true;
+                } catch(e) {}
+            }
+        } catch(e) {}
+    }
+}
+
+function selectMEComposerFrames() {
+    if (_meComposerFrames.length === 0) return false;
+    try {
+        app.selection = null;
+        for (var i = 0; i < _meComposerFrames.length; i++) {
+            try { if (isValid(_meComposerFrames[i])) _meComposerFrames[i].selected = true; } catch(e) {}
+        }
+    } catch(e) {}
+    return true;
+}
+
+// fitAreaTextToAlignment removed
+
+function safeNumber(value) { return (typeof value !== "number" || isNaN(value)) ? 0 : value; }
+
+function centerArtwork(layer) {
+    if (layer.pageItems.length === 0) return;
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var i = 0; i < layer.pageItems.length; i++) {
+        var bounds = layer.pageItems[i].geometricBounds;
+        if (bounds[0] < minX) minX = bounds[0]; if (bounds[2] > maxX) maxX = bounds[2];
+        if (bounds[3] < minY) minY = bounds[3]; if (bounds[1] > maxY) maxY = bounds[1];
+    }
+    var currentCX = (minX + maxX) / 2;
+    var currentCY = (minY + maxY) / 2;
+    for (var j = 0; j < layer.pageItems.length; j++) {
+        try { layer.pageItems[j].translate(-currentCX, -currentCY); } catch (e) { }
+    }
+}
+
+function cleanupUnwantedSwatches(doc) {
+    for (var i = doc.swatches.length - 1; i >= 0; i--) {
+        try {
+            var swName = doc.swatches[i].name.toLowerCase();
+            if (swName.indexOf("pattern") !== -1 || swName.indexOf("image") !== -1 || swName === "rgb red") {
+                doc.swatches[i].remove();
+            }
+        } catch(e) {}
+    }
+}
+
+function getColorIdentifier(color) {
+    if (!color) return null;
+    if (color.typename === "RGBColor") {
+        return rgbToHex(color);
+    } else if (color.typename === "CMYKColor") {
+        return cmykToString(color);
+    } else if (color.typename === "SpotColor") {
+        return color.spot.name;
+    }
+    return null;
+}
+
+function applyNamedStylesToAll(doc) {
+    var docName = ""; try { docName = doc.name || ""; } catch(e) {}
+    var isTargetCmyk = docName.toUpperCase().indexOf("CMYK") !== -1;
+
+    var allItems = [];
+    collectAllItems(doc, allItems);
+    var uniqueColors = {};
+    var colorAssignments = [];
+    var textItems = [];
+
+    // Pass 1: Parse Colors & Build Assignments without mutating objects
+    function recordColorMapping(obj, prop) {
+        try {
+            var rawCol = obj[prop];
+            if (!rawCol || rawCol.typename === "NoColor") return;
+
+            var virtualCol = rawCol;
+            // Only covert if the target file is supposed to be CMYK
+            if (isTargetCmyk && virtualCol.typename === "RGBColor") {
+                virtualCol = rgbToCmykColor(virtualCol);
+            }
+            if (isTargetCmyk && virtualCol.typename === "CMYKColor") {
+                virtualCol.cyan = Math.round(virtualCol.cyan);
+                virtualCol.magenta = Math.round(virtualCol.magenta);
+                virtualCol.yellow = Math.round(virtualCol.yellow);
+                virtualCol.black = Math.round(virtualCol.black);
+            }
+            
+            var id = getColorIdentifier(virtualCol);
+            if (!id) return;
+
+            if (!uniqueColors[id]) {
+                uniqueColors[id] = cloneProperColor(virtualCol);
+            }
+            
+            colorAssignments.push({ obj: obj, prop: prop, id: id });
+        } catch(e) {}
+    }
+
+    // Traverse items and record mappings securely
+    for (var i = 0; i < allItems.length; i++) {
+        var item = allItems[i];
+        if (!isValid(item)) continue;
+        var tn = ""; try { tn = item.typename; } catch(e) { continue; }
+        
+        if (tn === "PathItem" || tn === "CompoundPathItem") {
+            try { if (item.filled) recordColorMapping(item, "fillColor"); } catch(e) {}
+            try { if (item.stroked) recordColorMapping(item, "strokeColor"); } catch(e) {}
+        } else if (tn === "TextFrame") {
+            textItems.push(item);
+            var isMulti = false;
+            try { if ((item.name || "").indexOf("__MULTICOLOR__") !== -1) isMulti = true; } catch(e) {}
+            
+            if (isMulti) {
+                // If text frame is multi-color, record colors per character so we don't homogenize
+                try {
+                    for (var c = 0; c < item.textRange.characters.length; c++) {
+                        var charAttr = item.textRange.characters[c].characterAttributes;
+                        if (charAttr.fillColor) recordColorMapping(charAttr, "fillColor");
+                        if (charAttr.strokeColor) recordColorMapping(charAttr, "strokeColor");
+                    }
+                } catch(e) {}
+            } else {
+                try {
+                    var attr = item.textRange.characterAttributes;
+                    if (attr.fillColor) recordColorMapping(attr, "fillColor");
+                    if (attr.strokeColor) recordColorMapping(attr, "strokeColor");
+                } catch(e) {}
+            }
+        }
+    }
+
+    // Pass 2: Generate Spot Swatches
+    var swatchMap = {};
+    for (var id in uniqueColors) {
+        try {
+            var safeId = id;
+            var existingSpot = null;
+            try { existingSpot = doc.spots.getByName(safeId); } catch(e) {}
+            
+            if (!existingSpot) {
+                var newSpot = doc.spots.add();
+                newSpot.name = safeId;
+                newSpot.color = uniqueColors[id];
+                existingSpot = newSpot;
+            }
+            var sc = new SpotColor(); sc.spot = existingSpot; sc.tint = 100;
+            swatchMap[id] = sc;
+        } catch(e) {}
+    }
+
+    // Pass 3: Apply Swatches directly using the assignments (O(1) lookup!)
+    for (var a = 0; a < colorAssignments.length; a++) {
+        try {
+            var assignment = colorAssignments[a];
+            var swatch = swatchMap[assignment.id];
+            if (swatch) {
+                 assignment.obj[assignment.prop] = swatch;
+            }
+        } catch(e) {}
+    }
+
+    // Pass 4: Typography and Text Formatting
+    for (var ti2 = 0; ti2 < textItems.length; ti2++) {
+        var item = textItems[ti2];
+        if (!isValid(item)) continue;
+        try {
+            var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
+            var isMulti = itemName.indexOf("__MULTICOLOR__") !== -1;
+
+            // --- Step A: Find Figma metadata for this text frame ---
+            var meta = findMeta(itemName, "");
+            if (!meta) {
+                // Also check parent group name (Illustrator nests text inside wrapper groups)
+                var pCheck = item.parent, dCheck = 0;
+                while (pCheck && dCheck < 12) {
+                    try {
+                        var pCheckName = pCheck.name || "";
+                        meta = findMeta(pCheckName, "");
+                        if (meta) break;
+                        pCheck = pCheck.parent;
+                    } catch(e) { break; }
+                    dCheck++;
+                }
+            }
+
+            // --- Step B: Build a reliable style name from metadata ---
+            // Using Figma meta is far more reliable than reading back Illustrator's
+            // live attributes (which have been mutated by swatch conversion in Pass 3).
+            var styleName = null;
+            if (meta) {
+                var attr2 = item.textRange.characterAttributes;
+                var fontName2 = "Font";
+                try { fontName2 = attr2.textFont.name; } catch(e) {}
+                var leadStr = meta.lh > 0 ? " lh" + Math.round(meta.lh * GLOBAL_FIGMA_SCALE * 10) / 10 : "";
+                var trackStr = meta.ls !== 0 ? " tr" + Math.round(meta.ls) : "";
+                styleName = fontName2 + " " + meta.s + "pt" + leadStr + trackStr;
+            }
+
+            // Fallback: derive from live Illustrator attrs (legacy path, no meta available)
+            if (!styleName) {
+                var styleName2 = extractName(itemName, "__STYLE_");
+                if (!styleName2) {
+                    var p = item.parent, depth = 0;
+                    while (p && depth < 12) {
+                        try {
+                            var pname = p.name || "";
+                            if (pname.indexOf("__STYLE_") !== -1) {
+                                styleName2 = extractName(pname, "__STYLE_");
+                                if (styleName2) break;
+                            }
+                            p = p.parent;
+                        } catch(e) { break; }
+                        depth++;
+                    }
+                }
+                if (!styleName2) {
+                    var attr3 = item.textRange.characterAttributes;
+                    var fn3 = "Font"; try { fn3 = attr3.textFont.name; } catch(e) {}
+                    var sz3 = Math.round((attr3.size || 12) * 10) / 10;
+                    styleName2 = fn3 + " " + sz3 + "pt";
+                }
+                styleName = styleName2;
+            }
+
+            // --- Step C: Apply typography FIRST (leading, tracking, alignment) ---
+            // Must happen before charStyle.applyTo() so values are baked INTO the style.
+            if (meta) {
+                applyParagraphJustification(item, meta);
+                applyVerticalAlignment(item, meta.v);
+            }
+
+            // --- Step D: Create/get the Character Style and apply ---
+            // For MULTICOLOR frames: apply a base style (no fillColor) to keep the link
+            // without destroying per-character color overrides.
+            var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
+            if (charStyle) {
+                if (isMulti) {
+                    // Apply without touching colors — preserves per-char color overrides
+                    charStyle.applyTo(item.textRange, false);
+                } else {
+                    charStyle.applyTo(item.textRange);
+                }
+            }
+
+            // --- Step E: Re-apply leading/tracking after charStyle (in case it reset them) ---
+            if (meta) applyParagraphJustification(item, meta);
+
+            // --- Step F: Set Middle Eastern composer for complex scripts (Bangla, Arabic, etc.) ---
+            applyComposer(item, meta);
+
+        } catch(e) {}
+    }
+}
+
+function collectAllItems(container, result) {
+    if (container.typename === "Document") {
+        for(var l=0; l < container.layers.length; l++) {
+            collectAllItems(container.layers[l], result);
+        }
+        return;
+    }
+    for (var i = 0; i < container.pageItems.length; i++) {
+        var item = container.pageItems[i];
+        result.push(item);
+        if (item.typename === "GroupItem") collectAllItems(item, result);
+    }
+}
+
+function cloneProperColor(color) {
+    if (color.typename === "RGBColor") {
+        var r = new RGBColor(); r.red = Math.round(color.red); r.green = Math.round(color.green); r.blue = Math.round(color.blue); return r;
+    } else if (color.typename === "CMYKColor") {
+        var c = new CMYKColor(); c.cyan = Math.round(color.cyan); c.magenta = Math.round(color.magenta); c.yellow = Math.round(color.yellow); c.black = Math.round(color.black); return c;
+    }
+    return color;
+}
+
+function rgbToHex(rgbColor) {
+    function toHex(n) { var h = Math.round(n).toString(16); return h.length === 1 ? "0" + h : h; }
+    return "Hex " + (toHex(rgbColor.red) + toHex(rgbColor.green) + toHex(rgbColor.blue)).toUpperCase();
+}
+
+function cmykToString(cmykColor) {
+    return "C" + Math.round(cmykColor.cyan) + " M" + Math.round(cmykColor.magenta) + " Y" + Math.round(cmykColor.yellow) + " K" + Math.round(cmykColor.black);
+}
+
+function rgbToCmykColor(rgb) {
+    try {
+        // Attempt native high-fidelity ICC color profile conversion
+        var rgbArray = [rgb.red, rgb.green, rgb.blue];
+        var cmykArray = app.convertSampleColor(ImageColorSpace.RGB, rgbArray, ImageColorSpace.CMYK, ColorConvertPurpose.defaultpurpose);
+        var c = new CMYKColor();
+        c.cyan = Math.round(cmykArray[0]);
+        c.magenta = Math.round(cmykArray[1]);
+        c.yellow = Math.round(cmykArray[2]);
+        c.black = Math.round(cmykArray[3]);
+        return c;
+    } catch(e) {
+        // Fallback backward-compatible linear math if native API isn't supported
+        var r = rgb.red / 255, g = rgb.green / 255, b = rgb.blue / 255;
+        var k = 1 - Math.max(r, g, b);
+        var c = new CMYKColor();
+        if (k >= 1) { c.cyan = 0; c.magenta = 0; c.yellow = 0; c.black = 100; return c; }
+        c.cyan    = Math.round(((1 - r - k) / (1 - k)) * 100);
+        c.magenta = Math.round(((1 - g - k) / (1 - k)) * 100);
+        c.yellow  = Math.round(((1 - b - k) / (1 - k)) * 100);
+        c.black   = Math.round(k * 100);
+        return c;
+    }
+}
+
+function extractName(fullName, prefix) {
+    if (!fullName || fullName.indexOf(prefix) === -1) return null;
+    var parts = fullName.split(prefix);
+    if (parts.length > 1) {
+        var stylePart = parts[1].split("__")[0];
+        return stylePart.replace(/_/g, " ");
+    }
+    return null;
+}
+
+function outlineAllStrokes(doc) {
+    // Illustrator's Object > Expand converts stroke attributes to filled path shapes.
+    // svgSimplifyStroke:false only affects complex strokes in Figma; simple strokes
+    // must be expanded inside Illustrator itself.
+    try {
+        app.selection = null;
+        var allItems = [];
+        collectAllItems(doc, allItems);
+        for (var i = 0; i < allItems.length; i++) {
+            var item = allItems[i];
+            if (!isValid(item)) continue;
+            try {
+                if (item.stroked && item.strokeColor && item.strokeWeight > 0) {
+                    item.selected = true;
+                }
+            } catch(e) {}
+        }
+        var sel = null; try { sel = app.activeDocument.selection; } catch(e) {}
+        if (sel && sel.length > 0) {
+            app.executeMenuCommand('expand'); // Object > Expand — strokes become filled paths
+        }
+        app.selection = null;
+    } catch(e) {}
+}
+
+function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
+    // Return existing style if already defined
+    try { return doc.characterStyles.getByName(name); } catch (e) { }
+    var newStyle = null;
+    try { newStyle = doc.characterStyles.add(name); } catch (e) { return null; }
+    if (!newStyle) return null;
+
+    // Bake attributes into the style definition.
+    // Each attribute is wrapped independently so a failed font lookup
+    // doesn't void the entire style creation.
+    try {
+        var attr = newStyle.characterAttributes;
+        var sampleAttr = sampleFrame.textRange.characterAttributes;
+
+        // Font & Size (always bake these)
+        try { attr.textFont = sampleAttr.textFont; } catch(e) {}
+        try { attr.size = sampleAttr.size; } catch(e) {}
+
+        // Color (skip for MULTICOLOR frames to preserve per-char colors)
+        if (!skipColor) {
+            try { attr.fillColor = sampleAttr.fillColor; } catch(e) {}
+        }
+
+        // Leading: bake Figma's exact line-height into the style
+        if (meta && meta.lh > 0) {
+            try { attr.leading = meta.lh * GLOBAL_FIGMA_SCALE; } catch(e) {}
+        }
+
+        // Tracking: bake Figma's letter-spacing into the style
+        if (meta && meta.ls !== 0) {
+            try { attr.tracking = meta.ls; } catch(e) {}
+        }
+    } catch(e) {}
+    return newStyle;
+}
+
+main();
+</script>
+</body>
+</html>

@@ -1104,9 +1104,11 @@ function processGroup(group, doc) {
                 var srcTf = tfList[fj];
                 try {
                     var topDiff = Math.abs(lastTopTf - srcTf.top);
+                    logMsg("    Merge fj=" + fj + ": srcContents='" + srcTf.contents.substring(0, 20) + "' topDiff=" + topDiff + " lastTop=" + lastTopTf + " srcTop=" + srcTf.top);
                     if (topDiff > 5) {
                         var estLineHeight = (tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE);
                         var newlinesCount = Math.max(1, Math.round(topDiff / estLineHeight));
+                        logMsg("      -> estLineHeight=" + estLineHeight + " newlinesCount=" + newlinesCount);
                         var insPt2 = targetTf.textRange.insertionPoints[targetTf.textRange.insertionPoints.length - 1];
                         var breaks = "";
                         for (var b = 0; b < newlinesCount; b++) breaks += "\r";
@@ -1146,10 +1148,12 @@ function processGroup(group, doc) {
 
             if (tMeta && tMeta.pt === 1) {
                 applyParagraphJustification(targetTf, tMeta);
+                applyFontFromMeta(targetTf, tMeta);
                 try { if (tMeta.k) targetTf.name = "[" + tMeta.k + "]"; } catch(e) {}
                 try { targetTf.name = targetTf.name + "__MULTICOLOR__"; } catch(e) {}
             } else {
                 var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
+                applyFontFromMeta(areaFrame, tMeta);
                 try { 
                     var newName = (tMeta && tMeta.k) ? "[" + tMeta.k + "]" : (areaFrame.name || "");
                     areaFrame.name = newName + "__MULTICOLOR__"; 
@@ -1303,9 +1307,30 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         try { areaFrame.name = pointFrame.name; } catch (e) { }
         
         moveTextPreservingColor(pointFrame, areaFrame);
+        
+        // Save the fill color from the SVG-imported text before replacing content
+        var savedFillColor = null;
+        try { savedFillColor = cloneColor(areaFrame.textRange.characters[0].characterAttributes.fillColor); } catch(e) {}
+        
         try { pointFrame.locked = false; } catch(eL) {}
         try { pointFrame.move(pointFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
         try { pointFrame.remove(); } catch(eRemove) {}
+        
+        // Use the exact Figma text (with correct line breaks) instead of the
+        // reconstructed text from fragmented SVG merging.
+        if (meta && meta.chars && meta.chars.length > 0) {
+            var figmaText = meta.chars.replace(/\n/g, "\r");
+            logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
+            try {
+                areaFrame.contents = figmaText;
+                // Re-apply the fill color to all characters
+                if (savedFillColor) {
+                    for (var rc = 0; rc < areaFrame.textRange.characters.length; rc++) {
+                        try { areaFrame.textRange.characters[rc].characterAttributes.fillColor = savedFillColor; } catch(e) {}
+                    }
+                }
+            } catch(eChars) { logMsg("    rebuildAsAreaText chars ERROR: " + eChars.message); }
+        }
         
         if (meta) {
             applyParagraphJustification(areaFrame, meta);
@@ -1365,6 +1390,35 @@ function applyPointTextConversion(textFrame, meta) {
         } catch(eFallback) {}
     }
     return textFrame;
+}
+
+function applyFontFromMeta(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return;
+    // Apply the base font from metadata (ff + fs)
+    if (meta.ff && meta.fs) {
+        try {
+            var baseFont = getExactFont(meta.ff, meta.fs);
+            if (baseFont) {
+                logMsg("    applyFontFromMeta: applying " + meta.ff + " " + meta.fs + " to entire frame");
+                for (var ci = 0; ci < textFrame.textRange.characters.length; ci++) {
+                    try {
+                        textFrame.textRange.characters[ci].characterAttributes.textFont = baseFont;
+                    } catch(e) {}
+                }
+            }
+        } catch(e) { logMsg("    applyFontFromMeta ERROR: " + e.message); }
+    }
+    // Apply font size from metadata
+    if (meta.s > 0) {
+        var fSize = meta.s * GLOBAL_FIGMA_SCALE;
+        try {
+            for (var ci = 0; ci < textFrame.textRange.characters.length; ci++) {
+                try {
+                    textFrame.textRange.characters[ci].characterAttributes.size = fSize;
+                } catch(e) {}
+            }
+        } catch(e) {}
+    }
 }
 
 function applyParagraphJustification(textFrame, meta) {

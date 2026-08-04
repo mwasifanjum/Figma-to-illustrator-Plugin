@@ -1,0 +1,846 @@
+﻿figma.showUI(__html__, { width: 320, height: 650, title: "Figma to Illustrator" });
+
+var CHUNK = 8192;
+
+function bytesToString(bytes) {
+  try { return new TextDecoder('utf-8').decode(bytes); } catch(e) {}
+  var str = "";
+  for (var i = 0; i < bytes.length; i += CHUNK)
+    str += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  return str;
+}
+
+function toBase64(bytes) {
+  var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var result = "", len = bytes.length;
+  for (var i = 0; i < len; i += 3) {
+    var b0=bytes[i], b1=i+1<len?bytes[i+1]:0, b2=i+2<len?bytes[i+2]:0;
+    result += chars[b0>>2] + chars[((b0&3)<<4)|(b1>>4)];
+    result += i+1<len ? chars[((b1&15)<<2)|(b2>>6)] : "=";
+    result += i+2<len ? chars[b2&63] : "=";
+  }
+  return result;
+}
+
+function hasImageFill(node) {
+  return "fills" in node && Array.isArray(node.fills) &&
+    node.fills.some(function(f) { return f.type === "IMAGE"; });
+}
+function hasComplexEffect(node) {
+  if (!("effects" in node) || !Array.isArray(node.effects)) return false;
+  // Catch-All Approach: Rasterize if ANY visible effect exists (drop shadows, inner shadows, blurs, etc.)
+  return node.effects.some(function(e) {
+    return e.visible !== false;
+  });
+}
+function hasBlendMode(node) {
+  if (!("blendMode" in node)) return false;
+  return ["NORMAL","PASS_THROUGH"].indexOf(node.blendMode) === -1;
+}
+function shouldRasterize(node) {
+  return hasImageFill(node) || hasComplexEffect(node) || hasBlendMode(node);
+}
+
+// Original collectRasterNodes
+function collectRasterNodes(node, config) {
+  var results = [];
+  if (config && config.stripHidden && node.visible === false) return results;
+  if (node.type === "TEXT") return results;
+  if (shouldRasterize(node)) { results.push(node); return results; }
+  if ("children" in node) {
+    for (var i = 0; i < node.children.length; i++) {
+      var sub = collectRasterNodes(node.children[i], config);
+      for (var j = 0; j < sub.length; j++) results.push(sub[j]);
+    }
+  }
+  return results;
+}
+
+function collectTextNodes(node, results, config) {
+  if (!results) results = [];
+  if (config && config.stripHidden && node.visible === false) return results;
+  if (node.type === "TEXT") { results.push(node); return results; }
+  if ("children" in node)
+    for (var i = 0; i < node.children.length; i++) collectTextNodes(node.children[i], results, config);
+  return results;
+}
+
+function getStyleName(id) {
+  if (!id) return "";
+  try {
+    var s = figma.getStyleById(id);
+    return s ? s.name.replace(/[^a-zA-Z0-9_-]/g,"_") : "";
+  } catch(e) { return ""; }
+}
+
+function escapeRegex(s) { return s.replace(/[.*+?^${}()|\[\]\\-]/g, "\\$&"); }
+
+function findClosingG(str, startIdx) {
+  var depth = 0, i = startIdx;
+  while (i < str.length) {
+    if (str[i] === "<") {
+      if (str[i+1]==="g" && (str[i+2]===" "||str[i+2]==="\n"||str[i+2]===">")) { depth++; i+=2; }
+      else if (str[i+1]==="/"&&str[i+2]==="g"&&str[i+3]===">") {
+        depth--; if (depth===0) return i+4; i+=4;
+      } else i++;
+    } else i++;
+  }
+  return -1;
+}
+
+function applyAllTags(svgString, frameNode) {
+  var tagMap = {};
+
+  function addTag(nodeName, tagStr) {
+    if (!tagMap[nodeName]) tagMap[nodeName] = "";
+    if (tagMap[nodeName].indexOf(tagStr) === -1) tagMap[nodeName] += tagStr;
+  }
+
+  // 1. Text Alignment
+  var textNodes = frameNode.findAll ? frameNode.findAll(function(n){return n.type==="TEXT";}) : [];
+  for (var i = 0; i < textNodes.length; i++) {
+    var tn = textNodes[i], align = "LEFT";
+    try { if (tn.textAlignHorizontal) align = tn.textAlignHorizontal; } catch(e) {}
+    if (align !== "LEFT") {
+      var namesToTry = [tn.name], p = tn.parent, d = 0;
+      while (p && d < 5) {
+        if (p.type==="FRAME"||p.type==="PAGE"||p.type==="DOCUMENT") break;
+        namesToTry.push(p.name); p = p.parent; d++;
+      }
+      for (var j = 0; j < namesToTry.length; j++) addTag(namesToTry[j], "__ALIGN_" + align);
+    }
+  }
+
+  // 2. Style Metadata
+  var styledNodes = frameNode.findAll ? frameNode.findAll(function(n) {
+    return !!(n.fillStyleId || n.strokeStyleId || (n.type === "TEXT" && n.textStyleId));
+  }) : [];
+  for (var k = 0; k < styledNodes.length; k++) {
+    var sn = styledNodes[k];
+    var fillName = getStyleName(sn.fillStyleId);
+    if (fillName) addTag(sn.name, "__SWATCH_" + fillName);
+    var strokeName = getStyleName(sn.strokeStyleId);
+    if (strokeName) addTag(sn.name, "__STROKE_" + strokeName);
+    if (sn.type === "TEXT") {
+      var styleName = getStyleName(sn.textStyleId);
+      if (styleName) addTag(sn.name, "__STYLE_" + styleName);
+    }
+  }
+
+  // 3. Apply Tags to SVG
+  for (var svgId in tagMap) {
+    var tag = tagMap[svgId];
+    var needle = 'id="' + svgId + '"', rep = 'id="' + svgId + tag + '"';
+    while (svgString.indexOf(needle) !== -1) svgString = svgString.replace(needle, rep);
+    
+    // Catch Figma's automatic increments like "LayerName_2"
+    for (var s = 2; s <= 10; s++) {
+      var n2 = 'id="' + svgId + '_' + s + '"', r2 = 'id="' + svgId + '_' + s + tag + '"';
+      while (svgString.indexOf(n2) !== -1) svgString = svgString.replace(n2, r2);
+    }
+  }
+
+  // 4. Symbols logic
+  var symbolNodes = frameNode.findAll ? frameNode.findAll(function(n) {
+    return n.type === "COMPONENT" || n.type === "INSTANCE";
+  }) : [];
+  if (frameNode.type === "COMPONENT" || frameNode.type === "INSTANCE") symbolNodes.push(frameNode);
+  for (var s = 0; s < symbolNodes.length; s++) {
+    var sname = symbolNodes[s].name.replace(/[^a-zA-Z0-9_-]/g,"_");
+    svgString = svgString.replace(new RegExp('id="(' + escapeRegex(sname) + '(?:__[A-Za-z0-9_]+)?)"'), 'id="$1__SYMBOL__"');
+  }
+
+  return svgString;
+}
+
+// We no longer attempt to hack the SVG text nodes with fragile regex.
+// Figma's SVG exporter natively outputs text beautifully with proper inline styles.
+// We allow Illustrator to import it natively, and then use ExtendScript to reconstruct 
+// Area Text perfectly using the exact Figma bounding box data injected below.
+function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
+  var textNodes = collectTextNodes(frameNode);
+  var prefix = (frameIndex !== undefined) ? ('f' + frameIndex + '_') : '';
+  
+  // Build Metadata for JSX to rebuild Area Boxes perfectly
+  var metaList = [];
+  for (var i = 0; i < textNodes.length; i++) {
+    var tn = textNodes[i], abs = tn.absoluteBoundingBox;
+    if (!abs || !frameAbs) continue;
+    var align = "LEFT";
+    try { if (tn.textAlignHorizontal) align = tn.textAlignHorizontal; } catch(e) {}
+    // Key must match the SVG id= that prepareTextNames created.
+    // tn.id can change after detachAndOutline(), but tn.name is stable.
+    // Name format: "TID_<id>__<readableText>" ΓÇö extract the TID portion before "__"
+    var tnName = tn.name || "";
+    var tidPart = tnName.split("__")[0]; // e.g. "TID_I296_7771;2_874"
+    var key = prefix + tidPart.replace(/[:;]/g, "_"); // normalize semicolons
+    
+    var fontSize = 12;
+    try { 
+      fontSize = (typeof tn.fontSize === "number") ? tn.fontSize : 0; 
+    } catch(e) {}
+
+    var lineHeight = 0;
+    try {
+      if (tn.lineHeight) {
+        if (tn.lineHeight.unit === "PIXELS") {
+          lineHeight = tn.lineHeight.value;
+        } else if (tn.lineHeight.unit === "PERCENT") {
+          lineHeight = (fontSize * tn.lineHeight.value) / 100;
+        }
+      }
+    } catch(e) {}
+
+    var paragraphSpacing = 0;
+    try {
+      if (typeof tn.paragraphSpacing === "number") paragraphSpacing = tn.paragraphSpacing;
+    } catch(e) {}
+
+    var letterSpacing = 0;
+    try {
+      if (tn.letterSpacing) {
+        if (tn.letterSpacing.unit === "PERCENT") {
+          letterSpacing = tn.letterSpacing.value * 10;
+        } else if (tn.letterSpacing.unit === "PIXELS") {
+          if (fontSize > 0) letterSpacing = (tn.letterSpacing.value / fontSize) * 1000;
+        }
+      }
+    } catch(e) {}
+
+    var alignV = "TOP";
+    try { if (tn.textAlignVertical) alignV = tn.textAlignVertical; } catch(e) {}
+
+    metaList.push({
+      k: key,
+      x: abs.x - frameAbs.x,
+      y: abs.y - frameAbs.y,
+      w: abs.width,
+      h: abs.height,
+      a: align,
+      v: alignV,
+      s: fontSize,
+      lh: lineHeight,
+      ls: letterSpacing,
+      ps: paragraphSpacing
+    });
+  }
+  
+  // No longer inject into SVG ΓÇö metadata is sent via message and baked into JSX
+  return { svgString: svgString, metaList: metaList };
+}
+
+function spliceLinkedImage(svgString, svgId, fallbackX, fallbackY, fallbackW, fallbackH, imgPath) {
+  // Illustrator mispositions <image x/y> when sibling of clip-path groups.
+  // Fix: use <g transform="translate(x,y)"> with <image x="0" y="0">.
+  var eid = escapeRegex(svgId);
+
+  // Match self-closing elements: <rect>, <path>, <circle>, <ellipse>, <use>, <image>
+  var elemRe = new RegExp('<(?:rect|path|circle|ellipse|use|image)\\b([^>]*\\bid="'+eid+'"[^>]*?)(?:\\/>|>[\\s\\S]*?<\\/image>)');
+  var match = svgString.match(elemRe);
+  if (match) {
+    var fullTag = match[0];
+    var attrs = match[1];
+
+    var xMatch = attrs.match(/\bx="([^"]+)"/);
+    var yMatch = attrs.match(/\by="([^"]+)"/);
+    var wMatch = attrs.match(/\bwidth="([^"]+)"/);
+    var hMatch = attrs.match(/\bheight="([^"]+)"/);
+
+    var tagX = xMatch ? parseFloat(xMatch[1]) : fallbackX;
+    var tagY = yMatch ? parseFloat(yMatch[1]) : fallbackY;
+    var tagW = wMatch ? parseFloat(wMatch[1]) : fallbackW;
+    var tagH = hMatch ? parseFloat(hMatch[1]) : fallbackH;
+
+    var imgTag = '<g id="'+svgId+'" transform="translate('+tagX+','+tagY+')">' +
+      '<image x="0" y="0" width="'+tagW+'" height="'+tagH+
+      '" preserveAspectRatio="none" xlink:href="'+imgPath+'"/></g>';
+
+    return svgString.replace(fullTag, imgTag);
+  }
+
+  // Fallback to matching <g id="svgId">
+  var gOpenRe = new RegExp('<g\\b[^>]*\\bid="'+eid+'"[^>]*>');
+  var gMatch = svgString.match(gOpenRe);
+  if (gMatch) {
+    var gStart = svgString.indexOf(gMatch[0]), gEnd = findClosingG(svgString, gStart);
+    if (gEnd > gStart) {
+      var imgTag = '<g id="'+svgId+'" transform="translate('+fallbackX+','+fallbackY+')">' +
+        '<image x="0" y="0" width="'+fallbackW+'" height="'+fallbackH+
+        '" preserveAspectRatio="none" xlink:href="'+imgPath+'"/></g>';
+      return svgString.slice(0,gStart)+imgTag+svgString.slice(gEnd);
+    }
+  }
+
+  return null;
+}
+
+function extractSvgParts(svgString) {
+  // 1. Identify and extract the content BETWEEN the first <svg...> and last </svg>
+  var svgMatch = svgString.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
+  if (!svgMatch) {
+    return { defs: "", content: svgString };
+  }
+  var innerContent = svgMatch[1].trim();
+
+  // 2. Identify all defs inside that content
+  var defsContent = [], dm, defsRe = /<defs[^>]*>([\s\S]*?)<\/defs>/gi;
+  while ((dm = defsRe.exec(innerContent)) !== null) {
+    defsContent.push(dm[1]);
+  }
+
+  // 3. Strip defs and orphaned xlink:href uses from the remaining content
+  var content = innerContent.replace(/<defs[^>]*>[\s\S]*?<\/defs>/gi, '').trim();
+  content = content.replace(/<use\b[^>]*xlink:href="#image[^"]*"[^>]*\/>/g, '');
+
+  // 4. Clean up defs content (remove raw base64 images that we replaced with linked ones)
+  var rawDefs = defsContent.join('\n');
+  rawDefs = rawDefs.replace(/<image\b[^>]*xlink:href="data:image[^"]*"[^>]*\/>/g, '');
+  var cleanDefs = rawDefs.trim() ? '<defs>\n' + rawDefs.trim() + '\n</defs>' : '';
+
+  return { defs: cleanDefs, content: content };
+}
+
+function safeFileName(name, index) {
+  return "img_"+index+"_"+name.replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,40)+".png";
+}
+
+function fixMissingFillNone(svgStr) {
+  // SVG spec: default fill is black. Figma sometimes omits fill="none" on stroke-only
+  // shapes. Illustrator applies the black default literally, creating unwanted fills.
+  // Fix: add fill="none" to any shape element that has a stroke but no fill attribute.
+  var shapeRe = /(<(?:path|rect|circle|ellipse|polygon|polyline|line)\b)((?:[^>'"]*|'[^']*'|"[^"]*")*>)/g;
+  return svgStr.replace(shapeRe, function(match, tag, rest) {
+    if (rest.indexOf('fill=') !== -1) return match;
+    if (rest.indexOf('stroke=') === -1) return match;
+    if (rest.indexOf('stroke="none"') !== -1) return match;
+    return tag + ' fill="none"' + rest;
+  });
+}
+
+async function processNode(node, frameIndex, config) {
+  var frameAbs = node.absoluteBoundingBox;
+  var maskClipIdx = 0;
+
+  // Unconditionally clone the node so we can safely mutate it (rename text layers)
+  // without creating unexpected UNDO history in the user's active document.
+  var exportNode = node.clone();
+  var isCloned = true;
+
+  // Move to the temporary backstage page if provided, to prevent "flashing" on the user's canvas.
+  if (config.tempPage) {
+    config.tempPage.appendChild(exportNode);
+    // Maintain absolute position relative to original for metadata consistency
+    exportNode.x = node.x;
+    exportNode.y = node.y;
+  }
+
+  // Guarantee 100% unique names for text and raster layers so SVG ids never clash
+  // and metadata/images map perfectly to the correct object in Illustrator.
+  var rasterMapping = [];
+  var rCounter = 0;
+  function prepareNamesSync(orig, clone) {
+    if (config && config.stripHidden && orig.visible === false) return;
+    if (orig.type === "TEXT" && clone.type === "TEXT") {
+      var base = orig.name.replace(/[^a-zA-Z0-9_$]/g, "_");
+      clone.name = "TID_" + orig.id.replace(/:/g, "_") + "__" + base;
+    } else if (shouldRasterize(orig)) {
+      var rId = "RID_" + (rCounter++);
+      clone.name = rId;
+      rasterMapping.push({ origNode: orig, svgId: rId });
+      return; 
+    }
+    if ("children" in orig && "children" in clone && orig.children.length === clone.children.length) {
+      for (var i = 0; i < orig.children.length; i++) {
+        if (clone.children[i]) prepareNamesSync(orig.children[i], clone.children[i]);
+      }
+    }
+  }
+  prepareNamesSync(node, exportNode);
+
+  if (config.outlineStrokes) {
+    function detachAndOutline(n) {
+      if (n.type === "INSTANCE") {
+        try { n = n.detachInstance(); } catch(e) {}
+      }
+      
+      if ("children" in n) {
+        var children = n.children.slice();
+        for (var i = 0; i < children.length; i++) {
+          detachAndOutline(children[i]);
+        }
+      }
+
+      var outlineableTypes = ["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "LINE", "BOOLEAN_OPERATION"];
+      if (outlineableTypes.indexOf(n.type) !== -1) {
+        if ("strokes" in n && n.strokes && n.strokes.length > 0) {
+          try {
+            if (typeof n.outlineStroke === "function") {
+              var oldX = n.x;
+              var oldY = n.y;
+              var outlined = n.outlineStroke();
+              
+              if (outlined) {
+                // Determine original node's true index perfectly in the layer stack
+                if (n.parent) {
+                  try {
+                    var index = n.parent.children.indexOf(n);
+                    if (index !== -1) {
+                      n.parent.insertChild(index + 1, outlined);
+                    } else if (outlined.parent !== n.parent) {
+                      n.parent.appendChild(outlined);
+                    }
+                  } catch(e) {
+                    if (outlined.parent !== n.parent) n.parent.appendChild(outlined);
+                  }
+                  
+                  // Inherit AutoLayout sizing constraints (Fill Container, etc.)
+                  try { if ("layoutAlign" in n) outlined.layoutAlign = n.layoutAlign; } catch(e){}
+                  try { if ("layoutGrow" in n) outlined.layoutGrow = n.layoutGrow; } catch(e){}
+
+                  // Restore identical layout absolute constraints for visual alignment
+                  try { outlined.x = oldX; outlined.y = oldY; } catch(e){}
+                }
+                
+                // Inherit name for SVG parsing algorithms
+                outlined.name = n.name + "_stroke";
+
+                // Neutralize the original stroke so it doesn't double-layer
+                n.strokes = [];
+                if (!n.fills || n.fills.length === 0) {
+                  n.visible = false; // AutoLayout will natively collapse it
+                }
+              }
+            }
+          } catch(e) {}
+        }
+      }
+      return n;
+    }
+    
+    exportNode = detachAndOutline(exportNode);
+  }
+
+  var svgBytes = await exportNode.exportAsync({
+    format: "SVG", 
+    svgOutlineText: !!config.outlineText, 
+    svgIdAttribute: true, 
+    svgSimplifyStroke: false, 
+  });
+  
+  var svgString = bytesToString(svgBytes);
+  
+  // Extract metadata for JSX (no longer injected into SVG)
+  var metaResult = injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
+  svgString = metaResult.svgString;
+  var textMetaList = metaResult.metaList;
+  svgString = applyAllTags(svgString, node);
+  svgString = fixMissingFillNone(svgString);
+
+  if (isCloned) {
+    exportNode.remove();
+  }
+
+  var imageFiles = [], rasterCount = 0;
+
+  var maskNodes = []; // track {x,y,w,h,href} for mask conversion
+
+  for (var ri = 0; ri < rasterMapping.length; ri++) {
+    var rNode = rasterMapping[ri].origNode;
+    var rSvgId = rasterMapping[ri].svgId;
+    var abs = rNode.absoluteBoundingBox;
+    if (!abs || !frameAbs) continue;
+    var x = Math.round(abs.x - frameAbs.x);
+    var y = Math.round(abs.y - frameAbs.y);
+    var w = Math.round(abs.width);
+    var h = Math.round(abs.height);
+
+    try {
+      // Intelligent DPI Scaling based on requested output resolution
+      var baseScale = (config.imageDpi || 300) / 72;
+      var targetScale = baseScale * (config.frameScaleFactor || 1);
+      
+      var pngBytes = await rNode.exportAsync({format:"PNG",constraint:{type:"SCALE",value:targetScale}});
+      var pngBase64 = toBase64(pngBytes);
+      var fileName = safeFileName(rNode.name, frameIndex*100+ri);
+      var imgPath = "images/"+fileName;
+
+      var before = svgString;
+      var result = spliceLinkedImage(svgString, rSvgId, x, y, w, h, imgPath);
+      if (result !== null) {
+        svgString = result;
+        if (svgString !== before) {
+          imageFiles.push({fileName:fileName,pngBase64:pngBase64});
+          rasterCount++;
+          // Record original coords for mask conversion
+          maskNodes.push({x:x, y:y, w:w, h:h, href:imgPath});
+        }
+      } else if (rNode.parent && rNode.parent.name) {
+        var imgTag = '<g id="'+rSvgId+'" transform="translate('+x+','+y+')">' +
+          '<image x="0" y="0" width="'+w+'" height="'+h+
+          '" preserveAspectRatio="none" xlink:href="'+imgPath+'"/></g>';
+        var epid = escapeRegex(rNode.parent.name);
+        var pgRe = new RegExp('<g\\b[^>]*\\bid="'+epid+'"[^>]*>');
+        var pgMatch = svgString.match(pgRe);
+        if (pgMatch) {
+          svgString = svgString.replace(pgRe, pgMatch[0]+"\n"+imgTag);
+          imageFiles.push({fileName:fileName,pngBase64:pngBase64}); rasterCount++;
+        }
+      }
+    } catch(e) {}
+
+    await new Promise(function(r){setTimeout(r,50);});
+  }
+
+  function getMaskShapeBounds(shapeStr) {
+    if (!shapeStr) return null;
+    var cxM = shapeStr.match(/\bcx="([^"]+)"/), cyM = shapeStr.match(/\bcy="([^"]+)"/), rM = shapeStr.match(/\br="([^"]+)"/);
+    if (cxM && cyM && rM) {
+      var cx = parseFloat(cxM[1]), cy = parseFloat(cyM[1]), r = parseFloat(rM[1]);
+      if (r > 0) return { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
+    }
+    var xM = shapeStr.match(/\bx="([^"]+)"/), yM = shapeStr.match(/\by="([^"]+)"/), wM = shapeStr.match(/\bwidth="([^"]+)"/), hM = shapeStr.match(/\bheight="([^"]+)"/);
+    if (xM && yM && wM && hM) {
+      return { x: parseFloat(xM[1]), y: parseFloat(yM[1]), w: parseFloat(wM[1]), h: parseFloat(hM[1]) };
+    }
+    return null;
+  }
+
+  var processedMaskIds = [];
+  var searchFrom = 0;
+  while (true) {
+    var mIdx = svgString.indexOf('<g mask="url(#', searchFrom);
+    if (mIdx === -1) break;
+    var mEnd = findClosingG(svgString, mIdx);
+    if (mEnd <= mIdx) { searchFrom = mIdx + 1; continue; }
+    var maskContent = svgString.slice(mIdx, mEnd);
+
+    // Must contain a linked image
+    var imgHrefMatch = maskContent.match(/xlink:href="(images\/[^"]+)"/);
+    if (!imgHrefMatch) { searchFrom = mEnd; continue; }
+    var href = imgHrefMatch[1];
+
+    // Get image dimensions
+    var imgTagMatch = maskContent.match(/<image\b[^>]*\/>/);
+    if (!imgTagMatch) { searchFrom = mEnd; continue; }
+    var iw = parseFloat((imgTagMatch[0].match(/width="([^"]+)"/) || [0,0])[1]);
+    var ih = parseFloat((imgTagMatch[0].match(/height="([^"]+)"/) || [0,0])[1]);
+
+    // Extract the mask ID from the <g mask="url(#maskId)"> attribute
+    var maskRefMatch = maskContent.match(/^<g[^>]*mask="url\(#([^)]+)\)"/);
+    if (!maskRefMatch) { searchFrom = mEnd; continue; }
+    var maskId = maskRefMatch[1];
+
+    // Look up the <mask id="maskId"> definition and extract its shape content
+    var maskDefRe = new RegExp('<mask\\b[^>]*\\bid="' + escapeRegex(maskId) + '"[^>]*>([\\s\\S]*?)<\\/mask>');
+    var maskDefMatch = svgString.match(maskDefRe);
+
+    // Extract position and dimensions directly from the transformed <g> or <image> tag inside maskContent
+    var tagGMatch = maskContent.match(/<g\b[^>]*transform="translate\(([^,)]+)[,\s]+([^)]+)\)"/);
+    var tagImgMatch = maskContent.match(/<image\b([^>]*)\/>/);
+
+    var ix = 0, iy = 0, iwReal = iw, ihReal = ih;
+
+    if (tagGMatch) {
+      ix = parseFloat(tagGMatch[1]);
+      iy = parseFloat(tagGMatch[2]);
+    }
+    if (tagImgMatch) {
+      var attrs = tagImgMatch[1];
+      var wM = attrs.match(/\bwidth="([^"]+)"/);
+      var hM = attrs.match(/\bheight="([^"]+)"/);
+      if (wM && parseFloat(wM[1]) > 0) iwReal = parseFloat(wM[1]);
+      if (hM && parseFloat(hM[1]) > 0) ihReal = parseFloat(hM[1]);
+    }
+
+    // Fallback to maskNodes lookup if needed
+    if (ix === 0 && iy === 0) {
+      for (var ni = 0; ni < maskNodes.length; ni++) {
+        if (maskNodes[ni].href === href) { 
+          ix = maskNodes[ni].x; 
+          iy = maskNodes[ni].y; 
+          if (iwReal === 0 || iwReal === iw) iwReal = maskNodes[ni].w;
+          if (ihReal === 0 || ihReal === ih) ihReal = maskNodes[ni].h;
+          break; 
+        }
+      }
+    }
+
+    var clipId = 'maskclip_' + maskClipIdx++;
+    var clipShapeContent;
+
+    if (maskDefMatch && maskDefMatch[1].trim()) {
+      // Use the actual mask shape geometry (circle, path, ellipse, etc.)
+      // Coordinates are already in frame-relative space from Figma's SVG export
+      clipShapeContent = maskDefMatch[1].trim();
+      processedMaskIds.push(maskId);
+    } else {
+      // Fallback: use image bounds as a rect (edge case safety net)
+      clipShapeContent = '<rect x="' + ix + '" y="' + iy + '" width="' + iwReal + '" height="' + ihReal + '"/>';
+    }
+
+    // Build replacement: 
+    // 1. Outer <g> applies the clipPath in absolute frame space (no transform = no double-offset).
+    // 2. Inner <g> translates the image (Illustrator requires a translate transform for correct image positioning).
+    // 3. Image uses iwReal/ihReal aligned to mask bounds.
+    var replacement =
+      '<defs><clipPath id="' + clipId + '">' + clipShapeContent + '</clipPath></defs>' +
+      '<g clip-path="url(#' + clipId + ')">' +
+      '<g transform="translate(' + ix + ',' + iy + ')">' +
+      '<image x="0" y="0" width="' + iwReal + '" height="' + ihReal +
+      '" preserveAspectRatio="none" xlink:href="' + href + '"/></g></g>';
+    svgString = svgString.slice(0, mIdx) + replacement + svgString.slice(mEnd);
+    searchFrom = mIdx + replacement.length;
+  }
+
+  // Clean up orphaned <mask> definitions that were converted to <clipPath>
+  for (var mi = 0; mi < processedMaskIds.length; mi++) {
+    var orphanRe = new RegExp('<mask\\b[^>]*\\bid="' + escapeRegex(processedMaskIds[mi]) + '"[^>]*>[\\s\\S]*?<\\/mask>\\s*');
+    svgString = svgString.replace(orphanRe, '');
+  }
+
+  return { svgString: svgString, imageFiles: imageFiles, rasterCount: rasterCount, textMeta: textMetaList || [] };
+}
+
+figma.ui.onmessage = async function(msg) {
+  if (msg.type === "resize") {
+    figma.ui.resize(msg.width, msg.height);
+    return;
+  }
+  if (msg.type === "export-selected") {
+    var nodes = figma.currentPage.selection.filter(function(n) {
+      return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
+    });
+    if (nodes.length === 0) {
+      figma.ui.postMessage({type:"error",message:"Select at least one Frame, Group, Component, or Instance."});
+      return;
+    }
+    try {
+      var validNodes = [];
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].absoluteBoundingBox) validNodes.push(nodes[i]);
+      }
+      nodes = validNodes;
+
+      // Sort nodes top-down, left-to-right
+      nodes.sort(function(a, b) {
+        var aBox = a.absoluteBoundingBox, bBox = b.absoluteBoundingBox;
+        if (Math.abs(aBox.y - bBox.y) < 10) return aBox.x - bBox.x;
+        return aBox.y - bBox.y;
+      });
+
+      var targetWidthPoints = 11 * 72;
+      if (msg.scaleMode === "fixed") {
+          var widthVal = parseFloat(msg.widthVal) || 11;
+          if (msg.widthUnit === "inch") targetWidthPoints = widthVal * 72;
+          else if (msg.widthUnit === "cm") targetWidthPoints = widthVal * 28.34645;
+          else if (msg.widthUnit === "mm") targetWidthPoints = widthVal * 2.83464;
+          else if (msg.widthUnit === "scale") {
+            // Special Case: "Multiplier" mode. We need the first node's width to establish a baseline if we want to use the generic loop logic
+            // but cleaner to just use the multiplier directly in the factor calculation later.
+            targetWidthPoints = (nodes[0] ? nodes[0].width : 1) * widthVal;
+          }
+      }
+      var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72); 
+      var requestedFramesPerRow = parseInt(msg.framesPerRow) || 5;
+
+      // Smart Aspect Ratio Multi-Part Guard: Prevent Illustrator 'Artboard Out of Bounds' errors
+      var MAX_IL_CANVAS_WIDTH = 14000;
+      
+      var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72);
+      var requestedFramesPerRow = parseInt(msg.framesPerRow) || 5;
+
+      // Estimate average frame width & height
+      var sumW = 0, sumH = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        var s = (msg.scaleMode === "fixed") ? (targetWidthPoints / nodes[i].width) : 1.0;
+        sumW += Math.round(nodes[i].width * s);
+        sumH += Math.round(nodes[i].height * s);
+      }
+      var avgW = (sumW / nodes.length) + gap;
+      var avgH = (sumH / nodes.length) + gap;
+
+      var framesPerRow = requestedFramesPerRow;
+      
+      // Calculate max capacity for a safe-canvas boundary
+      var maxSafeCols = Math.max(1, Math.floor(MAX_IL_CANVAS_WIDTH / avgW));
+      var maxSafeRows = Math.max(1, Math.floor(MAX_IL_CANVAS_WIDTH / avgH));
+      framesPerRow = Math.min(framesPerRow, maxSafeCols);
+      var maxFramesPerChunk = Math.max(1, framesPerRow * maxSafeRows);
+      
+      // Segment nodes into chunks
+      var nodeChunks = [];
+      for (var i = 0; i < nodes.length; i += maxFramesPerChunk) {
+        nodeChunks.push(nodes.slice(i, i + maxFramesPerChunk));
+      }
+
+      var pageName = figma.currentPage.name.replace(/[^a-zA-Z0-9_\s-]/g,"").replace(/\s+/g,"_") || "export";
+      var modeSuffix = (msg.colorMode === "CMYK") ? "_CMYK" : "_RGB";
+      pageName = pageName + modeSuffix;
+      
+      figma.ui.postMessage({ type: "export-init", folderName: pageName });
+
+      var activeFonts = {};
+      var missingFonts = [];
+      var tempPage = figma.createPage();
+      tempPage.name = "[Temp] Illustrator Export";
+
+      var globalNodeIndex = 0;
+
+      for (var c = 0; c < nodeChunks.length; c++) {
+        var chunkNodes = nodeChunks[c];
+        
+        // Calculate grid coords for THIS chunk
+        var gridCoords = [];
+        var currentRowMaxH = 0;
+        var currentY = 0;
+        var currentX = 0;
+        
+        for (var i = 0; i < chunkNodes.length; i++) {
+          var node = chunkNodes[i];
+          var frameScaleFactor = (msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
+          var scaledW = Math.round(node.width * frameScaleFactor);
+          var scaledH = Math.round(node.height * frameScaleFactor);
+
+          var col = i % framesPerRow;
+          if (col === 0) {
+            if (i > 0) currentY += currentRowMaxH + gap;
+            currentX = 0;
+            currentRowMaxH = 0;
+          } else {
+            currentX += Math.round(chunkNodes[i-1].width * ((msg.scaleMode === "fixed") ? (targetWidthPoints / chunkNodes[i-1].width) : 1.0)) + gap;
+          }
+          if (scaledH > currentRowMaxH) { currentRowMaxH = scaledH; }
+          gridCoords.push({ x: currentX, y: currentY, scale: frameScaleFactor });
+        }
+        
+        var totalW = 0;
+        for (var k = 0; k < gridCoords.length; k++) {
+          var rightEdge = gridCoords[k].x + (chunkNodes[k].width * gridCoords[k].scale);
+          if (rightEdge > totalW) totalW = rightEdge;
+        }
+        var totalH = currentY + currentRowMaxH;
+
+        var chunkFileName = pageName + (nodeChunks.length > 1 ? ("_Part" + (c+1)) : "") + ".svg";
+        
+        figma.ui.postMessage({
+          type:"export-chunk-start", 
+          totalW: Math.round(totalW), 
+          totalH: Math.round(totalH), 
+          fileName: chunkFileName,
+          scaleFactor: chunkNodes[0] ? ((msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(chunkNodes[0].width)) : 1.0) : 1
+        });
+        
+        for (var i = 0; i < chunkNodes.length; i++) {
+          var node = chunkNodes[i];
+          globalNodeIndex++;
+          figma.ui.postMessage({
+            type: "progress", 
+            current: globalNodeIndex, 
+            total: nodes.length, 
+            message: "Segment text & vectors (" + globalNodeIndex + "/" + nodes.length + ")" 
+          });
+          
+          var coords = gridCoords[i];
+          var frameScaleFactor = coords.scale;
+
+          // Font scanning
+          var textNodesInFrame = [];
+          collectTextNodes(node, textNodesInFrame, {stripHidden: msg.stripHidden});
+          for (var tn = 0; tn < textNodesInFrame.length; tn++) {
+            var txt = textNodesInFrame[tn];
+            if (txt.fontName !== figma.mixed) {
+              var fKey = txt.fontName.family + " " + txt.fontName.style;
+              activeFonts[fKey] = true;
+            }
+            if (txt.hasMissingFont) {
+              missingFonts.push(txt.name + " (in " + node.name + ")");
+            }
+          }
+
+          var processed = await processNode(node, i, {
+            outlineText: msg.outlineText,
+            outlineStrokes: msg.outlineStrokes,
+            stripHidden: msg.stripHidden,
+            imageDpi: msg.imageDpi,
+            frameScaleFactor: frameScaleFactor,
+            tempPage: tempPage
+          });
+          var parts = extractSvgParts(processed.svgString);
+          var safeId = "FRAME__" + node.name.replace(/[^a-zA-Z0-9_-]/g,"_");
+
+          figma.ui.postMessage({
+            type:"frame-data", index:i,
+            safeId:safeId,
+            offsetX: Math.round(coords.x), // Clean top-left bound calculation
+            offsetY: Math.round(coords.y), // Clean top-left bound calculation
+            frameW:Math.round(node.width),
+            frameH:Math.round(node.height),
+            defs:parts.defs,
+            content:parts.content,
+            imageFiles:processed.imageFiles,
+            textMeta:processed.textMeta || [],
+            scaleFactor:frameScaleFactor,
+            frameWidth:Math.round(node.width),
+            frameHeight:Math.round(node.height)
+          });
+
+          processed = null;
+          await new Promise(function(r){setTimeout(r, 50);});
+        }
+        
+        // Finalize this segmented Chunk into the Zip
+        figma.ui.postMessage({type:"export-chunk-end"});
+      }
+
+      // Cleanup backstage page
+      tempPage.remove();
+
+      var fontList = Object.keys(activeFonts).sort();
+      var fontManifest = "FONT MANIFEST - " + pageName + "\n";
+      fontManifest += "========================================\n\n";
+      fontManifest += "USED FONTS:\n";
+      if (fontList.length === 0) fontManifest += "- No text layers found.\n";
+      for (var fl = 0; fl < fontList.length; fl++) {
+        fontManifest += "- " + fontList[fl] + "\n";
+      }
+      
+      if (missingFonts.length > 0) {
+        fontManifest += "\n!!! WARNING: MISSING FONTS DETECTED !!!\n";
+        fontManifest += "Illustrator will substitute these fonts unless they are installed:\n";
+        for (var mf = 0; mf < missingFonts.length; mf++) {
+           fontManifest += "- " + missingFonts[mf] + "\n";
+        }
+      }
+
+      figma.ui.postMessage({type:"status", message:"Finalizing ZIP package..."});
+      figma.ui.postMessage({
+        type: "export-complete", 
+        fontManifest: fontManifest,
+        hasMissingFonts: missingFonts.length > 0,
+        frameCount: nodes.length
+      });
+    } catch(err) {
+      figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});
+    }
+  }
+  if (msg.type==="close") figma.closePlugin();
+};
+
+function updateSelection() {
+  var sel = figma.currentPage.selection;
+  var validSel = sel.filter(function(n) {
+    return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
+  });
+  figma.ui.postMessage({
+    type: "selection",
+    count: validSel.length,
+    names: validSel.slice(0, 3).map(function(n) { return n.name; })
+  });
+}
+
+// Listen for selection changes
+figma.on("selectionchange", updateSelection);
+
+// Initial call
+updateSelection();
+
