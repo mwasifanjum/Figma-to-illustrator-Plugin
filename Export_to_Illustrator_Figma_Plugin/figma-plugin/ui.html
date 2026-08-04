@@ -1172,9 +1172,14 @@ function processGroup(group, doc) {
             for (var fj = 1; fj < tfList.length; fj++) {
                 var srcTf = tfList[fj];
                 try {
-                    if (Math.abs(lastTopTf - srcTf.top) > 5) {
+                    var topDiff = Math.abs(lastTopTf - srcTf.top);
+                    if (topDiff > 5) {
+                        var estLineHeight = (tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE);
+                        var newlinesCount = Math.max(1, Math.round(topDiff / estLineHeight));
                         var insPt2 = targetTf.textRange.insertionPoints[targetTf.textRange.insertionPoints.length - 1];
-                        insPt2.contents = "\r";
+                        var breaks = "";
+                        for (var b = 0; b < newlinesCount; b++) breaks += "\r";
+                        insPt2.contents = breaks;
                     }
                     lastTopTf = srcTf.top;
                     moveTextPreservingColor(srcTf, targetTf);
@@ -1324,14 +1329,12 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             boxWidth += 40;
         }
 
-        // Anchor logic
-        // We anchor the box using the single pointFrame's un-wrapped metrics
-        // because its geometry explicitly mirrors the SVG text-anchor insertion point.
+        // We anchor the box using the true visual width (which accounts for merged fragments).
         if (meta.a === "RIGHT") {
-            var anchorPointX = pointFrame.left + safeNumber(pointFrame.width);
+            var anchorPointX = actualLeft + actualWidth;
             boxLeft = anchorPointX - boxWidth;
         } else if (meta.a === "CENTER") {
-            var anchorPointX = pointFrame.left + (safeNumber(pointFrame.width) / 2);
+            var anchorPointX = actualLeft + (actualWidth / 2);
             boxLeft = anchorPointX - (boxWidth / 2);
         } else {
             boxLeft = actualLeft;
@@ -1422,7 +1425,7 @@ function applyParagraphJustification(textFrame, meta) {
     } else {
         if (align === "CENTER") just = Justification.CENTER;
         if (align === "RIGHT") just = Justification.RIGHT;
-        if (align === "JUSTIFIED") just = Justification.FULLJUSTIFY;
+        if (align === "JUSTIFIED") just = Justification.FULLJUSTIFYLASTLINELEFT;
     }
     
     try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
@@ -1430,6 +1433,7 @@ function applyParagraphJustification(textFrame, meta) {
         for (var i = 0; i < textFrame.paragraphs.length; i++) {
             var p = textFrame.paragraphs[i];
             p.paragraphAttributes.justification = just; 
+            p.paragraphAttributes.hyphenation = false; // Fix: Disable hyphenation globally
             // Universal Paragraph Spacing Fix
             if (meta.ps > 0) {
                 p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
@@ -1439,11 +1443,31 @@ function applyParagraphJustification(textFrame, meta) {
 
     // Universal Leading & Tracking Fix: Enforce Figma's specific typography
     if (meta.lh > 0 || meta.ls !== 0) {
+        var lh = meta.lh > 0 ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
         try {
             var charAttr = textFrame.textRange.characterAttributes;
-            if (meta.lh > 0) charAttr.leading = meta.lh * GLOBAL_FIGMA_SCALE;
+            if (lh > 0) charAttr.leading = lh;
             if (meta.ls !== 0) charAttr.tracking = meta.ls; // Tracking is EM-based (size independent)
-        } catch(e) {}
+        } catch(e) {
+            // Mixed styles throw errors on unified characterAttributes assignment. Fallback to words/characters.
+            try {
+                for (var i = 0; i < textFrame.words.length; i++) {
+                    var wAttr = textFrame.words[i].characterAttributes;
+                    try {
+                        if (lh > 0) wAttr.leading = lh;
+                        if (meta.ls !== 0) wAttr.tracking = meta.ls;
+                    } catch(we) {
+                        for (var c = 0; c < textFrame.words[i].characters.length; c++) {
+                            try {
+                                var cAttr = textFrame.words[i].characters[c].characterAttributes;
+                                if (lh > 0) cAttr.leading = lh;
+                                if (meta.ls !== 0) cAttr.tracking = meta.ls;
+                            } catch(ce) {}
+                        }
+                    }
+                }
+            } catch(e2) {}
+        }
     }
 }
 
@@ -1454,6 +1478,46 @@ function applyVerticalAlignment(textFrame, vAlign) {
         if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
         if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
         textFrame.textPath.areaTypeOptions.verticalJustification = vj;
+        
+        // --- WORKAROUND: Force Illustrator to apply the alignment ---
+        // Since AreaTypeOptions changes don't visually apply until manual interaction,
+        // we use an Action script to trigger the "Area Type Options" recalculation.
+        var actionStr = [
+            "/version 3",
+            "/name [ 10",
+            "    54656d70416374696f6e",
+            "]",
+            "/isOpen 1",
+            "/actionCount 1",
+            "/action-1 {",
+            "    /name [ 9",
+            "        54656d70416c69676e",
+            "    ]",
+            "    /keyIndex 0",
+            "    /colorIndex 0",
+            "    /isOpen 1",
+            "    /eventCount 1",
+            "    /event-1 {",
+            "        /useRulersIn1stQuadrant 0",
+            "        /internalName (adobe_frameAlignment)",
+            "        /localizedName [ 27",
+            "            417265612054657874204672616d65416c69676e6d656e74",
+            "        ]",
+            "        /isOpen 0",
+            "        /isOn 1",
+            "        /hasDialog 0",
+            "        /parameterCount 0",
+            "    }",
+            "}"
+        ].join("\n");
+        var f = new File(Folder.temp + '/TempAlignAction.aia');
+        f.open('w');
+        f.write(actionStr);
+        f.close();
+        app.loadAction(f);
+        app.doScript("TempAlign", "TempAction");
+        app.unloadAction("TempAction", "");
+        f.remove();
     } catch(e) {}
 }
 

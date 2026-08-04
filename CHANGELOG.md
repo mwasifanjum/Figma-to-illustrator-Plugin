@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.11] - 2026-08-04
+
+### Fixed
+- **ExtendScript Text Color Preservation**: Fixed issue where text fill colors (white, custom colors) reverted to default black during text frame moves and style applications. Implemented per-character deep color cloning (`saveColors`/`restoreColors`) that protects all character colors across `.move()` and `applyTo()` calls.
+- **Character Style Naming**: Fixed Character Styles panel showing placeholder `ArialMT 5.04pt` names. Style names are now generated from Figma metadata (`meta.ff` & `meta.fs`), producing clean names like `Reddit Sans Condensed Bold 38pt` and `Pramukh Rounded Variable Bold 10.3pt`.
+- **Merged Frame Metadata Lookup (`[ID]__MULTICOLOR__`)**: Fixed bracket naming syntax on merged text frames (`[ID]__MULTICOLOR__`) so `findMeta()` successfully matches metadata. This restores strict Figma line-height (`meta.lh`) overrides and resolves text line squishing/overlapping.
+- **Area Text Box Padding**: Added 50pt vertical padding to `rebuildAsAreaText` to prevent text overset (`[+]` red icon) when Figma fixed-height bounds differ from Illustrator leading.
+
 ## [2.9.10] - 2026-08-03
 
 ### Fixed

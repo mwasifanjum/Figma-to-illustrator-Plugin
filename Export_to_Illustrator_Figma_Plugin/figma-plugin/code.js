@@ -258,7 +258,18 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     var autoResize = "";
     try { if (tn.textAutoResize) autoResize = tn.textAutoResize; } catch(e) {}
     var chars = tn.characters || "";
-    var isPoint = (autoResize === "WIDTH_AND_HEIGHT") || (chars.indexOf("\n") === -1 && chars.length <= 45);
+    
+    var estLh = lineHeight > 0 ? lineHeight : (fontSize * 1.25);
+    var isSingleLine = (abs.height <= estLh * 1.5);
+    
+    var isPoint = false;
+    if (autoResize === "WIDTH_AND_HEIGHT") {
+        isPoint = true;
+    } else if (isSingleLine && chars.indexOf("\n") === -1) {
+        // If the text is rendered as a single line and has no explicit line breaks, 
+        // ALWAYS treat it as Point Text to prevent overset text or unwanted wrapping.
+        isPoint = true;
+    }
 
     metaList.push({
       k: key,
