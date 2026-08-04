@@ -1320,21 +1320,10 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         try { pointFrame.move(pointFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
         try { pointFrame.remove(); } catch(eRemove) {}
         
-        // Use the exact Figma text (with correct line breaks) instead of the
-        // reconstructed text from fragmented SVG merging.
-        if (meta && meta.chars && meta.chars.length > 0) {
-            var figmaText = meta.chars.replace(/\n/g, "\r");
-            logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
-            try {
-                areaFrame.contents = figmaText;
-                // Re-apply the fill color to all characters
-                if (savedFillColor) {
-                    for (var rc = 0; rc < areaFrame.textRange.characters.length; rc++) {
-                        try { areaFrame.textRange.characters[rc].characterAttributes.fillColor = savedFillColor; } catch(e) {}
-                    }
-                }
-            } catch(eChars) { logMsg("    rebuildAsAreaText chars ERROR: " + eChars.message); }
-        }
+        // Removed areaFrame.contents = figmaText overwrite.
+        // Natively moving the text ranges via srcTf.textRange.move(destTf) preserves 
+        // ALL font sizing, families, and colors exactly as imported from SVG, 
+        // meaning we don't have to fight Illustrator's buggy CharacterAttributes.size API.
         
         if (meta) {
             applyParagraphJustification(areaFrame, meta);
