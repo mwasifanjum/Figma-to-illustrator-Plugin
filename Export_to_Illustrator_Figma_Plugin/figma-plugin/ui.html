@@ -1312,9 +1312,14 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         
         moveTextPreservingColor(pointFrame, areaFrame);
         
-        // Save the fill color from the SVG-imported text before replacing content
-        var savedFillColor = null;
-        try { savedFillColor = cloneColor(areaFrame.textRange.characters[0].characterAttributes.fillColor); } catch(e) {}
+        // Save the fill colors from the SVG-imported text before replacing content
+        var savedCharColors = [];
+        try {
+            var origChars = areaFrame.textRange.characters;
+            for (var sc = 0; sc < origChars.length; sc++) {
+                savedCharColors.push(cloneColor(origChars[sc].characterAttributes.fillColor));
+            }
+        } catch(e) {}
         
         try { pointFrame.locked = false; } catch(eL) {}
         try { pointFrame.move(pointFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
@@ -1327,10 +1332,15 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
             try {
                 areaFrame.contents = figmaText;
-                // Re-apply the fill color to all characters
-                if (savedFillColor) {
-                    for (var rc = 0; rc < areaFrame.textRange.characters.length; rc++) {
-                        try { areaFrame.textRange.characters[rc].characterAttributes.fillColor = savedFillColor; } catch(e) {}
+                // Re-apply fill colors to all characters to preserve multi-colored text
+                if (savedCharColors && savedCharColors.length > 0) {
+                    var newChars = areaFrame.textRange.characters;
+                    var lastColor = savedCharColors[savedCharColors.length - 1];
+                    for (var rc = 0; rc < newChars.length; rc++) {
+                        var cColor = (rc < savedCharColors.length) ? savedCharColors[rc] : lastColor;
+                        if (cColor) {
+                            try { newChars[rc].characterAttributes.fillColor = cColor; } catch(e) {}
+                        }
                     }
                 }
             } catch(eChars) { logMsg("    rebuildAsAreaText chars ERROR: " + eChars.message); }
