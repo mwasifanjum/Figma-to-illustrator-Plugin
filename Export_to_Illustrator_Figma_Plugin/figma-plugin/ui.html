@@ -1209,6 +1209,9 @@ function moveTextPreservingColor(srcTf, destTf) {
     try { srcLen = srcTf.textRange.characters.length; } catch(e) {}
     
     var oldColors = [];
+    var oldContents = "";
+    try { oldContents = srcTf.contents; } catch(e) {}
+    
     for (var i = 0; i < srcLen; i++) {
         var c = null;
         try { c = cloneColor(srcTf.textRange.characters[i].characterAttributes.fillColor); } catch(e) {}
@@ -1218,7 +1221,16 @@ function moveTextPreservingColor(srcTf, destTf) {
     var lenBefore = 0;
     try { lenBefore = destTf.textRange.characters.length; } catch(e) {}
     
-    srcTf.textRange.move(destTf, ElementPlacement.PLACEATEND);
+    try {
+        srcTf.textRange.move(destTf, ElementPlacement.PLACEATEND);
+    } catch (errMove) {
+        try {
+            var insPt = destTf.textRange.insertionPoints[destTf.textRange.insertionPoints.length - 1];
+            insPt.contents = oldContents;
+        } catch (errIns) {
+            try { destTf.contents += oldContents; } catch (errC) {}
+        }
+    }
     
     var lenAfter = 0;
     try { lenAfter = destTf.textRange.characters.length; } catch(e) {}
@@ -1387,24 +1399,34 @@ function applyParagraphJustification(textFrame, meta) {
     // Universal Leading & Tracking Fix: Enforce Figma's specific typography
     if (meta.lh > 0 || meta.ls !== 0) {
         var lh = meta.lh > 0 ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
+        var trackingInt = meta.ls !== 0 ? Math.round(meta.ls) : 0;
         try {
             var charAttr = textFrame.textRange.characterAttributes;
-            if (lh > 0) charAttr.leading = lh;
-            if (meta.ls !== 0) charAttr.tracking = meta.ls; // Tracking is EM-based (size independent)
+            if (lh > 0) {
+                charAttr.autoLeading = false;
+                charAttr.leading = lh;
+            }
+            if (trackingInt !== 0) charAttr.tracking = trackingInt;
         } catch(e) {
             // Mixed styles throw errors on unified characterAttributes assignment. Fallback to words/characters.
             try {
                 for (var i = 0; i < textFrame.words.length; i++) {
                     var wAttr = textFrame.words[i].characterAttributes;
                     try {
-                        if (lh > 0) wAttr.leading = lh;
-                        if (meta.ls !== 0) wAttr.tracking = meta.ls;
+                        if (lh > 0) {
+                            wAttr.autoLeading = false;
+                            wAttr.leading = lh;
+                        }
+                        if (trackingInt !== 0) wAttr.tracking = trackingInt;
                     } catch(we) {
                         for (var c = 0; c < textFrame.words[i].characters.length; c++) {
                             try {
                                 var cAttr = textFrame.words[i].characters[c].characterAttributes;
-                                if (lh > 0) cAttr.leading = lh;
-                                if (meta.ls !== 0) cAttr.tracking = meta.ls;
+                                if (lh > 0) {
+                                    cAttr.autoLeading = false;
+                                    cAttr.leading = lh;
+                                }
+                                if (trackingInt !== 0) cAttr.tracking = trackingInt;
                             } catch(ce) {}
                         }
                     }
@@ -1837,10 +1859,6 @@ function applyNamedStylesToAll(doc) {
             // --- Step F: Re-apply leading/tracking after charStyle (in case it reset them) ---
             if (meta) {
                 applyParagraphJustification(item, meta);
-                // Force leading as local override to fix squished lines
-                if (meta.lh > 0) {
-                    try { item.textRange.characterAttributes.leading = meta.lh * GLOBAL_FIGMA_SCALE; } catch(e) {}
-                }
             }
 
             // --- Step G: RESTORE COLORS as the very last step ---
