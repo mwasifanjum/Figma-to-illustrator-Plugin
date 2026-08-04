@@ -464,7 +464,7 @@
             var tMatch = tspanMatch;
             if (lastY !== null && y !== null) {
               var yDiff = Math.abs(y - lastY);
-              if (yDiff > estLineHeight * 1.1) {
+              if (yDiff > 2) {
                 var newlinesCount = Math.max(1, Math.round(yDiff / estLineHeight));
                 var breaks = "";
                 for (var b = 0; b < newlinesCount; b++) breaks += "&#13;";
@@ -581,14 +581,35 @@
 // Step 4: Reconstructs named styles, swatches, and Symbol Masters
 
 #target illustrator
+var _logLines = [];
+function logMsg(msg) { _logLines.push(msg); }
 
 function main() {
-    if (app.documents.length === 0) {
-        alert("Please open the exported SVG file first.");
-        return;
-    }
+    // Basic setup and config defaults
+    var doc = null;
+    var docValid = false;
+    var allGroups = [];
     
-    var doc = app.activeDocument;
+    logMsg("Script started.");
+
+    // Simple bounds check for valid config block
+    var hasConfig = false;
+    var configNode = null;
+    try {
+        if (app.documents.length === 0) {
+            alert("No active document found.\n\nPlease drag the exported SVG file into Illustrator to open it, then run this script.");
+            return;
+        }
+        
+        doc = app.activeDocument;
+        for (var i = 0; i < doc.pageItems.length; i++) {
+            if (doc.pageItems[i].typename === "GroupItem") {
+                allGroups.push(doc.pageItems[i]);
+            }
+        }
+    } catch(e) {
+        logMsg("Error initializing document: " + e.message);
+    }
 
     // ─── STEP 1: Detect CMYK Config via Filename ───
     // Color mode encoded in filename (_CMYK / _RGB suffix). Conversion deferred to
@@ -1042,16 +1063,22 @@ function processGroup(group, doc) {
         if (isValid(group.pageItems[i])) items.push(group.pageItems[i]);
     }
 
+    logMsg("Processing Group: " + (group.name || "unnamed") + " | Items: " + items.length);
+
     var allText = (items.length >= 2);
     for (var j = 0; j < items.length; j++) {
         if (items[j].typename !== "TextFrame") { allText = false; break; }
     }
+    
+    logMsg("  allText flag: " + allText);
 
     if (allText) {
+        logMsg("  -> Merging " + items.length + " text frames globally inside group");
         // Collect __STYLE__ tag from any item before merge
         var inheritedStyle = "";
         for (var jj = 0; jj < items.length; jj++) {
             try {
+                logMsg("    Frame " + jj + " contents: " + items[jj].contents.substring(0, 30));
                 var sm = (items[jj].name || "").match(/__STYLE_[A-Za-z0-9_]+/);
                 if (sm && !inheritedStyle) { inheritedStyle = sm[0]; break; }
             } catch(e) {}
@@ -1139,16 +1166,21 @@ function processGroup(group, doc) {
             if (tf.kind === TextType.AREATEXT) continue;
             
             var tfMeta = findMeta(tf.name || "", group.name || "");
+            var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
+            logMsg("  TextFrame " + fi + ": ID=" + k + " | Contents=" + tf.contents.substring(0, 30));
+            
             if (tfMeta && tfMeta.k) {
-                var k = tfMeta.k;
                 if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
                 framesByMeta[k].frames.push(tf);
+            } else {
+                framesByMeta[k] = { meta: null, frames: [tf] };
             }
         }
         
         for (var key in framesByMeta) {
             var mData = framesByMeta[key];
             var tfList = mData.frames;
+            logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
             var tMeta = mData.meta;
             
             var targetTf = tfList[0];
@@ -2141,7 +2173,21 @@ function getExactFont(ff, fs) {
     return bestFont;
 }
 
-main();
+try {
+    main();
+} catch(e) {
+    _logLines.push("CRITICAL ERROR: " + e.message + " at line " + e.line);
+} finally {
+    try {
+        var logFile = new File(Folder.desktop + "/figma_to_ai_log.txt");
+        logFile.open("w");
+        logFile.write(_logLines.join("\r\n"));
+        logFile.close();
+        alert("Debug log saved to:\n" + logFile.fsName + "\n\nPlease upload this file in the chat!");
+    } catch(err) {
+        alert("Failed to save log file to desktop.");
+    }
+}
 </script>
 </body>
 </html>
