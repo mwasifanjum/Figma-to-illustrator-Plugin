@@ -1065,119 +1065,28 @@ function processGroup(group, doc) {
 
     logMsg("Processing Group: " + (group.name || "unnamed") + " | Items: " + items.length);
 
-    var allText = (items.length >= 2);
-    for (var j = 0; j < items.length; j++) {
-        if (items[j].typename !== "TextFrame") { allText = false; break; }
-    }
+    // Group frames by their Figma metadata ID so fragments of the same text are merged
+    var frames = [];
+    collectTextFrames(group, frames);
     
-    logMsg("  allText flag: " + allText);
-
-    if (allText) {
-        logMsg("  -> Merging " + items.length + " text frames globally inside group");
-        // Collect __STYLE__ tag from any item before merge
-        var inheritedStyle = "";
-        for (var jj = 0; jj < items.length; jj++) {
-            try {
-                logMsg("    Frame " + jj + " contents: " + items[jj].contents.substring(0, 30));
-                var sm = (items[jj].name || "").match(/__STYLE_[A-Za-z0-9_]+/);
-                if (sm && !inheritedStyle) { inheritedStyle = sm[0]; break; }
-            } catch(e) {}
-        }
-
-        // Illustrator's importer may split styled text inside a `<g>` into multiple TextFrames.
-        // We sort them intuitively (top-to-bottom, then left-to-right) and merge them perfectly.
-        items.sort(function (a, b) {
-            var yDiff = b.top - a.top; 
-            if (Math.abs(yDiff) > 5) return yDiff;
-            return a.left - b.left; 
-        });
+    var framesByMeta = {};
+    for (var fi = 0; fi < frames.length; fi++) {
+        var tf = frames[fi];
+        if (tf.kind === TextType.AREATEXT) continue;
         
-        // Calculate true geometric bounds BEFORE merging, because merging text into a point-text frame 
-        // collapses paragraph origins and shifts the internal geometric boundaries!
-        var vMinX = Infinity, vMaxX = -Infinity;
-        for (var kk = 0; kk < items.length; kk++) {
-            try {
-                var gb = items[kk].geometricBounds; 
-                if (gb[0] < vMinX) vMinX = gb[0];
-                if (gb[2] > vMaxX) vMaxX = gb[2];
-            } catch(e) {}
-        }
-        var trueVisualBounds = null;
-        if (vMinX !== Infinity && vMaxX !== -Infinity) {
-            trueVisualBounds = { left: vMinX, width: vMaxX - vMinX };
-        }
-
-        var target = items[0];
-        if (target.kind === TextType.AREATEXT) return;
+        var tfMeta = findMeta(tf.name || "", group.name || "");
+        var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
+        logMsg("  TextFrame " + fi + ": ID=" + k + " | Contents=" + tf.contents.substring(0, 30));
         
-        var lastTop = target.top;
-        try { target.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { return; }
-
-        for (var k = 1; k < items.length; k++) {
-            var src = items[k];
-            if (!isValid(src)) continue;
-            try {
-                if (Math.abs(lastTop - src.top) > 5) {
-                    var insPt = target.textRange.insertionPoints[target.textRange.insertionPoints.length - 1];
-                    insPt.contents = "\r";
-                }
-                lastTop = src.top;
-                
-                // moveTextPreservingColor preserves character-level styling exactly
-                moveTextPreservingColor(src, target);
-                try { src.locked = false; } catch(eL) {}
-                try { src.move(src.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
-                try { src.remove(); } catch (eR) { }
-            } catch (e) { }
-        }
-
-        try {
-            if (inheritedStyle && (target.name || "").indexOf("__STYLE_") === -1) {
-                target.name = target.name + inheritedStyle;
-            }
-        } catch(e) {}
-        
-        var meta = findMeta(target.name || "", group.name || "");
-        if (meta && meta.pt === 1) {
-            applyParagraphJustification(target, meta);
-            try { 
-                var newName = (meta && meta.k) ? "[" + meta.k + "]" : (target.name || "");
-                target.name = newName + "__MULTICOLOR__"; 
-            } catch(e) {}
+        if (tfMeta && tfMeta.k) {
+            if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
+            framesByMeta[k].frames.push(tf);
         } else {
-            var areaFrame = rebuildAsAreaText(doc, group, target, meta, trueVisualBounds);
-            try { 
-                var newName = (meta && meta.k) ? "[" + meta.k + "]" : (areaFrame.name || "");
-                areaFrame.name = newName + "__MULTICOLOR__"; 
-            } catch(e) {}
+            framesByMeta[k] = { meta: null, frames: [tf] };
         }
-
-        if (isValid(group)) { try { group.remove(); } catch (e) { } }
+    }
         
-    } else {
-        // For groups with mixed content, or single text frames wrapped in a group
-        var frames = [];
-        collectTextFrames(group, frames);
-        
-        // Group frames by their Figma metadata ID so fragments of the same text are merged
-        var framesByMeta = {};
-        for (var fi = 0; fi < frames.length; fi++) {
-            var tf = frames[fi];
-            if (tf.kind === TextType.AREATEXT) continue;
-            
-            var tfMeta = findMeta(tf.name || "", group.name || "");
-            var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
-            logMsg("  TextFrame " + fi + ": ID=" + k + " | Contents=" + tf.contents.substring(0, 30));
-            
-            if (tfMeta && tfMeta.k) {
-                if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
-                framesByMeta[k].frames.push(tf);
-            } else {
-                framesByMeta[k] = { meta: null, frames: [tf] };
-            }
-        }
-        
-        for (var key in framesByMeta) {
+    for (var key in framesByMeta) {
             var mData = framesByMeta[key];
             var tfList = mData.frames;
             logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
@@ -1219,6 +1128,15 @@ function processGroup(group, doc) {
             if (vMinX !== Infinity && vMaxX !== -Infinity) {
                 tBounds = { left: vMinX, width: vMaxX - vMinX, height: vMaxY - vMinY };
             }
+
+            try {
+                var tRange = targetTf.textRange;
+                for (var ci = tRange.characters.length - 1; ci >= 1; ci--) {
+                    if (tRange.characters[ci].contents === " " && tRange.characters[ci-1].contents === " ") {
+                        tRange.characters[ci].remove();
+                    }
+                }
+            } catch(e) {}
 
             if (tMeta && tMeta.pt === 1) {
                 applyParagraphJustification(targetTf, tMeta);
