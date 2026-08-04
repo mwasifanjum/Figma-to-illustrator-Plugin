@@ -1865,7 +1865,13 @@ function applyNamedStylesToAll(doc) {
                 applyParagraphJustification(item, meta);
                 applyVerticalAlignment(item, meta.v);
             }
-            try { item.textRange.paragraphAttributes.hyphenation = false; } catch(eh) {}
+            try { 
+                if (item.paragraphs) {
+                    for (var pi = 0; pi < item.paragraphs.length; pi++) {
+                        item.paragraphs[pi].paragraphAttributes.hyphenation = false;
+                    }
+                }
+            } catch(eh) {}
 
             // --- Step D & E: Apply Character Styles per Segment or Frame ---
             var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
@@ -1890,7 +1896,9 @@ function applyNamedStylesToAll(doc) {
                                 var maxChar = Math.min(seg.end, item.textRange.characters.length);
                                 logMsg("      Applying segment " + sgi + " (size " + segSize + ") to chars " + seg.start + " to " + maxChar);
                                 var actuallyApplied = 0;
-                                for (var chi = seg.start; chi < maxChar; chi++) {
+                                // ALWAYS iterate backwards when applying character attributes in Illustrator!
+                                // Changing size/font causes text reflow, which silently invalidates subsequent character DOM objects in the loop.
+                                for (var chi = maxChar - 1; chi >= seg.start; chi--) {
                                     try {
                                         var cObj = item.textRange.characters[chi];
                                         if (segCharStyle) {
