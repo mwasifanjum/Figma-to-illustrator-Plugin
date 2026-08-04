@@ -1921,8 +1921,9 @@ function applyNamedStylesToAll(doc) {
                                                 try { fStyle = doc.characterStyles.getByName(fallbackStyleName); }
                                                 catch(e) { 
                                                     fStyle = doc.characterStyles.add(fallbackStyleName); 
-                                                    fStyle.characterAttributes.size = finalSize;
                                                 }
+                                                fStyle.characterAttributes.size = finalSize;
+                                                try { fStyle.characterAttributes.fillColor = cObj.characterAttributes.fillColor; } catch(eC) {}
                                                 fStyle.applyTo(cObj, false); // false = do NOT clear other overrides (preserves font)
                                             } catch(eNuke) {}
                                         }
@@ -1942,6 +1943,32 @@ function applyNamedStylesToAll(doc) {
                         }
                     }
                 }
+                
+                // PARAGRAPH-LEVEL FALLBACK:
+                // Illustrator CC frequently ignores characterAttributes.size and CharacterStyle.applyTo() 
+                // when applied character-by-character in an AreaText. Applying to paragraphs is bulletproof.
+                if (item.textRange && item.textRange.paragraphs) {
+                    var currentIdx = 0;
+                    for (var p = 0; p < item.textRange.paragraphs.length; p++) {
+                        var para = item.textRange.paragraphs[p];
+                        var pLen = para.characters.length;
+                        if (pLen > 0) {
+                            var pMid = currentIdx + Math.floor(pLen / 2);
+                            var targetSeg = null;
+                            for (var sgi = 0; sgi < meta.segments.length; sgi++) {
+                                if (pMid >= meta.segments[sgi].start && pMid < meta.segments[sgi].end) {
+                                    targetSeg = meta.segments[sgi]; break;
+                                }
+                            }
+                            var segSizeForPara = targetSeg ? targetSeg.s : meta.s;
+                            if (segSizeForPara > 0) {
+                                try { para.characterAttributes.size = parseFloat(segSizeForPara) * GLOBAL_FIGMA_SCALE; } catch(e) {}
+                            }
+                        }
+                        currentIdx += pLen;
+                    }
+                }
+                
             } else {
                 var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
                 if (charStyle) {
