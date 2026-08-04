@@ -1433,13 +1433,10 @@ function applyParagraphJustification(textFrame, meta) {
     logMsg("    applyParagraphJustification: meta.k=" + meta.k + " a=" + meta.a + " s=" + meta.s + " lh=" + meta.lh + " ls=" + meta.ls + " pt=" + meta.pt + " ff=" + meta.ff + " fs=" + meta.fs);
     var align = meta.a;
     var just = Justification.LEFT;
-    if (meta.pt === 1) {
-        just = Justification.LEFT;
-    } else {
-        if (align === "CENTER") just = Justification.CENTER;
-        if (align === "RIGHT") just = Justification.RIGHT;
-        if (align === "JUSTIFIED") just = Justification.FULLJUSTIFYLASTLINELEFT;
-    }
+    if (align === "CENTER") just = Justification.CENTER;
+    else if (align === "RIGHT") just = Justification.RIGHT;
+    else if (align === "JUSTIFIED") just = Justification.FULLJUSTIFYLASTLINELEFT;
+    else just = Justification.LEFT;
     
     try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
     try { 

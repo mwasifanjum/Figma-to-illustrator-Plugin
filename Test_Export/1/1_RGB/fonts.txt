@@ -4,3 +4,5 @@ FONT MANIFEST - 1_RGB
 USED FONTS:
 - Inter Light
 - Inter Regular
+- Plus Jakarta Sans Medium
+- Plus Jakarta Sans Regular

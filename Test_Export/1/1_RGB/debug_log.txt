@@ -1,11 +1,179 @@
 EXPORT DEBUG LOG
 ========================================
 
-Meta List Count: 11
+Meta List Count: 115
 
 [
   {
-    "k": "f0_TID_I663_5587_2_874",
+    "k": "f0_TID_663_5531",
+    "x": 114,
+    "y": 307,
+    "w": 1370,
+    "h": 392,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 190,
+    "lh": 195.6999945640564,
+    "ls": -70,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 34,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 190,
+        "lh": 195.6999945640564,
+        "ls": -70
+      }
+    ],
+    "chars": "Brand Foundation & Visual Identity"
+  },
+  {
+    "k": "f0_TID_663_5532",
+    "x": 123,
+    "y": 246,
+    "w": 936,
+    "h": 58,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 48,
+    "lh": 57.60000228881836,
+    "ls": -20,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 37,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 48,
+        "lh": 57.60000228881836,
+        "ls": -20
+      }
+    ],
+    "chars": "Orthotropic Real Estate & Consultancy"
+  },
+  {
+    "k": "f0_TID_663_5533",
+    "x": 121,
+    "y": 952,
+    "w": 195,
+    "h": 64,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 24,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "Presented By Wasif Anjum"
+  },
+  {
+    "k": "f0_TID_663_5534",
+    "x": 1615,
+    "y": 88,
+    "w": 190,
+    "h": 32,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 15,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "14 October 2025"
+  },
+  {
+    "k": "f0_TID_663_5535",
+    "x": 355,
+    "y": 952,
+    "w": 320,
+    "h": 64,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 40,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "Creative Director & Founder\nAamal Studio"
+  },
+  {
+    "k": "f0_TID_663_5536",
+    "x": 738,
+    "y": 952,
+    "w": 179,
+    "h": 64,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "Branding for Higher Purpose"
+  },
+  {
+    "k": "f1_TID_I663_5544_2_874",
     "x": 1460,
     "y": 996,
     "w": 111,
@@ -33,10 +201,10 @@ Meta List Count: 11
     "chars": "aamal studio"
   },
   {
-    "k": "f0_TID_I663_5588_2_875",
-    "x": 1756,
+    "k": "f1_TID_I663_5545_2_875",
+    "x": 1755,
     "y": 992,
-    "w": 44,
+    "w": 45,
     "h": 21,
     "a": "RIGHT",
     "v": "TOP",
@@ -58,10 +226,10 @@ Meta List Count: 11
         "ls": 0
       }
     ],
-    "chars": "7 / 54"
+    "chars": "2 / 54"
   },
   {
-    "k": "f0_TID_I663_5589_547_3743",
+    "k": "f1_TID_I663_5546_547_3743",
     "x": 526,
     "y": 996,
     "w": 239,
@@ -89,7 +257,7 @@ Meta List Count: 11
     "chars": "brand foundation & identity"
   },
   {
-    "k": "f0_TID_I663_5590_2_877",
+    "k": "f1_TID_I663_5547_2_877",
     "x": 1300,
     "y": 996,
     "w": 35,
@@ -117,7 +285,7 @@ Meta List Count: 11
     "chars": "2025"
   },
   {
-    "k": "f0_TID_I663_5591_547_3741",
+    "k": "f1_TID_I663_5548_547_3741",
     "x": 206,
     "y": 992,
     "w": 105,
@@ -145,7 +313,959 @@ Meta List Count: 11
     "chars": "Orthotropic"
   },
   {
-    "k": "f0_TID_663_5592",
+    "k": "f1_TID_663_5549",
+    "x": 619,
+    "y": 400,
+    "w": 1169,
+    "h": 148,
+    "a": "RIGHT",
+    "v": "CENTER",
+    "s": 144,
+    "lh": 148.31999588012695,
+    "ls": -70,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 16,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 144,
+        "lh": 148.31999588012695,
+        "ls": -70
+      }
+    ],
+    "chars": "Brand Foundation"
+  },
+  {
+    "k": "f2_TID_I663_5552_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f2_TID_I663_5553_2_875",
+    "x": 1755,
+    "y": 992,
+    "w": 45,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 6,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "3 / 54"
+  },
+  {
+    "k": "f2_TID_I663_5554_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f2_TID_I663_5555_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f2_TID_I663_5556_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f2_TID_663_5557",
+    "x": 206,
+    "y": 130,
+    "w": 480,
+    "h": 208,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 96,
+    "lh": 103.68000411987305,
+    "ls": -50,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
+      }
+    ],
+    "chars": "Core\rPurpose"
+  },
+  {
+    "k": "f2_TID_663_5558",
+    "x": 1030,
+    "y": 587,
+    "w": 765,
+    "h": 250,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 198,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "To redefine engineering and real estate, not merely by raising structures, but by building trust; guiding every project with precision, integrity, and a deep understanding of what people truly need."
+  },
+  {
+    "k": "f3_TID_I663_5560_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f3_TID_I663_5561_2_875",
+    "x": 1755,
+    "y": 992,
+    "w": 45,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 6,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "4 / 54"
+  },
+  {
+    "k": "f3_TID_I663_5562_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f3_TID_I663_5563_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f3_TID_I663_5564_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f3_TID_663_5565",
+    "x": 886,
+    "y": 533,
+    "w": 909,
+    "h": 300,
+    "a": "JUSTIFIED",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 291,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "In a rapidly evolving real estate landscape, where companies compete to outshine one another, we are here to reshape the skyline with excellence and distinction. We envision new possibilities where innovation sparks solutions, passion drives precision, and commitment guarantees reliability."
+  },
+  {
+    "k": "f3_TID_663_5566",
+    "x": 206,
+    "y": 130,
+    "w": 247,
+    "h": 208,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 96,
+    "lh": 103.68000411987305,
+    "ls": -50,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 10,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
+      }
+    ],
+    "chars": "Our Vision"
+  },
+  {
+    "k": "f4_TID_I663_5568_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f4_TID_I663_5569_2_875",
+    "x": 1755,
+    "y": 992,
+    "w": 45,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 6,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "5 / 54"
+  },
+  {
+    "k": "f4_TID_I663_5570_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f4_TID_I663_5571_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f4_TID_I663_5572_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f4_TID_663_5573",
+    "x": 846,
+    "y": 533,
+    "w": 949,
+    "h": 300,
+    "a": "RIGHT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 309,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "Orthotropic caters to forward thinking clients who value integrity as much as aesthetics. Our upper and upper middle-class audience seeks residential and commercial spaces that are intelligently designed, ethically built, emotionally attuned, and thoughtfully crafted to elevate lifestyle and enhance comfort."
+  },
+  {
+    "k": "f4_TID_663_5574",
+    "x": 206,
+    "y": 130,
+    "w": 395,
+    "h": 208,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 96,
+    "lh": 103.68000411987305,
+    "ls": -50,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 16,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
+      }
+    ],
+    "chars": "Target\r\nAudience"
+  },
+  {
+    "k": "f5_TID_I663_5576_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f5_TID_I663_5577_2_875",
+    "x": 1755,
+    "y": 992,
+    "w": 45,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 6,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "6 / 54"
+  },
+  {
+    "k": "f5_TID_I663_5578_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f5_TID_I663_5579_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f5_TID_I663_5580_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f5_TID_663_5581",
+    "x": 206,
+    "y": 540,
+    "w": 1619,
+    "h": 350,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 285,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "The Honest Architect & Engineer: Trustworthy and\rtransparent.\r\n\nInnovative yet Grounded: Modern thinking anchored in solid principles.\r\n\nTimelessly Sophisticated: Ø Designs that remain relevant, refined, and profoundly timeless.\n\nApproachable & Human: Easy to talk to, easier to trust."
+  },
+  {
+    "k": "f5_TID_663_5582",
+    "x": 206,
+    "y": 130,
+    "w": 469,
+    "h": 208,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 96,
+    "lh": 103.68000411987305,
+    "ls": -50,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 18,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
+      }
+    ],
+    "chars": "Brand\r\nPersonality"
+  },
+  {
+    "k": "f6_TID_I663_5587_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f6_TID_I663_5588_2_875",
+    "x": 1756,
+    "y": 992,
+    "w": 44,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 6,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "7 / 54"
+  },
+  {
+    "k": "f6_TID_I663_5589_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f6_TID_I663_5590_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f6_TID_I663_5591_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f6_TID_663_5592",
     "x": 206,
     "y": 99,
     "w": 640,
@@ -173,7 +1293,7 @@ Meta List Count: 11
     "chars": "Brand\rValues"
   },
   {
-    "k": "f0_TID_663_5593",
+    "k": "f6_TID_663_5593",
     "x": 206,
     "y": 338,
     "w": 502.68280029296875,
@@ -210,7 +1330,7 @@ Meta List Count: 11
     "chars": "01\nRadical Integrity\n\nWe choose truth over convenience, depth over display; knowing that trust is earned, not claimed."
   },
   {
-    "k": "f0_TID_663_5594",
+    "k": "f6_TID_663_5594",
     "x": 1430,
     "y": 338,
     "w": 390.625244140625,
@@ -247,7 +1367,7 @@ Meta List Count: 11
     "chars": "04\nVertical Growth Mindset\n\nLike nature itself, we evolve upward while staying firmly rooted."
   },
   {
-    "k": "f0_TID_663_5595",
+    "k": "f6_TID_663_5595",
     "x": 792,
     "y": 338,
     "w": 463,
@@ -284,7 +1404,7 @@ Meta List Count: 11
     "chars": "02\nPsychological Architecture\n\nWe design spaces that resonate with people, offering comfort to the heart and clarity to the mind."
   },
   {
-    "k": "f0_TID_663_5596",
+    "k": "f6_TID_663_5596",
     "x": 206,
     "y": 679,
     "w": 800,
@@ -321,7 +1441,7 @@ Meta List Count: 11
     "chars": "03\nEthical Excellence\n\nWe build with precision and conscience, ensuring every project upholds social, economic, and environmental responsibilities, and meets all required standards."
   },
   {
-    "k": "f0_TID_663_5597",
+    "k": "f6_TID_663_5597",
     "x": 1080,
     "y": 680,
     "w": 416,
@@ -356,5 +1476,1797 @@ Meta List Count: 11
       }
     ],
     "chars": "05\nPartnership Over Sales\n\nWe invest in relationships, not just transactions."
+  },
+  {
+    "k": "f7_TID_I663_5600_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f7_TID_I663_5601_2_875",
+    "x": 1755,
+    "y": 992,
+    "w": 45,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 6,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "8 / 54"
+  },
+  {
+    "k": "f7_TID_I663_5602_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f7_TID_I663_5603_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f7_TID_I663_5604_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f7_TID_663_5605",
+    "x": 365,
+    "y": 420,
+    "w": 1191,
+    "h": 400,
+    "a": "CENTER",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 328,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "“Built Different, Built honest.”\n\r\nWe are Orthotropic. Integrity in every beam, trust in every blueprint. We build with honesty as our cornerstone, ethics as our compass.\nSpaces that hold meaning and purpose, crafted with a human touch. \rIn a world of shortcuts, we choose the honest path. \rThis is our promise. This is our way."
+  },
+  {
+    "k": "f7_TID_663_5606",
+    "x": 608,
+    "y": 199,
+    "w": 705,
+    "h": 104,
+    "a": "CENTER",
+    "v": "TOP",
+    "s": 96,
+    "lh": 103.68000411987305,
+    "ls": -50,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 15,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
+      }
+    ],
+    "chars": "Brand Manifesto"
+  },
+  {
+    "k": "f8_TID_I663_5616_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f8_TID_I663_5617_2_875",
+    "x": 1747,
+    "y": 992,
+    "w": 53,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 7,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "10 / 54"
+  },
+  {
+    "k": "f8_TID_I663_5618_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f8_TID_I663_5619_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f8_TID_I663_5620_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f8_TID_663_5621",
+    "x": 1006,
+    "y": 408,
+    "w": 789,
+    "h": 450,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 364,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "Orthotropic comes from material science and represents\rstrength in different directions, a concept essential to\rmodern construction.\n\nJust like the three axes that starts from a single point,\rintegrity is our origin point. It is the core that connects\rprecision, stability, and innovation, ensuring every\rstructure we create is engineered with honesty and\rpurpose."
+  },
+  {
+    "k": "f8_TID_663_5624",
+    "x": 206,
+    "y": 130,
+    "w": 611,
+    "h": 104,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 96,
+    "lh": 103.68000411987305,
+    "ls": -50,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
+      }
+    ],
+    "chars": "Naming Story"
+  },
+  {
+    "k": "f8_TID_663_5628",
+    "x": 448.99999554143824,
+    "y": 370.99999860123353,
+    "w": 32.00000445856176,
+    "h": 102.00000139876647,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 9,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "precision"
+  },
+  {
+    "k": "f8_TID_663_5629",
+    "x": 663,
+    "y": 633,
+    "w": 88,
+    "h": 32,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 9,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "stability"
+  },
+  {
+    "k": "f8_TID_663_5630",
+    "x": 206,
+    "y": 807.9990522861481,
+    "w": 104.6518018245697,
+    "h": 104.6518018245697,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 10,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "innovation"
+  },
+  {
+    "k": "f8_TID_663_5631",
+    "x": 216,
+    "y": 590,
+    "w": 94,
+    "h": 32,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 24,
+    "lh": 32.160000801086426,
+    "ls": -5,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 9,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 24,
+        "lh": 32.160000801086426,
+        "ls": -5
+      }
+    ],
+    "chars": "Integrity"
+  },
+  {
+    "k": "f9_TID_I663_5634_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f9_TID_I663_5635_2_875",
+    "x": 1750,
+    "y": 992,
+    "w": 50,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 7,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "11 / 54"
+  },
+  {
+    "k": "f9_TID_I663_5636_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f9_TID_I663_5637_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f9_TID_I663_5638_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f9_TID_663_5639",
+    "x": 619,
+    "y": 525,
+    "w": 1169,
+    "h": 148,
+    "a": "RIGHT",
+    "v": "CENTER",
+    "s": 144,
+    "lh": 148.31999588012695,
+    "ls": -70,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 17,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 144,
+        "lh": 148.31999588012695,
+        "ls": -70
+      }
+    ],
+    "chars": "Unified Blueprint"
+  },
+  {
+    "k": "f9_TID_663_5640",
+    "x": 206,
+    "y": 136,
+    "w": 800,
+    "h": 72,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 60,
+    "lh": 72.00000286102295,
+    "ls": -22.000000476837158,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 16,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 60,
+        "lh": 72.00000286102295,
+        "ls": -22.000000476837158
+      }
+    ],
+    "chars": "Identity Concept"
+  },
+  {
+    "k": "f10_TID_I663_5643_2_874",
+    "x": 1460,
+    "y": 996,
+    "w": 111,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 12,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "aamal studio"
+  },
+  {
+    "k": "f10_TID_I663_5644_2_875",
+    "x": 1748,
+    "y": 992,
+    "w": 52,
+    "h": 21,
+    "a": "RIGHT",
+    "v": "TOP",
+    "s": 16,
+    "lh": 21.440000534057617,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 7,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
+      }
+    ],
+    "chars": "12 / 54"
+  },
+  {
+    "k": "f10_TID_I663_5645_547_3743",
+    "x": 526,
+    "y": 996,
+    "w": 239,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "brand foundation & identity"
+  },
+  {
+    "k": "f10_TID_I663_5646_2_877",
+    "x": 1300,
+    "y": 996,
+    "w": 35,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "2025"
+  },
+  {
+    "k": "f10_TID_I663_5647_547_3741",
+    "x": 206,
+    "y": 992,
+    "w": 105,
+    "h": 14,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 12,
+    "lh": 14.40000057220459,
+    "ls": 150,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Inter",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Inter",
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
+      }
+    ],
+    "chars": "Orthotropic"
+  },
+  {
+    "k": "f10_TID_663_5648",
+    "x": 314,
+    "y": 410,
+    "w": 1292,
+    "h": 216,
+    "a": "CENTER",
+    "v": "CENTER",
+    "s": 60,
+    "lh": 72.00000286102295,
+    "ls": -22.000000476837158,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Inter",
+    "fs": "Light",
+    "segments": [
+      {
+        "start": 0,
+        "end": 139,
+        "ff": "Inter",
+        "fs": "Light",
+        "s": 60,
+        "lh": 72.00000286102295,
+        "ls": -22.000000476837158
+      }
+    ],
+    "chars": "This route is multidimensional in\rmany ways. We built an “O” mark that feels\rstrong, extracted from Brand\rfoundation, and has hidden perks."
+  },
+  {
+    "k": "f11_TID_663_6107",
+    "x": 1050,
+    "y": 524,
+    "w": 732,
+    "h": 246,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 30,
+    "lh": 40.80000042915344,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 299,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
+      }
+    ],
+    "chars": "AEES Global is an Australian-founded education and migration consultancy headquartered in Melbourne. We work with students across South Asia and the Middle East, offering licensed migration support and institution-aligned counselling. Our operations prioritise clarity, ethics and long-term success."
+  },
+  {
+    "k": "f11_TID_663_6108",
+    "x": 1050,
+    "y": 325,
+    "w": 693,
+    "h": 144,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 60,
+    "lh": 72.00000286102295,
+    "ls": -22.000000476837158,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 44,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 60,
+        "lh": 72.00000286102295,
+        "ls": -22.000000476837158
+      }
+    ],
+    "chars": "A Trusted Australian Organisation Since 2008"
+  },
+  {
+    "k": "f11_TID_I663_6110_18_248",
+    "x": 77,
+    "y": 1001,
+    "w": 118,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "AEES Global"
+  },
+  {
+    "k": "f11_TID_I663_6110_18_255",
+    "x": 308,
+    "y": 1001,
+    "w": 158,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 15,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "Company Profile"
+  },
+  {
+    "k": "f11_TID_I663_6110_18_256",
+    "x": 579,
+    "y": 1001,
+    "w": 51,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "2026"
+  },
+  {
+    "k": "f11_TID_I663_6110_18_263",
+    "x": 1836,
+    "y": 1001,
+    "w": 13,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "3"
+  },
+  {
+    "k": "f11_TID_663_6111",
+    "x": 77,
+    "y": 77,
+    "w": 693,
+    "h": 94,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 90,
+    "lh": 93.59999656677246,
+    "ls": -50,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 10,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 90,
+        "lh": 93.59999656677246,
+        "ls": -50
+      }
+    ],
+    "chars": "Who We Are"
+  },
+  {
+    "k": "f12_TID_663_6115",
+    "x": 1000,
+    "y": 231,
+    "w": 846,
+    "h": 246,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 30,
+    "lh": 40.80000042915344,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 317,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
+      }
+    ],
+    "chars": "We guide students and skilled professionals with clarity, honesty and purpose. Every global journey deserves reliable advice, ethical direction and a pathway that respects individual goals. Our focus is to simplify complex decisions, ensure compliance and prepare every person for a secure and successful life abroad."
+  },
+  {
+    "k": "f12_TID_663_6116",
+    "x": 77,
+    "y": 86,
+    "w": 648.9013671875,
+    "h": 216,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 60,
+    "lh": 72.00000286102295,
+    "ls": -22.000000476837158,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 55,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 60,
+        "lh": 72.00000286102295,
+        "ls": -22.000000476837158
+      }
+    ],
+    "chars": "Creating Secure, Ethical and Successful Global Pathways"
+  },
+  {
+    "k": "f12_TID_663_6117",
+    "x": 77,
+    "y": 543,
+    "w": 240,
+    "h": 50,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 14,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "What drives us"
+  },
+  {
+    "k": "f12_TID_663_6119",
+    "x": 95,
+    "y": 633,
+    "w": 278,
+    "h": 50,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 16,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "Ethical guidance"
+  },
+  {
+    "k": "f12_TID_663_6121",
+    "x": 95,
+    "y": 745,
+    "w": 382,
+    "h": 50,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 21,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "Transparent processes"
+  },
+  {
+    "k": "f12_TID_663_6123",
+    "x": 95,
+    "y": 857,
+    "w": 468,
+    "h": 50,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 50.399999141693115,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 27,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
+      }
+    ],
+    "chars": "Equal access to opportunity"
+  },
+  {
+    "k": "f12_TID_I663_6124_18_248",
+    "x": 77,
+    "y": 1001,
+    "w": 118,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "AEES Global"
+  },
+  {
+    "k": "f12_TID_I663_6124_18_255",
+    "x": 308,
+    "y": 1001,
+    "w": 158,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 15,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "Company Profile"
+  },
+  {
+    "k": "f12_TID_I663_6124_18_256",
+    "x": 579,
+    "y": 1001,
+    "w": 51,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "2026"
+  },
+  {
+    "k": "f12_TID_I663_6124_18_263",
+    "x": 1836,
+    "y": 1001,
+    "w": 13,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "4"
+  },
+  {
+    "k": "f13_TID_663_6136",
+    "x": 1058,
+    "y": 82,
+    "w": 739,
+    "h": 72,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 60,
+    "lh": 72.00000286102295,
+    "ls": -22.000000476837158,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 22,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 60,
+        "lh": 72.00000286102295,
+        "ls": -22.000000476837158
+      }
+    ],
+    "chars": "AEES Quality Framework"
+  },
+  {
+    "k": "f13_TID_663_6137",
+    "x": 1058,
+    "y": 198,
+    "w": 790,
+    "h": 164,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 30,
+    "lh": 40.80000042915344,
+    "ls": -10,
+    "ps": 0,
+    "pt": 0,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 182,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
+      }
+    ],
+    "chars": "We follow a structured 5-step system to ensure genuine, capable and well-prepared applicants. This ensures a transparent, accountable and outcome-driven process for all stakeholders."
+  },
+  {
+    "k": "f13_TID_I663_6138_18_248",
+    "x": 77,
+    "y": 1001,
+    "w": 118,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 11,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "AEES Global"
+  },
+  {
+    "k": "f13_TID_I663_6138_18_255",
+    "x": 308,
+    "y": 1001,
+    "w": 158,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 15,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "Company Profile"
+  },
+  {
+    "k": "f13_TID_I663_6138_18_256",
+    "x": 579,
+    "y": 1001,
+    "w": 51,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 4,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "2026"
+  },
+  {
+    "k": "f13_TID_I663_6138_18_263",
+    "x": 1836,
+    "y": 1001,
+    "w": 12,
+    "h": 28,
+    "a": "LEFT",
+    "v": "TOP",
+    "s": 20,
+    "lh": 27.999999523162842,
+    "ls": 0,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 20,
+        "lh": 27.999999523162842,
+        "ls": 0
+      }
+    ],
+    "chars": "6"
+  },
+  {
+    "k": "f13_TID_663_6141",
+    "x": 1170.498046875,
+    "y": 451.63671875,
+    "w": 394,
+    "h": 43,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 30.996139526367188,
+    "lh": 43.39459459790851,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 30,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30.996139526367188,
+        "lh": 43.39459459790851,
+        "ls": -10
+      }
+    ],
+    "chars": "Intent & eligibility screening"
+  },
+  {
+    "k": "f13_TID_663_6143",
+    "x": 1170.498046875,
+    "y": 555.91015625,
+    "w": 366,
+    "h": 43,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 30.996139526367188,
+    "lh": 43.39459459790851,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 23,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30.996139526367188,
+        "lh": 43.39459459790851,
+        "ls": -10
+      }
+    ],
+    "chars": "Course–career alignment"
+  },
+  {
+    "k": "f13_TID_663_6145",
+    "x": 1170.498046875,
+    "y": 660.18359375,
+    "w": 320,
+    "h": 43,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 30.996139526367188,
+    "lh": 43.39459459790851,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 21,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30.996139526367188,
+        "lh": 43.39459459790851,
+        "ls": -10
+      }
+    ],
+    "chars": "Document verification"
+  },
+  {
+    "k": "f13_TID_663_6147",
+    "x": 1170.498046875,
+    "y": 764.4609375,
+    "w": 519,
+    "h": 43,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 30.996139526367188,
+    "lh": 43.39459459790851,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 35,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30.996139526367188,
+        "lh": 43.39459459790851,
+        "ls": -10
+      }
+    ],
+    "chars": "Licensed immigration & visa support"
+  },
+  {
+    "k": "f13_TID_663_6149",
+    "x": 1170.498046875,
+    "y": 868.734375,
+    "w": 469,
+    "h": 43,
+    "a": "LEFT",
+    "v": "CENTER",
+    "s": 30.996139526367188,
+    "lh": 43.39459459790851,
+    "ls": -10,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Regular",
+    "segments": [
+      {
+        "start": 0,
+        "end": 33,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Regular",
+        "s": 30.996139526367188,
+        "lh": 43.39459459790851,
+        "ls": -10
+      }
+    ],
+    "chars": "Settlement guidance after arrival"
+  },
+  {
+    "k": "f13_TID_663_6152",
+    "x": 1068,
+    "y": 444,
+    "w": 34,
+    "h": 48,
+    "a": "CENTER",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 47.52000188827515,
+    "ls": -20,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 36,
+        "lh": 47.52000188827515,
+        "ls": -20
+      }
+    ],
+    "chars": "1"
+  },
+  {
+    "k": "f13_TID_663_6154",
+    "x": 1068,
+    "y": 550,
+    "w": 34,
+    "h": 48,
+    "a": "CENTER",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 47.52000188827515,
+    "ls": -20,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 36,
+        "lh": 47.52000188827515,
+        "ls": -20
+      }
+    ],
+    "chars": "2"
+  },
+  {
+    "k": "f13_TID_663_6156",
+    "x": 1068,
+    "y": 656,
+    "w": 34,
+    "h": 48,
+    "a": "CENTER",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 47.52000188827515,
+    "ls": -20,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 36,
+        "lh": 47.52000188827515,
+        "ls": -20
+      }
+    ],
+    "chars": "3"
+  },
+  {
+    "k": "f13_TID_663_6158",
+    "x": 1068,
+    "y": 762,
+    "w": 34,
+    "h": 48,
+    "a": "CENTER",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 47.52000188827515,
+    "ls": -20,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 36,
+        "lh": 47.52000188827515,
+        "ls": -20
+      }
+    ],
+    "chars": "4"
+  },
+  {
+    "k": "f13_TID_663_6160",
+    "x": 1068,
+    "y": 868,
+    "w": 34,
+    "h": 48,
+    "a": "CENTER",
+    "v": "CENTER",
+    "s": 36,
+    "lh": 47.52000188827515,
+    "ls": -20,
+    "ps": 0,
+    "pt": 1,
+    "ff": "Plus Jakarta Sans",
+    "fs": "Medium",
+    "segments": [
+      {
+        "start": 0,
+        "end": 1,
+        "ff": "Plus Jakarta Sans",
+        "fs": "Medium",
+        "s": 36,
+        "lh": 47.52000188827515,
+        "ls": -20
+      }
+    ],
+    "chars": "5"
   }
 ]
