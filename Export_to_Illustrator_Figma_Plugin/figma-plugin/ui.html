@@ -1909,7 +1909,9 @@ function applyNamedStylesToAll(doc) {
                                             try { cObj.characterAttributes.textFont = segFont; } catch(eF2) {}
                                         }
                                         if (segSize > 0) {
-                                            try { cObj.characterAttributes.size = segSize * GLOBAL_FIGMA_SCALE; } catch(eS1) {}
+                                            var finalSize = parseFloat(segSize) * GLOBAL_FIGMA_SCALE;
+                                            try { cObj.characterAttributes.size = finalSize; } catch(eS1) {}
+                                            try { cObj.size = finalSize; } catch(eS2) {}
                                         }
                                         if (segLh > 0) {
                                             try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
