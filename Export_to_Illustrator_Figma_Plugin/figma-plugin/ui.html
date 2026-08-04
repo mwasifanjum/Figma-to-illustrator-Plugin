@@ -1861,6 +1861,7 @@ function applyNamedStylesToAll(doc) {
                 applyParagraphJustification(item, meta);
                 applyVerticalAlignment(item, meta.v);
             }
+            try { item.textRange.paragraphAttributes.hyphenation = false; } catch(eh) {}
 
             // --- Step D & E: Apply Character Styles per Segment or Frame ---
             var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
@@ -1883,6 +1884,8 @@ function applyNamedStylesToAll(doc) {
                             
                             if (item.textRange && item.textRange.characters) {
                                 var maxChar = Math.min(seg.end, item.textRange.characters.length);
+                                logMsg("      Applying segment " + sgi + " (size " + segSize + ") to chars " + seg.start + " to " + maxChar);
+                                var actuallyApplied = 0;
                                 for (var chi = seg.start; chi < maxChar; chi++) {
                                     try {
                                         var cObj = item.textRange.characters[chi];
@@ -1902,11 +1905,14 @@ function applyNamedStylesToAll(doc) {
                                         if (segLs !== undefined && segLs !== 0) {
                                             try { cObj.characterAttributes.tracking = segLs; } catch(eT1) {}
                                         }
-
+                                        actuallyApplied++;
                                     } catch(eChar) {}
                                 }
+                                logMsg("      Successfully applied segment " + sgi + " to " + actuallyApplied + " characters.");
                             }
-                        } catch(eSeg) {}
+                        } catch(eSeg) {
+                             logMsg("      ERROR applying segment: " + eSeg.message);
+                        }
                     }
                 }
             } else {

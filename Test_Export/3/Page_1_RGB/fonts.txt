@@ -1,0 +1,8 @@
+FONT MANIFEST - Page_1_RGB
+========================================
+
+USED FONTS:
+- Pramukh Rounded Variable Bold
+- Pramukh Rounded Variable Semibold
+- Reddit Sans Condensed Bold
+- Reddit Sans Condensed Regular
