@@ -480,7 +480,7 @@
       }
 
       const cleanSvgString = svgOut.replace(/\u2028|\u2029/g, '&#13;').replace(/[\u200B\uFEFF]/g, '');
-      const withNewlinesSvg = preserveSvgNewlines(cleanSvgString, globalMetaList);
+      const withNewlinesSvg = preserveSvgNewlines(cleanSvgString, allFigmaMeta);
       const postProcessedSvg = fixSvgFontFamilies(withNewlinesSvg);
 
       const safeSvgOut = postProcessedSvg.replace(/="[^"]*"/g, function(m) {
