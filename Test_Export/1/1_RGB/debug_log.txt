@@ -24,9 +24,13 @@ Meta List Count: 11
         "start": 0,
         "end": 12,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "aamal studio"
   },
   {
     "k": "f0_TID_I663_5588_2_875",
@@ -48,9 +52,13 @@ Meta List Count: 11
         "start": 0,
         "end": 6,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
       }
-    ]
+    ],
+    "chars": "7 / 54"
   },
   {
     "k": "f0_TID_I663_5589_547_3743",
@@ -72,9 +80,13 @@ Meta List Count: 11
         "start": 0,
         "end": 27,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "brand foundation & identity"
   },
   {
     "k": "f0_TID_I663_5590_2_877",
@@ -96,9 +108,13 @@ Meta List Count: 11
         "start": 0,
         "end": 4,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "2025"
   },
   {
     "k": "f0_TID_I663_5591_547_3741",
@@ -120,9 +136,13 @@ Meta List Count: 11
         "start": 0,
         "end": 11,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "Orthotropic"
   },
   {
     "k": "f0_TID_663_5592",
@@ -144,9 +164,13 @@ Meta List Count: 11
         "start": 0,
         "end": 12,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
       }
-    ]
+    ],
+    "chars": "Brand\rValues"
   },
   {
     "k": "f0_TID_663_5593",
@@ -168,15 +192,22 @@ Meta List Count: 11
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 118,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "01\nRadical Integrity\n\nWe choose truth over convenience, depth over display; knowing that trust is earned, not claimed."
   },
   {
     "k": "f0_TID_663_5594",
@@ -198,15 +229,22 @@ Meta List Count: 11
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 93,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "04\nVertical Growth Mindset\n\nLike nature itself, we evolve upward while staying firmly rooted."
   },
   {
     "k": "f0_TID_663_5595",
@@ -228,15 +266,22 @@ Meta List Count: 11
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 129,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "02\nPsychological Architecture\n\nWe design spaces that resonate with people, offering comfort to the heart and clarity to the mind."
   },
   {
     "k": "f0_TID_663_5596",
@@ -258,15 +303,22 @@ Meta List Count: 11
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 181,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "03\nEthical Excellence\n\nWe build with precision and conscience, ensuring every project upholds social, economic, and environmental responsibilities, and meets all required standards."
   },
   {
     "k": "f0_TID_663_5597",
@@ -288,14 +340,21 @@ Meta List Count: 11
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 77,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "05\nPartnership Over Sales\n\nWe invest in relationships, not just transactions."
   }
 ]

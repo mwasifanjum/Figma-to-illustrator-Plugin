@@ -2135,7 +2135,28 @@ function getExactFont(ff, fs) {
     // Check spaces if hyphen fails
     if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + " " + fs); } catch(e) {} }
 
-    // Fallback: search through all installed fonts
+    // Deep search by explicit family and style matching (critical for Variable Fonts)
+    if (!bestFont) {
+        var targetFamily = ff.toLowerCase();
+        var targetStyle = fs.toLowerCase().replace(/\s+/g, "");
+        var targetStyle2 = fs.toLowerCase(); // with spaces
+        
+        for (var i = 0; i < app.textFonts.length; i++) {
+            try {
+                var tf = app.textFonts[i];
+                var fFamily = (tf.family || "").toLowerCase();
+                if (fFamily === targetFamily) {
+                    var fStyle = (tf.style || "").toLowerCase();
+                    if (fStyle.replace(/\s+/g, "") === targetStyle || fStyle === targetStyle2) {
+                        bestFont = tf;
+                        break;
+                    }
+                }
+            } catch(e) {}
+        }
+    }
+
+    // Fallback: search through all installed fonts for just the family
     if (!bestFont) {
         try { bestFont = app.textFonts.getByName(cleanFF); } catch(e) {}
         if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Regular"); } catch(e) {} }

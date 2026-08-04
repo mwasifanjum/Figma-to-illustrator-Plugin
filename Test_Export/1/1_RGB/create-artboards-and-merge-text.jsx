@@ -27,9 +27,13 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 12,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "aamal studio"
   },
   {
     "k": "f0_TID_I663_5588_2_875",
@@ -51,9 +55,13 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 6,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 16,
+        "lh": 21.440000534057617,
+        "ls": 0
       }
-    ]
+    ],
+    "chars": "7 / 54"
   },
   {
     "k": "f0_TID_I663_5589_547_3743",
@@ -75,9 +83,13 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 27,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "brand foundation & identity"
   },
   {
     "k": "f0_TID_I663_5590_2_877",
@@ -99,9 +111,13 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 4,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "2025"
   },
   {
     "k": "f0_TID_I663_5591_547_3741",
@@ -123,9 +139,13 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 11,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 12,
+        "lh": 14.40000057220459,
+        "ls": 150
       }
-    ]
+    ],
+    "chars": "Orthotropic"
   },
   {
     "k": "f0_TID_663_5592",
@@ -147,9 +167,13 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 12,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 96,
+        "lh": 103.68000411987305,
+        "ls": -50
       }
-    ]
+    ],
+    "chars": "Brand\rValues"
   },
   {
     "k": "f0_TID_663_5593",
@@ -171,15 +195,22 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 118,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "01\nRadical Integrity\n\nWe choose truth over convenience, depth over display; knowing that trust is earned, not claimed."
   },
   {
     "k": "f0_TID_663_5594",
@@ -201,15 +232,22 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 93,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "04\nVertical Growth Mindset\n\nLike nature itself, we evolve upward while staying firmly rooted."
   },
   {
     "k": "f0_TID_663_5595",
@@ -231,15 +269,22 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 129,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "02\nPsychological Architecture\n\nWe design spaces that resonate with people, offering comfort to the heart and clarity to the mind."
   },
   {
     "k": "f0_TID_663_5596",
@@ -261,15 +306,22 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 181,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "03\nEthical Excellence\n\nWe build with precision and conscience, ensuring every project upholds social, economic, and environmental responsibilities, and meets all required standards."
   },
   {
     "k": "f0_TID_663_5597",
@@ -291,15 +343,22 @@ var BAKED_FIGMA_META = [
         "start": 0,
         "end": 3,
         "ff": "Inter",
-        "fs": "Light"
+        "fs": "Light",
+        "s": 36,
+        "lh": 50.399999141693115,
+        "ls": -10
       },
       {
         "start": 3,
         "end": 77,
         "ff": "Inter",
-        "fs": "Regular"
+        "fs": "Regular",
+        "s": 30,
+        "lh": 40.80000042915344,
+        "ls": -10
       }
-    ]
+    ],
+    "chars": "05\nPartnership Over Sales\n\nWe invest in relationships, not just transactions."
   }
 ];
 var BAKED_FIGMA_SCALE = 1;
@@ -655,17 +714,24 @@ function extractFigmaMeta(doc) {
     // No need to scan text frames — Illustrator strips display:none SVG elements
     try {
         if (typeof BAKED_FIGMA_META !== 'undefined' && BAKED_FIGMA_META.length > 0) {
+            logMsg("BAKED_FIGMA_META has " + BAKED_FIGMA_META.length + " entries");
             for (var j = 0; j < BAKED_FIGMA_META.length; j++) {
                 var d = BAKED_FIGMA_META[j];
                 var key = d.k || d.n || "";
-                if (key) FIGMA_META_MAP[key] = d;
+                if (key) {
+                    FIGMA_META_MAP[key] = d;
+                    logMsg("  META[" + key + "] = s:" + d.s + " lh:" + d.lh + " a:" + d.a + " pt:" + d.pt + " ff:" + d.ff + " fs:" + d.fs + " ps:" + d.ps);
+                }
             }
+        } else {
+            logMsg("WARNING: BAKED_FIGMA_META is empty or undefined!");
         }
-    } catch(e) {}
+    } catch(e) { logMsg("ERROR extracting meta: " + e.message); }
 
     try {
         if (typeof BAKED_FIGMA_SCALE !== 'undefined') {
             GLOBAL_FIGMA_SCALE = BAKED_FIGMA_SCALE || 1;
+            logMsg("GLOBAL_FIGMA_SCALE = " + GLOBAL_FIGMA_SCALE);
         }
     } catch(e) {}
 }
@@ -678,6 +744,7 @@ function mergeTextFrames(doc) {
     for (var i = allGroups.length - 1; i >= 0; i--) processGroup(allGroups[i], doc);
     
     // SECOND PASS: Force-apply alignment to ALL text frames matching metadata.
+    logMsg("\n=== SECOND PASS: Apply styles to ALL text frames ===");
     var allTFs = [];
     function collectAllTFs(cont) {
         for (var i = 0; i < cont.textFrames.length; i++) allTFs.push(cont.textFrames[i]);
@@ -686,6 +753,7 @@ function mergeTextFrames(doc) {
     
     try {
         for (var li = 0; li < doc.layers.length; li++) collectAllTFs(doc.layers[li]);
+        logMsg("Total text frames found: " + allTFs.length);
         
         for (var ti = 0; ti < allTFs.length; ti++) {
             var tf = allTFs[ti];
@@ -694,12 +762,16 @@ function mergeTextFrames(doc) {
             try { parentName = tf.parent.name || ""; } catch(e) {}
             var meta = findMeta(tf.name || "", parentName);
             
+            var curSize = 0;
+            try { curSize = tf.textRange.characterAttributes.size; } catch(e) {}
+            logMsg("  TF[" + ti + "]: name='" + (tf.name || "") + "' parent='" + parentName + "' kind=" + tf.kind + " curSize=" + curSize + " meta=" + (meta ? meta.k + " s:" + meta.s : "NULL") + " contents='" + tf.contents.substring(0, 40) + "'");
+            
             if (meta) {
                 applyParagraphJustification(tf, meta);
             }
             applyComposer(tf, meta);
         }
-    } catch(e) {}
+    } catch(e) { logMsg("SECOND PASS ERROR: " + e.message); }
 }
 
 function convertFigmaSymbols(doc) {
@@ -770,16 +842,37 @@ function findMeta(tfName, groupName) {
     var groupNm = unescapeAIName(groupName);
     for (var key in FIGMA_META_MAP) {
         var boundaryKey = key + "__";
-        if ((nm && (nm === key || nm.indexOf(boundaryKey) > -1)) || 
+        var bracketKey = "[" + key + "]";
+        if ((nm && (nm === key || nm.indexOf(boundaryKey) > -1 || nm.indexOf(bracketKey) > -1)) || 
             (groupNm && (groupNm === key || groupNm.indexOf(boundaryKey) > -1))) {
             return FIGMA_META_MAP[key];
         }
     }
+    logMsg("  findMeta MISS: tfName='" + tfName + "' unescaped='" + nm + "' groupName='" + groupName + "' unescaped='" + groupNm + "'");
     return null;
+}
+
+function hasTidAncestor(item) {
+    var p = null;
+    try { p = item.parent; } catch(e) { return false; }
+    while (p && p.typename !== "Layer" && p.typename !== "Document") {
+        var nm = ""; try { nm = unescapeAIName(p.name || ""); } catch(e) {}
+        if (nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0) return true;
+        try { p = p.parent; } catch(e) { break; }
+    }
+    return false;
 }
 
 function processGroup(group, doc) {
     if (!isValid(group)) return;
+    
+    var tfMetaBase = findMeta("", group.name || "");
+    if (!tfMetaBase && hasTidAncestor(group)) {
+        // Skip processing this group. It is an artificial sub-group created by Illustrator 
+        // inside a Figma text node group. Let the parent TID group handle its contents.
+        logMsg("Processing Group: " + (group.name || "unnamed") + " - SKIPPED (Inner artifact of TID group)");
+        return;
+    }
     
     var items = [];
     for (var i = 0; i < group.pageItems.length; i++) {
@@ -788,121 +881,43 @@ function processGroup(group, doc) {
 
     logMsg("Processing Group: " + (group.name || "unnamed") + " | Items: " + items.length);
 
-    var allText = (items.length >= 2);
-    for (var j = 0; j < items.length; j++) {
-        if (items[j].typename !== "TextFrame") { allText = false; break; }
-    }
+    // Group frames by their Figma metadata ID so fragments of the same text are merged
+    var frames = [];
+    collectTextFrames(group, frames);
     
-    logMsg("  allText flag: " + allText);
-
-    if (allText) {
-        logMsg("  -> Merging " + items.length + " text frames globally inside group");
-        // Collect __STYLE__ tag from any item before merge
-        var inheritedStyle = "";
-        for (var jj = 0; jj < items.length; jj++) {
-            try {
-                logMsg("    Frame " + jj + " contents: " + items[jj].contents.substring(0, 30));
-                var sm = (items[jj].name || "").match(/__STYLE_[A-Za-z0-9_]+/);
-                if (sm && !inheritedStyle) { inheritedStyle = sm[0]; break; }
-            } catch(e) {}
-        }
-
-        // Illustrator's importer may split styled text inside a `<g>` into multiple TextFrames.
-        // We sort them intuitively (top-to-bottom, then left-to-right) and merge them perfectly.
-        items.sort(function (a, b) {
-            var yDiff = b.top - a.top; 
-            if (Math.abs(yDiff) > 5) return yDiff;
-            return a.left - b.left; 
-        });
+    var framesByMeta = {};
+    for (var fi = 0; fi < frames.length; fi++) {
+        var tf = frames[fi];
+        if (tf.kind === TextType.AREATEXT) continue;
         
-        // Calculate true geometric bounds BEFORE merging, because merging text into a point-text frame 
-        // collapses paragraph origins and shifts the internal geometric boundaries!
-        var vMinX = Infinity, vMaxX = -Infinity;
-        for (var kk = 0; kk < items.length; kk++) {
-            try {
-                var gb = items[kk].geometricBounds; 
-                if (gb[0] < vMinX) vMinX = gb[0];
-                if (gb[2] > vMaxX) vMaxX = gb[2];
-            } catch(e) {}
-        }
-        var trueVisualBounds = null;
-        if (vMinX !== Infinity && vMaxX !== -Infinity) {
-            trueVisualBounds = { left: vMinX, width: vMaxX - vMinX };
-        }
-
-        var target = items[0];
-        if (target.kind === TextType.AREATEXT) return;
+        // Find meta for this individual frame.
+        // We use tfMetaBase (from group name) as a fallback since tf.name might be stripped.
+        var tfMeta = findMeta(tf.name || "", group.name || "");
+        var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
+        logMsg("  TextFrame " + fi + ": ID=" + k + " | Contents=" + tf.contents.substring(0, 30));
         
-        var lastTop = target.top;
-        try { target.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { return; }
-
-        for (var k = 1; k < items.length; k++) {
-            var src = items[k];
-            if (!isValid(src)) continue;
-            try {
-                if (Math.abs(lastTop - src.top) > 5) {
-                    var insPt = target.textRange.insertionPoints[target.textRange.insertionPoints.length - 1];
-                    insPt.contents = "\r";
-                }
-                lastTop = src.top;
-                
-                // moveTextPreservingColor preserves character-level styling exactly
-                moveTextPreservingColor(src, target);
-                try { src.locked = false; } catch(eL) {}
-                try { src.move(src.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
-                try { src.remove(); } catch (eR) { }
-            } catch (e) { }
-        }
-
-        try {
-            if (inheritedStyle && (target.name || "").indexOf("__STYLE_") === -1) {
-                target.name = target.name + inheritedStyle;
-            }
-        } catch(e) {}
-        
-        var meta = findMeta(target.name || "", group.name || "");
-        if (meta && meta.pt === 1) {
-            applyParagraphJustification(target, meta);
-            try { 
-                var newName = (meta && meta.k) ? "[" + meta.k + "]" : (target.name || "");
-                target.name = newName + "__MULTICOLOR__"; 
-            } catch(e) {}
+        if (tfMeta && tfMeta.k) {
+            if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
+            framesByMeta[k].frames.push(tf);
         } else {
-            var areaFrame = rebuildAsAreaText(doc, group, target, meta, trueVisualBounds);
-            try { 
-                var newName = (meta && meta.k) ? "[" + meta.k + "]" : (areaFrame.name || "");
-                areaFrame.name = newName + "__MULTICOLOR__"; 
-            } catch(e) {}
+            framesByMeta[k] = { meta: null, frames: [tf] };
         }
-
-        if (isValid(group)) { try { group.remove(); } catch (e) { } }
+    }
         
-    } else {
-        // For groups with mixed content, or single text frames wrapped in a group
-        var frames = [];
-        collectTextFrames(group, frames);
-        
-        // Group frames by their Figma metadata ID so fragments of the same text are merged
-        var framesByMeta = {};
-        for (var fi = 0; fi < frames.length; fi++) {
-            var tf = frames[fi];
-            if (tf.kind === TextType.AREATEXT) continue;
-            
-            var tfMeta = findMeta(tf.name || "", group.name || "");
-            var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
-            logMsg("  TextFrame " + fi + ": ID=" + k + " | Contents=" + tf.contents.substring(0, 30));
-            
-            if (tfMeta && tfMeta.k) {
-                if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
-                framesByMeta[k].frames.push(tf);
-            } else {
-                framesByMeta[k] = { meta: null, frames: [tf] };
-            }
-        }
-        
-        for (var key in framesByMeta) {
+    for (var key in framesByMeta) {
             var mData = framesByMeta[key];
             var tfList = mData.frames;
+            
+            // Illustrator's importer may split styled text into multiple TextFrames in unpredictable order.
+            // Sort them intuitively (top-to-bottom, then left-to-right) so they merge correctly.
+            tfList.sort(function (a, b) {
+                try {
+                    var yDiff = b.top - a.top; 
+                    if (Math.abs(yDiff) > 5) return yDiff;
+                    return a.left - b.left;
+                } catch(e) { return 0; }
+            });
+            
             logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
             var tMeta = mData.meta;
             
@@ -912,9 +927,11 @@ function processGroup(group, doc) {
                 var srcTf = tfList[fj];
                 try {
                     var topDiff = Math.abs(lastTopTf - srcTf.top);
+                    logMsg("    Merge fj=" + fj + ": srcContents='" + srcTf.contents.substring(0, 20) + "' topDiff=" + topDiff + " lastTop=" + lastTopTf + " srcTop=" + srcTf.top);
                     if (topDiff > 5) {
                         var estLineHeight = (tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE);
                         var newlinesCount = Math.max(1, Math.round(topDiff / estLineHeight));
+                        logMsg("      -> estLineHeight=" + estLineHeight + " newlinesCount=" + newlinesCount);
                         var insPt2 = targetTf.textRange.insertionPoints[targetTf.textRange.insertionPoints.length - 1];
                         var breaks = "";
                         for (var b = 0; b < newlinesCount; b++) breaks += "\r";
@@ -943,19 +960,29 @@ function processGroup(group, doc) {
                 tBounds = { left: vMinX, width: vMaxX - vMinX, height: vMaxY - vMinY };
             }
 
+            try {
+                var tRange = targetTf.textRange;
+                for (var ci = tRange.characters.length - 1; ci >= 1; ci--) {
+                    if (tRange.characters[ci].contents === " " && tRange.characters[ci-1].contents === " ") {
+                        tRange.characters[ci].remove();
+                    }
+                }
+            } catch(e) {}
+
             if (tMeta && tMeta.pt === 1) {
                 applyParagraphJustification(targetTf, tMeta);
+                applyFontFromMeta(targetTf, tMeta);
                 try { if (tMeta.k) targetTf.name = "[" + tMeta.k + "]"; } catch(e) {}
                 try { targetTf.name = targetTf.name + "__MULTICOLOR__"; } catch(e) {}
             } else {
                 var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
+                applyFontFromMeta(areaFrame, tMeta);
                 try { 
                     var newName = (tMeta && tMeta.k) ? "[" + tMeta.k + "]" : (areaFrame.name || "");
                     areaFrame.name = newName + "__MULTICOLOR__"; 
                 } catch(e) {}
             }
         }
-    }
 }
 
 function collectTextFrames(container, result) {
@@ -1103,9 +1130,30 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         try { areaFrame.name = pointFrame.name; } catch (e) { }
         
         moveTextPreservingColor(pointFrame, areaFrame);
+        
+        // Save the fill color from the SVG-imported text before replacing content
+        var savedFillColor = null;
+        try { savedFillColor = cloneColor(areaFrame.textRange.characters[0].characterAttributes.fillColor); } catch(e) {}
+        
         try { pointFrame.locked = false; } catch(eL) {}
         try { pointFrame.move(pointFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
         try { pointFrame.remove(); } catch(eRemove) {}
+        
+        // Use the exact Figma text (with correct line breaks) instead of the
+        // reconstructed text from fragmented SVG merging.
+        if (meta && meta.chars && meta.chars.length > 0) {
+            var figmaText = meta.chars.replace(/\n/g, "\r");
+            logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
+            try {
+                areaFrame.contents = figmaText;
+                // Re-apply the fill color to all characters
+                if (savedFillColor) {
+                    for (var rc = 0; rc < areaFrame.textRange.characters.length; rc++) {
+                        try { areaFrame.textRange.characters[rc].characterAttributes.fillColor = savedFillColor; } catch(e) {}
+                    }
+                }
+            } catch(eChars) { logMsg("    rebuildAsAreaText chars ERROR: " + eChars.message); }
+        }
         
         if (meta) {
             applyParagraphJustification(areaFrame, meta);
@@ -1167,8 +1215,41 @@ function applyPointTextConversion(textFrame, meta) {
     return textFrame;
 }
 
+function applyFontFromMeta(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return;
+    // Apply the base font from metadata (ff + fs)
+    if (meta.ff && meta.fs) {
+        try {
+            var baseFont = getExactFont(meta.ff, meta.fs);
+            if (!baseFont) {
+                MISSING_FONTS[meta.ff + " " + meta.fs] = true;
+                logMsg("      getExactFont: FAILED to find " + meta.ff + " " + meta.fs);
+            } else {
+                logMsg("    applyFontFromMeta: applying " + meta.ff + " " + meta.fs + " to entire frame");
+                for (var ci = 0; ci < textFrame.textRange.characters.length; ci++) {
+                    try {
+                        textFrame.textRange.characters[ci].characterAttributes.textFont = baseFont;
+                    } catch(e) {}
+                }
+            }
+        } catch(e) { logMsg("    applyFontFromMeta ERROR: " + e.message); }
+    }
+    // Apply font size from metadata
+    if (meta.s > 0) {
+        var fSize = meta.s * GLOBAL_FIGMA_SCALE;
+        try {
+            for (var ci = 0; ci < textFrame.textRange.characters.length; ci++) {
+                try {
+                    textFrame.textRange.characters[ci].characterAttributes.size = fSize;
+                } catch(e) {}
+            }
+        } catch(e) {}
+    }
+}
+
 function applyParagraphJustification(textFrame, meta) {
     if (!isValid(textFrame) || !meta) return;
+    logMsg("    applyParagraphJustification: meta.k=" + meta.k + " a=" + meta.a + " s=" + meta.s + " lh=" + meta.lh + " ls=" + meta.ls + " pt=" + meta.pt + " ff=" + meta.ff + " fs=" + meta.fs);
     var align = meta.a;
     var just = Justification.LEFT;
     if (meta.pt === 1) {
@@ -1193,9 +1274,10 @@ function applyParagraphJustification(textFrame, meta) {
     } catch (e) { }
 
     // Universal Leading & Tracking Fix: Enforce Figma's specific typography
-    if (meta.lh > 0 || meta.ls !== 0) {
+    if (meta.lh > 0 || meta.ls !== 0 || meta.s > 0) {
         var lh = meta.lh > 0 ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
         var trackingInt = meta.ls !== 0 ? Math.round(meta.ls) : 0;
+        var fSize = meta.s > 0 ? (meta.s * GLOBAL_FIGMA_SCALE) : 0;
         try {
             var charAttr = textFrame.textRange.characterAttributes;
             if (lh > 0) {
@@ -1203,6 +1285,7 @@ function applyParagraphJustification(textFrame, meta) {
                 charAttr.leading = lh;
             }
             if (trackingInt !== 0) charAttr.tracking = trackingInt;
+            if (fSize > 0) charAttr.size = fSize;
         } catch(e) {
             // Mixed styles throw errors on unified characterAttributes assignment. Fallback to words/characters.
             try {
@@ -1214,6 +1297,7 @@ function applyParagraphJustification(textFrame, meta) {
                             wAttr.leading = lh;
                         }
                         if (trackingInt !== 0) wAttr.tracking = trackingInt;
+                        if (fSize > 0) wAttr.size = fSize;
                     } catch(we) {
                         for (var c = 0; c < textFrame.words[i].characters.length; c++) {
                             try {
@@ -1223,6 +1307,7 @@ function applyParagraphJustification(textFrame, meta) {
                                     cAttr.leading = lh;
                                 }
                                 if (trackingInt !== 0) cAttr.tracking = trackingInt;
+                                if (fSize > 0) cAttr.size = fSize;
                             } catch(ce) {}
                         }
                     }
@@ -1602,16 +1687,21 @@ function applyNamedStylesToAll(doc) {
 
             // --- Step D & E: Apply Character Styles per Segment or Frame ---
             var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
+            logMsg("    Pass4: " + itemName + " hasMultiSegments=" + hasMultiSegments + (hasMultiSegments ? " (" + meta.segments.length + ")" : ""));
             
             if (hasMultiSegments) {
                 for (var sgi = 0; sgi < meta.segments.length; sgi++) {
                     var seg = meta.segments[sgi];
                     if (seg.ff && seg.fs) {
                         try {
+                            logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s + " start=" + seg.start + " end=" + seg.end);
                             var segFont = getExactFont(seg.ff, seg.fs);
-                            var szStr2 = meta.s ? (Math.round(meta.s * 10) / 10 + "pt") : "";
+                            var segSize = seg.s > 0 ? seg.s : meta.s;
+                            var segLh = seg.lh > 0 ? seg.lh : meta.lh;
+                            var segLs = (seg.ls !== undefined && seg.ls !== 0) ? seg.ls : meta.ls;
+                            var szStr2 = segSize ? (Math.round(segSize * 10) / 10 + "pt") : "";
                             var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
-                            var segMeta = { ff: seg.ff, fs: seg.fs, s: meta.s, lh: meta.lh, ls: meta.ls };
+                            var segMeta = { ff: seg.ff, fs: seg.fs, s: segSize, lh: segLh, ls: segLs };
                             var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
                             
                             if (item.textRange && item.textRange.characters) {
@@ -1626,6 +1716,16 @@ function applyNamedStylesToAll(doc) {
                                             try { cObj.textFont = segFont; } catch(eF1) {}
                                             try { cObj.characterAttributes.textFont = segFont; } catch(eF2) {}
                                         }
+                                        if (segSize > 0) {
+                                            try { cObj.characterAttributes.size = segSize * GLOBAL_FIGMA_SCALE; } catch(eS1) {}
+                                        }
+                                        if (segLh > 0) {
+                                            try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
+                                        }
+                                        if (segLs !== undefined && segLs !== 0) {
+                                            try { cObj.characterAttributes.tracking = segLs; } catch(eT1) {}
+                                        }
+
                                     } catch(eChar) {}
                                 }
                             }
@@ -1650,6 +1750,14 @@ function applyNamedStylesToAll(doc) {
                         }
                     }
                 }
+                if (meta && meta.s > 0) {
+                    var fScaleSize = meta.s * GLOBAL_FIGMA_SCALE;
+                    if (item.textRange && item.textRange.characters) {
+                        for (var chi = 0; chi < item.textRange.characters.length; chi++) {
+                            try { item.textRange.characters[chi].characterAttributes.size = fScaleSize; } catch(eS1) {}
+                        }
+                    }
+                }
             }
 
             // --- Step F: Re-apply leading/tracking after charStyle (in case it reset them) ---
@@ -1666,6 +1774,18 @@ function applyNamedStylesToAll(doc) {
             applyComposer(item, meta);
 
         } catch(e) {}
+    }
+
+    // --- Step I: Alert User About Missing Fonts ---
+    var missingFontNames = [];
+    for (var mFont in MISSING_FONTS) { missingFontNames.push(mFont); }
+    if (missingFontNames.length > 0) {
+        var msg = "WARNING: The following fonts are used in your Figma design but are NOT INSTALLED on this Windows computer:\n\n";
+        msg += missingFontNames.join("\n") + "\n\n";
+        msg += "Illustrator has substituted them with a default font (e.g. Arial). This causes the text size, weight, and spacing to look incorrect.\n\n";
+        msg += "To fix this, please install these fonts (e.g., from Google Fonts) on your system, restart Illustrator, and run this script again.";
+        logMsg(msg);
+        try { alert(msg); } catch(e) {}
     }
 
     // Clean up automatically imported SVG character styles (e.g. ArialMT 3.8pt) created by Illustrator's SVG importer
@@ -1796,7 +1916,12 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
         if (!appliedFont) {
             try { attr.textFont = sampleAttr.textFont; } catch(e) {}
         }
-        try { attr.size = sampleAttr.size; } catch(e) {}
+        
+        if (meta && meta.s > 0) {
+            try { attr.size = meta.s * GLOBAL_FIGMA_SCALE; } catch(e) {}
+        } else {
+            try { attr.size = sampleAttr.size; } catch(e) {}
+        }
 
         // Color (skip for MULTICOLOR frames to preserve per-char colors)
         if (!skipColor) {
@@ -1816,24 +1941,25 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
     return newStyle;
 }
 var FONT_CACHE = {};
+var MISSING_FONTS = {};
+
 function getExactFont(ff, fs) {
     if (!ff || !fs) return null;
     var cacheKey = ff + "|" + fs;
     if (FONT_CACHE[cacheKey] !== undefined) return FONT_CACHE[cacheKey];
 
+    var bestFont = null;
     var cleanFF = ff.replace(/\s+/g, "");
     var cleanFS = fs.replace(/\s+/g, "");
-
-    // 1. Quick guesses (PostScript name construction)
-    var bestFont = null;
+    
     try { bestFont = app.textFonts.getByName(cleanFF + "-" + cleanFS); } catch(e) {}
     if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + "-" + fs); } catch(e) {} }
     
-    // Regular weight fonts often have no style suffix in PS name (e.g. "RedditSansCondensed")
-    var targetFSLower = fs.toLowerCase().replace(/\s+/g, "");
-    var isRegular = (targetFSLower === "regular" || targetFSLower === "normal" || targetFSLower === "book" || targetFSLower === "roman");
-    
-    if (!bestFont && isRegular) {
+    // Check spaces if hyphen fails
+    if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + " " + fs); } catch(e) {} }
+
+    // Fallback: search through all installed fonts
+    if (!bestFont) {
         try { bestFont = app.textFonts.getByName(cleanFF); } catch(e) {}
         if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Regular"); } catch(e) {} }
         if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Normal"); } catch(e) {} }
