@@ -498,7 +498,7 @@
         });
       }
 
-      const cleanSvgString = svgOut.replace(/[\u2028\u2029\u200B\uFEFF]/g, '');
+      const cleanSvgString = svgOut.replace(/\u2028|\u2029/g, '&#13;').replace(/[\u200B\uFEFF]/g, '');
       const postProcessedSvg = fixSvgFontFamilies(cleanSvgString);
 
       const safeSvgOut = postProcessedSvg.replace(/="[^"]*"/g, function(m) {
@@ -1309,10 +1309,10 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     if (meta) {
         var metaWidth = (meta.w * GLOBAL_FIGMA_SCALE);
         
-        // Intelligent Padding based on the size of the text box
-        // Smaller boxes get less padding to avoid looking messed up, larger boxes get more safety padding
-        var safePaddingW = Math.min(24, Math.max(4, metaWidth * 0.04)); 
-        boxWidth = metaWidth + safePaddingW;
+        // Add a tiny 4px buffer to width to prevent Illustrator from wrapping lines earlier 
+        // than Figma did (due to sub-pixel font rendering differences), without being 
+        // so wide that words move up a line.
+        boxWidth = metaWidth + 4;
         
         boxHeight = meta.h * GLOBAL_FIGMA_SCALE;
         // Also add an intelligent height buffer to ensure no overset text 

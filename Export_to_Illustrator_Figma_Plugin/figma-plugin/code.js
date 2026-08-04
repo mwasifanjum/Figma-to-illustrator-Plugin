@@ -177,32 +177,36 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     
     var fontSize = 12;
     try { 
-      fontSize = (typeof tn.fontSize === "number") ? tn.fontSize : 0; 
+      var fsVal = (tn.fontSize === figma.mixed) ? tn.getRangeFontSize(0, 1) : tn.fontSize;
+      if (typeof fsVal === "number") fontSize = fsVal;
     } catch(e) {}
 
     var lineHeight = 0;
     try {
-      if (tn.lineHeight) {
-        if (tn.lineHeight.unit === "PIXELS") {
-          lineHeight = tn.lineHeight.value;
-        } else if (tn.lineHeight.unit === "PERCENT") {
-          lineHeight = (fontSize * tn.lineHeight.value) / 100;
+      var lhData = (tn.lineHeight === figma.mixed) ? tn.getRangeLineHeight(0, 1) : tn.lineHeight;
+      if (lhData) {
+        if (lhData.unit === "PIXELS") {
+          lineHeight = lhData.value;
+        } else if (lhData.unit === "PERCENT") {
+          lineHeight = (fontSize * lhData.value) / 100;
         }
       }
     } catch(e) {}
 
     var paragraphSpacing = 0;
     try {
-      if (typeof tn.paragraphSpacing === "number") paragraphSpacing = tn.paragraphSpacing;
+      var psVal = (tn.paragraphSpacing === figma.mixed) ? tn.getRangeParagraphSpacing(0, 1) : tn.paragraphSpacing;
+      if (typeof psVal === "number") paragraphSpacing = psVal;
     } catch(e) {}
 
     var letterSpacing = 0;
     try {
-      if (tn.letterSpacing) {
-        if (tn.letterSpacing.unit === "PERCENT") {
-          letterSpacing = tn.letterSpacing.value * 10;
-        } else if (tn.letterSpacing.unit === "PIXELS") {
-          if (fontSize > 0) letterSpacing = (tn.letterSpacing.value / fontSize) * 1000;
+      var lsData = (tn.letterSpacing === figma.mixed) ? tn.getRangeLetterSpacing(0, 1) : tn.letterSpacing;
+      if (lsData) {
+        if (lsData.unit === "PERCENT") {
+          letterSpacing = lsData.value * 10;
+        } else if (lsData.unit === "PIXELS") {
+          if (fontSize > 0) letterSpacing = (lsData.value / fontSize) * 1000;
         }
       }
     } catch(e) {}
