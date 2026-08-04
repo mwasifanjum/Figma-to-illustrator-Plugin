@@ -1148,12 +1148,16 @@ function processGroup(group, doc) {
 
             if (tMeta && tMeta.pt === 1) {
                 applyParagraphJustification(targetTf, tMeta);
-                applyFontFromMeta(targetTf, tMeta);
+                if (!tMeta.segments || tMeta.segments.length <= 1) {
+                    applyFontFromMeta(targetTf, tMeta);
+                }
                 try { if (tMeta.k) targetTf.name = "[" + tMeta.k + "]"; } catch(e) {}
                 try { targetTf.name = targetTf.name + "__MULTICOLOR__"; } catch(e) {}
             } else {
                 var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
-                applyFontFromMeta(areaFrame, tMeta);
+                if (!tMeta.segments || tMeta.segments.length <= 1) {
+                    applyFontFromMeta(areaFrame, tMeta);
+                }
                 try { 
                     var newName = (tMeta && tMeta.k) ? "[" + tMeta.k + "]" : (areaFrame.name || "");
                     areaFrame.name = newName + "__MULTICOLOR__"; 
