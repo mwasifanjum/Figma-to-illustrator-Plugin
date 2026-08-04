@@ -1059,7 +1059,7 @@ function hasTidAncestor(item) {
     var p = null;
     try { p = item.parent; } catch(e) { return false; }
     while (p && p.typename !== "Layer" && p.typename !== "Document") {
-        var nm = ""; try { nm = p.name || ""; } catch(e) {}
+        var nm = ""; try { nm = unescapeAIName(p.name || ""); } catch(e) {}
         if (nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0) return true;
         try { p = p.parent; } catch(e) { break; }
     }
