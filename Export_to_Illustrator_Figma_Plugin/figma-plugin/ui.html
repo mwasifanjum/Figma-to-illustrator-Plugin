@@ -891,17 +891,24 @@ function extractFigmaMeta(doc) {
     // No need to scan text frames — Illustrator strips display:none SVG elements
     try {
         if (typeof BAKED_FIGMA_META !== 'undefined' && BAKED_FIGMA_META.length > 0) {
+            logMsg("BAKED_FIGMA_META has " + BAKED_FIGMA_META.length + " entries");
             for (var j = 0; j < BAKED_FIGMA_META.length; j++) {
                 var d = BAKED_FIGMA_META[j];
                 var key = d.k || d.n || "";
-                if (key) FIGMA_META_MAP[key] = d;
+                if (key) {
+                    FIGMA_META_MAP[key] = d;
+                    logMsg("  META[" + key + "] = s:" + d.s + " lh:" + d.lh + " a:" + d.a + " pt:" + d.pt + " ff:" + d.ff + " fs:" + d.fs + " ps:" + d.ps);
+                }
             }
+        } else {
+            logMsg("WARNING: BAKED_FIGMA_META is empty or undefined!");
         }
-    } catch(e) {}
+    } catch(e) { logMsg("ERROR extracting meta: " + e.message); }
 
     try {
         if (typeof BAKED_FIGMA_SCALE !== 'undefined') {
             GLOBAL_FIGMA_SCALE = BAKED_FIGMA_SCALE || 1;
+            logMsg("GLOBAL_FIGMA_SCALE = " + GLOBAL_FIGMA_SCALE);
         }
     } catch(e) {}
 }
@@ -914,6 +921,7 @@ function mergeTextFrames(doc) {
     for (var i = allGroups.length - 1; i >= 0; i--) processGroup(allGroups[i], doc);
     
     // SECOND PASS: Force-apply alignment to ALL text frames matching metadata.
+    logMsg("\n=== SECOND PASS: Apply styles to ALL text frames ===");
     var allTFs = [];
     function collectAllTFs(cont) {
         for (var i = 0; i < cont.textFrames.length; i++) allTFs.push(cont.textFrames[i]);
@@ -922,6 +930,7 @@ function mergeTextFrames(doc) {
     
     try {
         for (var li = 0; li < doc.layers.length; li++) collectAllTFs(doc.layers[li]);
+        logMsg("Total text frames found: " + allTFs.length);
         
         for (var ti = 0; ti < allTFs.length; ti++) {
             var tf = allTFs[ti];
@@ -930,12 +939,16 @@ function mergeTextFrames(doc) {
             try { parentName = tf.parent.name || ""; } catch(e) {}
             var meta = findMeta(tf.name || "", parentName);
             
+            var curSize = 0;
+            try { curSize = tf.textRange.characterAttributes.size; } catch(e) {}
+            logMsg("  TF[" + ti + "]: name='" + (tf.name || "") + "' parent='" + parentName + "' kind=" + tf.kind + " curSize=" + curSize + " meta=" + (meta ? meta.k + " s:" + meta.s : "NULL") + " contents='" + tf.contents.substring(0, 40) + "'");
+            
             if (meta) {
                 applyParagraphJustification(tf, meta);
             }
             applyComposer(tf, meta);
         }
-    } catch(e) {}
+    } catch(e) { logMsg("SECOND PASS ERROR: " + e.message); }
 }
 
 function convertFigmaSymbols(doc) {
@@ -1012,6 +1025,7 @@ function findMeta(tfName, groupName) {
             return FIGMA_META_MAP[key];
         }
     }
+    logMsg("  findMeta MISS: tfName='" + tfName + "' unescaped='" + nm + "' groupName='" + groupName + "' unescaped='" + groupNm + "'");
     return null;
 }
 
@@ -1355,6 +1369,7 @@ function applyPointTextConversion(textFrame, meta) {
 
 function applyParagraphJustification(textFrame, meta) {
     if (!isValid(textFrame) || !meta) return;
+    logMsg("    applyParagraphJustification: meta.k=" + meta.k + " a=" + meta.a + " s=" + meta.s + " lh=" + meta.lh + " ls=" + meta.ls + " pt=" + meta.pt + " ff=" + meta.ff + " fs=" + meta.fs);
     var align = meta.a;
     var just = Justification.LEFT;
     if (meta.pt === 1) {
