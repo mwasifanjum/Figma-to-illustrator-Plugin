@@ -1055,8 +1055,27 @@ function findMeta(tfName, groupName) {
     return null;
 }
 
+function hasTidAncestor(item) {
+    var p = null;
+    try { p = item.parent; } catch(e) { return false; }
+    while (p && p.typename !== "Layer" && p.typename !== "Document") {
+        var nm = ""; try { nm = p.name || ""; } catch(e) {}
+        if (nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0) return true;
+        try { p = p.parent; } catch(e) { break; }
+    }
+    return false;
+}
+
 function processGroup(group, doc) {
     if (!isValid(group)) return;
+    
+    var tfMetaBase = findMeta("", group.name || "");
+    if (!tfMetaBase && hasTidAncestor(group)) {
+        // Skip processing this group. It is an artificial sub-group created by Illustrator 
+        // inside a Figma text node group. Let the parent TID group handle its contents.
+        logMsg("Processing Group: " + (group.name || "unnamed") + " - SKIPPED (Inner artifact of TID group)");
+        return;
+    }
     
     var items = [];
     for (var i = 0; i < group.pageItems.length; i++) {
@@ -1074,6 +1093,8 @@ function processGroup(group, doc) {
         var tf = frames[fi];
         if (tf.kind === TextType.AREATEXT) continue;
         
+        // Find meta for this individual frame.
+        // We use tfMetaBase (from group name) as a fallback since tf.name might be stripped.
         var tfMeta = findMeta(tf.name || "", group.name || "");
         var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
         logMsg("  TextFrame " + fi + ": ID=" + k + " | Contents=" + tf.contents.substring(0, 30));
@@ -1089,6 +1110,17 @@ function processGroup(group, doc) {
     for (var key in framesByMeta) {
             var mData = framesByMeta[key];
             var tfList = mData.frames;
+            
+            // Illustrator's importer may split styled text into multiple TextFrames in unpredictable order.
+            // Sort them intuitively (top-to-bottom, then left-to-right) so they merge correctly.
+            tfList.sort(function (a, b) {
+                try {
+                    var yDiff = b.top - a.top; 
+                    if (Math.abs(yDiff) > 5) return yDiff;
+                    return a.left - b.left;
+                } catch(e) { return 0; }
+            });
+            
             logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
             var tMeta = mData.meta;
             
