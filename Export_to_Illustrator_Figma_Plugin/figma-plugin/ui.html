@@ -1448,7 +1448,24 @@ function applyParagraphJustification(textFrame, meta) {
     else if (align === "JUSTIFIED") just = Justification.FULLJUSTIFYLASTLINELEFT;
     else just = Justification.LEFT;
     
-    try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+    // Check if Point Text anchor adjustment is needed when applying justification
+    if (textFrame.kind === TextType.POINTTEXT) {
+        var oldJust = Justification.LEFT;
+        try { oldJust = textFrame.textRange.paragraphAttributes.justification; } catch(e) {}
+        if (oldJust !== just) {
+            var oldLeft = textFrame.left;
+            var w = safeNumber(textFrame.width);
+            try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+            if (just === Justification.RIGHT && oldJust === Justification.LEFT) {
+                try { textFrame.left = oldLeft + w; } catch(e) {}
+            } else if (just === Justification.CENTER && oldJust === Justification.LEFT) {
+                try { textFrame.left = oldLeft + (w / 2); } catch(e) {}
+            }
+        }
+    } else {
+        try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+    }
+
     try { 
         for (var i = 0; i < textFrame.paragraphs.length; i++) {
             var p = textFrame.paragraphs[i];
