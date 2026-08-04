@@ -235,7 +235,7 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     var segments = [];
     try {
       if (tn.getStyledTextSegments) {
-        var segs = tn.getStyledTextSegments(["fontName"]);
+        var segs = tn.getStyledTextSegments(["fontName", "fontSize", "lineHeight", "letterSpacing"]);
         for (var si = 0; si < segs.length; si++) {
           var s = segs[si];
           var segFF = "", segFS = "";
@@ -251,14 +251,42 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
               }
             } catch(e) {}
           }
-          if (segFF && segFS) {
-            segments.push({
-              start: s.start,
-              end: s.end,
-              ff: segFF,
-              fs: segFS
-            });
+          
+          var segSize = 12;
+          if (s.fontSize && s.fontSize !== figma.mixed) segSize = s.fontSize;
+          else {
+              try { segSize = tn.getRangeFontSize(s.start, Math.min(s.start + 1, tn.characters.length)) || 12; } catch(e) {}
           }
+          
+          var segLh = -1;
+          if (s.lineHeight && s.lineHeight !== figma.mixed) {
+              if (s.lineHeight.unit === "PIXELS") segLh = s.lineHeight.value;
+              else if (s.lineHeight.unit === "PERCENT") segLh = segSize * (s.lineHeight.value / 100);
+          } else {
+              try { 
+                  var sLh = tn.getRangeLineHeight(s.start, Math.min(s.start + 1, tn.characters.length));
+                  if (sLh && sLh !== figma.mixed) {
+                      if (sLh.unit === "PIXELS") segLh = sLh.value;
+                      else if (sLh.unit === "PERCENT") segLh = segSize * (sLh.value / 100);
+                  }
+              } catch(e) {}
+          }
+          
+          var segLs = 0;
+          if (s.letterSpacing && s.letterSpacing !== figma.mixed) {
+              if (s.letterSpacing.unit === "PIXELS") segLs = s.letterSpacing.value * 1000 / segSize;
+              else if (s.letterSpacing.unit === "PERCENT") segLs = s.letterSpacing.value * 10;
+          }
+          
+          segments.push({
+            start: s.start,
+            end: s.end,
+            ff: segFF,
+            fs: segFS,
+            s: segSize,
+            lh: segLh,
+            ls: segLs
+          });
         }
       }
     } catch(e) {}

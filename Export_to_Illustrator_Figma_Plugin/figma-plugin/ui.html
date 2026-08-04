@@ -1868,9 +1868,12 @@ function applyNamedStylesToAll(doc) {
                     if (seg.ff && seg.fs) {
                         try {
                             var segFont = getExactFont(seg.ff, seg.fs);
-                            var szStr2 = meta.s ? (Math.round(meta.s * 10) / 10 + "pt") : "";
+                            var segSize = seg.s > 0 ? seg.s : meta.s;
+                            var segLh = seg.lh > 0 ? seg.lh : meta.lh;
+                            var segLs = (seg.ls !== undefined && seg.ls !== 0) ? seg.ls : meta.ls;
+                            var szStr2 = segSize ? (Math.round(segSize * 10) / 10 + "pt") : "";
                             var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
-                            var segMeta = { ff: seg.ff, fs: seg.fs, s: meta.s, lh: meta.lh, ls: meta.ls };
+                            var segMeta = { ff: seg.ff, fs: seg.fs, s: segSize, lh: segLh, ls: segLs };
                             var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
                             
                             if (item.textRange && item.textRange.characters) {
@@ -1885,6 +1888,10 @@ function applyNamedStylesToAll(doc) {
                                             try { cObj.textFont = segFont; } catch(eF1) {}
                                             try { cObj.characterAttributes.textFont = segFont; } catch(eF2) {}
                                         }
+                                        if (segSize > 0) {
+                                            try { cObj.characterAttributes.size = segSize * GLOBAL_FIGMA_SCALE; } catch(eS1) {}
+                                        }
+
                                     } catch(eChar) {}
                                 }
                             }
@@ -1906,6 +1913,14 @@ function applyNamedStylesToAll(doc) {
                                 try { cObj.textFont = directFont; } catch(e0) {}
                                 cObj.characterAttributes.textFont = directFont;
                             } catch(e) {}
+                        }
+                    }
+                }
+                if (meta && meta.s > 0) {
+                    var fScaleSize = meta.s * GLOBAL_FIGMA_SCALE;
+                    if (item.textRange && item.textRange.characters) {
+                        for (var chi = 0; chi < item.textRange.characters.length; chi++) {
+                            try { item.textRange.characters[chi].characterAttributes.size = fScaleSize; } catch(eS1) {}
                         }
                     }
                 }
@@ -2055,7 +2070,12 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
         if (!appliedFont) {
             try { attr.textFont = sampleAttr.textFont; } catch(e) {}
         }
-        try { attr.size = sampleAttr.size; } catch(e) {}
+        
+        if (meta && meta.s > 0) {
+            try { attr.size = meta.s * GLOBAL_FIGMA_SCALE; } catch(e) {}
+        } else {
+            try { attr.size = sampleAttr.size; } catch(e) {}
+        }
 
         // Color (skip for MULTICOLOR frames to preserve per-char colors)
         if (!skipColor) {
