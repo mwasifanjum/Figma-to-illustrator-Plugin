@@ -1455,10 +1455,11 @@ function applyParagraphJustification(textFrame, meta) {
     } catch (e) { }
 
     // Universal Leading & Tracking Fix: Enforce Figma's specific typography
-    if (meta.lh > 0 || meta.ls !== 0 || meta.s > 0) {
+    var hasMulti = (meta && meta.segments && meta.segments.length > 1);
+    if (meta.lh > 0 || meta.ls !== 0 || (meta.s > 0 && !hasMulti)) {
         var lh = meta.lh > 0 ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
         var trackingInt = meta.ls !== 0 ? Math.round(meta.ls) : 0;
-        var fSize = meta.s > 0 ? (meta.s * GLOBAL_FIGMA_SCALE) : 0;
+        var fSize = (meta.s > 0 && !hasMulti) ? (meta.s * GLOBAL_FIGMA_SCALE) : 0;
         try {
             var charAttr = textFrame.textRange.characterAttributes;
             if (lh > 0) {
@@ -1912,20 +1913,6 @@ function applyNamedStylesToAll(doc) {
                                             var finalSize = parseFloat(segSize) * GLOBAL_FIGMA_SCALE;
                                             try { cObj.characterAttributes.size = finalSize; } catch(eS1) {}
                                             try { cObj.size = finalSize; } catch(eS2) {}
-                                            
-                                            // Nuclear fallback: if CharacterAttributes.size fails on AreaText, 
-                                            // we explicitly add a CharacterStyle with the precise size and apply it.
-                                            try {
-                                                var fallbackStyleName = "FigmaSize_" + Math.round(finalSize * 10);
-                                                var fStyle;
-                                                try { fStyle = doc.characterStyles.getByName(fallbackStyleName); }
-                                                catch(e) { 
-                                                    fStyle = doc.characterStyles.add(fallbackStyleName); 
-                                                }
-                                                fStyle.characterAttributes.size = finalSize;
-                                                try { fStyle.characterAttributes.fillColor = cObj.characterAttributes.fillColor; } catch(eC) {}
-                                                fStyle.applyTo(cObj, false); // false = do NOT clear other overrides (preserves font)
-                                            } catch(eNuke) {}
                                         }
                                         if (segLh > 0) {
                                             try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
@@ -1943,32 +1930,6 @@ function applyNamedStylesToAll(doc) {
                         }
                     }
                 }
-                
-                // PARAGRAPH-LEVEL FALLBACK:
-                // Illustrator CC frequently ignores characterAttributes.size and CharacterStyle.applyTo() 
-                // when applied character-by-character in an AreaText. Applying to paragraphs is bulletproof.
-                if (item.textRange && item.textRange.paragraphs) {
-                    var currentIdx = 0;
-                    for (var p = 0; p < item.textRange.paragraphs.length; p++) {
-                        var para = item.textRange.paragraphs[p];
-                        var pLen = para.characters.length;
-                        if (pLen > 0) {
-                            var pMid = currentIdx + Math.floor(pLen / 2);
-                            var targetSeg = null;
-                            for (var sgi = 0; sgi < meta.segments.length; sgi++) {
-                                if (pMid >= meta.segments[sgi].start && pMid < meta.segments[sgi].end) {
-                                    targetSeg = meta.segments[sgi]; break;
-                                }
-                            }
-                            var segSizeForPara = targetSeg ? targetSeg.s : meta.s;
-                            if (segSizeForPara > 0) {
-                                try { para.characterAttributes.size = parseFloat(segSizeForPara) * GLOBAL_FIGMA_SCALE; } catch(e) {}
-                            }
-                        }
-                        currentIdx += pLen;
-                    }
-                }
-                
             } else {
                 var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
                 if (charStyle) {
@@ -1998,7 +1959,7 @@ function applyNamedStylesToAll(doc) {
             }
 
             // --- Step F: Re-apply leading/tracking after charStyle (in case it reset them) ---
-            if (meta) {
+            if (meta && !hasMultiSegments) {
                 applyParagraphJustification(item, meta);
             }
 
