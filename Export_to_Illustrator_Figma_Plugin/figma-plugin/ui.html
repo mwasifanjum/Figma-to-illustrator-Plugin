@@ -1220,7 +1220,7 @@ function processGroup(group, doc) {
                 tBounds = { left: vMinX, width: vMaxX - vMinX, height: vMaxY - vMinY };
             }
 
-            if (tMeta.pt === 1) {
+            if (tMeta && tMeta.pt === 1) {
                 applyParagraphJustification(targetTf, tMeta);
                 try { if (tMeta.k) targetTf.name = "[" + tMeta.k + "]"; } catch(e) {}
                 try { targetTf.name = targetTf.name + "__MULTICOLOR__"; } catch(e) {}
