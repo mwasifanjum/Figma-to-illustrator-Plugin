@@ -459,26 +459,27 @@
       let jsxContent = document.getElementById('jsx-script').textContent;
       if (jsxContent) {
         let metaJSON = JSON.stringify(allFigmaMeta, null, 2);
-        // Escape invisible unicode line separators that crash Adobe ExtendScript
-        metaJSON = metaJSON.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+        // Escape EVERY non-ASCII character to a \uXXXX sequence so the generated .jsx is
+        // pure ASCII. ExtendScript decodes \uXXXX escapes correctly no matter what encoding
+        // (or codepage) it reads the file with, which is what prevents smart quotes such as
+        // "O" from being mis-read as "\u00e2\u20ac\u0153O\u00e2\u20ac". This also covers the invisible U+2028/U+2029
+        // line separators that otherwise crash ExtendScript.
+        metaJSON = metaJSON.replace(/[\u0080-\uffff]/g, function (ch) {
+          return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
+        });
         
         const scaleVal = svgMeta.scaleFactor || 1;
         const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\n';
         // Insert right after #target illustrator
         jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
-        zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", jsxContent);
+        const bom = "\uFEFF";
+        zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", bom + jsxContent);
       }
 
       // Add Font Manifest
       if (fontManifest) {
         zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
       }
-
-      // Add Detailed Debug Log for troubleshooting
-      var debugLogTxt = "EXPORT DEBUG LOG\n========================================\n\n";
-      debugLogTxt += "Meta List Count: " + allFigmaMeta.length + "\n\n";
-      debugLogTxt += JSON.stringify(allFigmaMeta, null, 2);
-      zip.file(svgMeta.folderName + "/debug_log.txt", debugLogTxt);
 
       try {
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
@@ -540,8 +541,47 @@
 // Step 4: Reconstructs named styles, swatches, and Symbol Masters
 
 #target illustrator
-var _logLines = [];
-function logMsg(msg) { _logLines.push(msg); }
+function logMsg(msg) {}
+
+// Ensure the Active Artboard is the one containing the item, so that local coordinates align
+function activateArtboardForObject(item) {
+    if (!item) return;
+    try {
+        var prevSystem = app.coordinateSystem;
+        // CRITICAL: artboardRect (like .left/.top) is reported relative to whichever artboard
+        // is CURRENTLY ACTIVE when app.coordinateSystem is ARTBOARDCOORDINATESYSTEM -- it is
+        // NOT an absolute document-space rect in that mode. mergeTextFrames sets
+        // ARTBOARDCOORDINATESYSTEM globally, so reading item bounds and artboardRect under two
+        // different coordinate systems (as before) compared an absolute point against
+        // artboard-relative rects and could never match. Read BOTH under DOCUMENTCOORDINATESYSTEM
+        // so they're in the same absolute space.
+        app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+
+        var gb = item.geometricBounds; // [left, top, right, bottom] in document space
+        var globalLeft = (gb[0] + gb[2]) / 2;
+        var globalTop = (gb[1] + gb[3]) / 2;
+
+        // Match BOTH axes -- decks laid out as a grid (multiple columns AND rows) have
+        // several artboards sharing the same X range (one per column) or the same Y range
+        // (one per row). Checking X alone always resolves to the first artboard in that
+        // column, i.e. row 1, silently collapsing every row onto a single artboard.
+        var bestIdx = -1, bestArea = Infinity, matchCount = 0;
+        for (var a = 0; a < app.activeDocument.artboards.length; a++) {
+            var rect = app.activeDocument.artboards[a].artboardRect;
+            if (globalLeft >= rect[0] && globalLeft <= rect[2] &&
+                globalTop <= rect[1] && globalTop >= rect[3]) {
+                matchCount++;
+                var area = (rect[2] - rect[0]) * (rect[1] - rect[3]);
+                if (area < bestArea) { bestArea = area; bestIdx = a; } // smallest match wins on overlap
+            }
+        }
+        var _pickedRect = (bestIdx !== -1) ? app.activeDocument.artboards[bestIdx].artboardRect.join(",") : "NONE";
+        logMsg("    activateArtboardForObject: item center=(" + globalLeft + "," + globalTop + ") matches=" + matchCount + " picked=" + bestIdx + " rect=" + _pickedRect);
+        if (bestIdx !== -1) app.activeDocument.artboards.setActiveArtboardIndex(bestIdx);
+
+        app.coordinateSystem = prevSystem;
+    } catch(e) {}
+}
 
 function main() {
     // Basic setup and config defaults
@@ -582,7 +622,6 @@ function main() {
 
     // ─── STEP 2: Create Artboards & Sort Layers ───
     var frameGroups = [];
-    // centerArtwork(doc.layers[0]); // REMOVED: Artboards are centered natively in SVG. Invoking translate() corrupts SVG Clipping Masks and causes severe distortion.
     
     // First pass: look for groups with FRAME__ prefix (new export format)
     var hasPrefixedFrames = false;
@@ -683,6 +722,15 @@ function main() {
         try { frame.item.name = frame.name; } catch(e) {} // strip FRAME__ prefix
     }
     app.redraw();
+
+    // One-time dump of every artboard's final rect, for diagnosing text->artboard mis-assignment.
+    try {
+        logMsg("=== ARTBOARD RECT DUMP (" + doc.artboards.length + " artboards) ===");
+        for (var _ai = 0; _ai < doc.artboards.length; _ai++) {
+            var _ar = doc.artboards[_ai].artboardRect;
+            logMsg("  [" + _ai + "] '" + doc.artboards[_ai].name + "' rect(l,t,r,b)=" + _ar.join(","));
+        }
+    } catch(eDumpAB) {}
 
     // ─── STEP 3: Merge Text Frames ───
     mergeTextFrames(doc);
@@ -918,7 +966,14 @@ function mergeTextFrames(doc) {
     extractFigmaMeta(doc);
     var allGroups = [];
     collectGroups(doc, allGroups);
-    for (var i = allGroups.length - 1; i >= 0; i--) processGroup(allGroups[i], doc);
+    for (var i = allGroups.length - 1; i >= 0; i--) {
+        // Isolate each group: an unexpected exception while processing ONE group must never
+        // abort the rest of the document. Before this guard, any single uncaught error here
+        // (e.g. a metadata lookup miss) silently killed processing for every remaining group,
+        // leaving most of the deck's text unmerged/unstyled or entirely missing.
+        try { processGroup(allGroups[i], doc); }
+        catch (eGroup) { logMsg("  processGroup FATAL for group '" + (allGroups[i] && allGroups[i].name) + "': " + eGroup.message); }
+    }
     
     // SECOND PASS: Force-apply alignment to ALL text frames matching metadata.
     logMsg("\n=== SECOND PASS: Apply styles to ALL text frames ===");
@@ -1082,6 +1137,9 @@ function processGroup(group, doc) {
     }
         
     for (var key in framesByMeta) {
+        // Isolate each metadata-group: one bad/unmatched text frame must never abort merging
+        // for the rest of this group (or, via the outer loop's own guard, the rest of the doc).
+        try {
             var mData = framesByMeta[key];
             var tfList = mData.frames;
             
@@ -1098,6 +1156,25 @@ function processGroup(group, doc) {
             logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
             var tMeta = mData.meta;
             
+            var targetTf = tfList[0];
+            activateArtboardForObject(targetTf);
+
+            // Calculate bounds BEFORE merging and removing frames!
+            var vMinX = Infinity, vMaxX = -Infinity, vMinY = Infinity, vMaxY = -Infinity;
+            for (var mfk = 0; mfk < tfList.length; mfk++) {
+                try {
+                    var mgb = tfList[mfk].geometricBounds;
+                    if (mgb[0] < vMinX) vMinX = mgb[0];
+                    if (mgb[1] > vMaxY) vMaxY = mgb[1];
+                    if (mgb[2] > vMaxX) vMaxX = mgb[2];
+                    if (mgb[3] < vMinY) vMinY = mgb[3];
+                } catch(e) {}
+            }
+            var tBounds = null;
+            if (vMinX !== Infinity && vMaxX !== -Infinity) {
+                tBounds = { left: vMinX, top: vMaxY, width: vMaxX - vMinX, height: vMaxY - vMinY };
+            }
+
             var targetTf = tfList[0];
             var lastTopTf = targetTf.top;
             for (var fj = 1; fj < tfList.length; fj++) {
@@ -1121,21 +1198,6 @@ function processGroup(group, doc) {
                     try { srcTf.remove(); } catch(eR) {}
                 } catch(e) {}
             }
-            
-            var vMinX = Infinity, vMaxX = -Infinity, vMinY = Infinity, vMaxY = -Infinity;
-            for (var mfk = 0; mfk < tfList.length; mfk++) {
-                try {
-                    var mgb = tfList[mfk].geometricBounds;
-                    if (mgb[0] < vMinX) vMinX = mgb[0];
-                    if (mgb[1] > vMaxY) vMaxY = mgb[1];
-                    if (mgb[2] > vMaxX) vMaxX = mgb[2];
-                    if (mgb[3] < vMinY) vMinY = mgb[3];
-                } catch(e) {}
-            }
-            var tBounds = null;
-            if (vMinX !== Infinity && vMaxX !== -Infinity) {
-                tBounds = { left: vMinX, width: vMaxX - vMinX, height: vMaxY - vMinY };
-            }
 
             try {
                 var tRange = targetTf.textRange;
@@ -1155,7 +1217,11 @@ function processGroup(group, doc) {
                 try { targetTf.name = targetTf.name + "__MULTICOLOR__"; } catch(e) {}
             } else {
                 var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
-                if (!tMeta.segments || tMeta.segments.length <= 1) {
+                // tMeta can legitimately be null here (metadata lookup miss on an unmatched
+                // text frame) -- must check it before touching tMeta.segments, or this throws
+                // and (previously, with no error isolation anywhere in this call chain) silently
+                // aborted merging for every remaining group in the document.
+                if (!tMeta || !tMeta.segments || tMeta.segments.length <= 1) {
                     applyFontFromMeta(areaFrame, tMeta);
                 }
                 try { 
@@ -1163,7 +1229,10 @@ function processGroup(group, doc) {
                     areaFrame.name = newName + "__MULTICOLOR__"; 
                 } catch(e) {}
             }
+        } catch (eKey) {
+            logMsg("  MetaGroup [" + key + "] FATAL: " + eKey.message);
         }
+    }
 }
 
 function collectTextFrames(container, result) {
@@ -1260,44 +1329,93 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     var actualWidth = trueVisualBounds ? trueVisualBounds.width : safeNumber(pointFrame.width);
 
     var boxLeft = actualLeft;
-    var boxTop = pointFrame.top;
+    var boxTop = trueVisualBounds ? trueVisualBounds.top : pointFrame.top;
     var boxWidth = actualWidth + 2;
-    var boxHeight = safeNumber(pointFrame.height) + 12;
+    var boxHeight = trueVisualBounds ? trueVisualBounds.height : safeNumber(pointFrame.height);
+    if (boxHeight === 0) boxHeight = 12;
+    boxHeight += 12;
     
     // ----- META DATA OVERRIDE -----
     if (meta) {
         var metaWidth = (meta.w * GLOBAL_FIGMA_SCALE);
-        
-        // Add a tiny 4px buffer to width to prevent Illustrator from wrapping lines earlier 
-        // than Figma did (due to sub-pixel font rendering differences), without being 
+
+        // Add a tiny buffer to width to prevent Illustrator from wrapping lines earlier
+        // than Figma did (due to sub-pixel font rendering differences), without being
         // so wide that words move up a line.
-        boxWidth = metaWidth + 4;
+        // JUSTIFIED text is the one case where this buffer is directly visible: justification
+        // stretches inter-word spacing to reach the box's exact right edge on every line but the
+        // last, so a few extra points of box width show up as a visibly wider/shifted right edge
+        // and can change where lines wrap -- unlike LEFT/CENTER/RIGHT text, where slack box width
+        // is just invisible empty space. Use a much smaller buffer there (still enough to guard
+        // against sub-pixel wrap differences) instead of the standard 4px.
+        boxWidth = metaWidth + (meta.a === "JUSTIFIED" ? 1 : 4);
         
         boxHeight = meta.h * GLOBAL_FIGMA_SCALE;
-        // Also add an intelligent height buffer to ensure no overset text 
-        var safePaddingH = Math.min(100, Math.max(30, boxHeight * 0.25));
-        
+        var baseHeightForVAlign = boxHeight; // Figma's intended height, BEFORE any padding is added
+        // Height safety padding is a font-metric margin covering ascender/descender + leading
+        // rounding differences between Figma's and Illustrator's renderers (mostly visible around
+        // the very first and last line) -- it should scale with the text's OWN line height, not
+        // with the total paragraph height. The old formula (floored at a flat 30pt, or 25% of box
+        // height up to 100pt) grew with paragraph length, so a long multi-line paragraph -- or ANY
+        // short box hitting the flat 30pt floor -- ended up with a padding buffer several times
+        // bigger than a single line, producing a visibly oversized empty gap below the last line on
+        // both tiny captions AND full-size slide body text alike. Bounding it to at most one line
+        // height, and at most 20% of the box's own height, keeps it proportionate automatically
+        // across small/medium/large font sizes without any size-tier special-casing.
+        var lineH = (meta.lh > 0 ? meta.lh : (meta.s > 0 ? meta.s * 1.25 : 12)) * GLOBAL_FIGMA_SCALE;
+        var safePaddingH = Math.max(6, Math.min(lineH, boxHeight * 0.2));
+
         if (trueVisualBounds && trueVisualBounds.height && trueVisualBounds.height > boxHeight) {
             boxHeight = trueVisualBounds.height + safePaddingH;
         } else {
-            boxHeight += safePaddingH; 
+            boxHeight += safePaddingH;
         }
-        
+
         // Targeted Safety: Widen big, right-aligned headers (100pt+) ONLY if they are truly huge
         if (meta.a === "RIGHT" && meta.s >= 100) {
             boxWidth += 40;
         }
 
-        // We anchor the box using the single pointFrame's un-wrapped metrics
-        // because its geometry explicitly mirrors the SVG text-anchor insertion point.
-        if (meta.a === "RIGHT") {
-            var anchorPointX = pointFrame.left + safeNumber(pointFrame.width);
-            boxLeft = anchorPointX - boxWidth;
-        } else if (meta.a === "CENTER") {
-            var anchorPointX = pointFrame.left + (safeNumber(pointFrame.width) / 2);
-            boxLeft = anchorPointX - (boxWidth / 2);
-        } else {
-            boxLeft = actualLeft;
+        // The absolute most reliable way to position the Area Text is to use Figma's exact
+        // original X and Y coordinates (relative to the frame). Since the active Artboard
+        // perfectly bounds the frame, we can just use these coordinates directly!
+        if (typeof meta.x === "number") {
+            boxLeft = meta.x * GLOBAL_FIGMA_SCALE;
+
+            // Adjust boxLeft backwards by the 4px width padding we added, so it stays centered
+            if (meta.a === "CENTER") {
+                boxLeft -= 2;
+            } else if (meta.a === "RIGHT") {
+                boxLeft -= 4;
+            }
+        }
+
+        if (typeof meta.y === "number") {
+            // In Illustrator, Y goes negative downwards from the Artboard origin
+            var anchorTopY = -(meta.y * GLOBAL_FIGMA_SCALE);
+            var extraH = boxHeight - baseHeightForVAlign; // total padding added beyond Figma's own box height
+
+            // CRITICAL: how this padding is distributed must match meta.v (Figma's vertical
+            // alignment). Illustrator positions the paragraph WITHIN the box according to
+            // verticalJustification, so always growing the box downward-only (old behavior)
+            // silently drags a CENTER- or BOTTOM-aligned paragraph's visual position down with
+            // it -- even though the box's own top-left coordinate is exactly correct. This was
+            // the real source of the persistent "drift" on every multi-line CENTER/RIGHT text
+            // block in this deck (they all happen to use v=CENTER).
+            if (meta.v === "CENTER") {
+                // Grow symmetrically (half up, half down) so the box's vertical CENTER --
+                // and therefore the centered paragraph inside it -- stays exactly where
+                // Figma put it.
+                boxTop = anchorTopY + (extraH / 2);
+            } else if (meta.v === "BOTTOM") {
+                // Grow upward only so the box's BOTTOM edge (and the bottom-anchored text)
+                // stays fixed.
+                boxTop = anchorTopY + extraH;
+            } else {
+                // TOP (default): grow downward only. Small buffer upwards so the first line
+                // doesn't hit the top bound and shift down.
+                boxTop = anchorTopY + 4;
+            }
         }
     }
     // ------------------------------
@@ -1305,12 +1423,33 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     var areaFrame = null;
     var textPath = null;
     try {
+        var parentGroup = pointFrame.parent;
+        try {
+            var _abIdx = app.activeDocument.artboards.getActiveArtboardIndex();
+            logMsg("    rebuildAsAreaText: activeArtboard=" + _abIdx + " (" + app.activeDocument.artboards[_abIdx].name +
+                   ") coordSys=" + app.coordinateSystem + " targetBox left=" + boxLeft + " top=" + boxTop +
+                   " w=" + boxWidth + " h=" + boxHeight);
+        } catch(eLogAB) {}
+        // Create the text path globally
         textPath = doc.pathItems.rectangle(boxTop, boxLeft, boxWidth, boxHeight);
         textPath.stroked = false; textPath.filled = false;
+        try { logMsg("    after rectangle(): geometricBounds=" + textPath.geometricBounds.join(",")); } catch(eLogRect) {}
+
         areaFrame = doc.textFrames.areaText(textPath);
-        try { areaFrame.move(group, ElementPlacement.PLACEBEFORE); } catch (e) { }
         try { areaFrame.name = pointFrame.name; } catch (e) { }
-        
+
+        // Z-order: move the new frame right before the original point frame to maintain stacking
+        try { areaFrame.move(pointFrame, ElementPlacement.PLACEBEFORE); } catch(e) {}
+
+        // CRITICAL FIX: Moving the frame into a transformed group causes Illustrator to double-apply the translation.
+        // But since .left and .top always represent GLOBAL coordinates, setting them AFTER the move forces
+        // Illustrator to correctly calculate the inverse transform and snap the frame to the perfect global position!
+        try {
+            areaFrame.left = boxLeft;
+            areaFrame.top = boxTop;
+        } catch(e) {}
+        try { logMsg("    after left/top set: geometricBounds=" + areaFrame.geometricBounds.join(",") + " (wanted left=" + boxLeft + " top=" + boxTop + ")"); } catch(eLogFinal) {}
+
         moveTextPreservingColor(pointFrame, areaFrame);
         
         // Save the fill colors from the SVG-imported text before replacing content
@@ -1323,13 +1462,32 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         } catch(e) {}
         
         try { pointFrame.locked = false; } catch(eL) {}
-        try { pointFrame.move(pointFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
         try { pointFrame.remove(); } catch(eRemove) {}
         
         // Use the exact Figma text (with correct line breaks) instead of the
         // reconstructed text from fragmented SVG merging.
         if (meta && meta.chars && meta.chars.length > 0) {
-            var figmaText = meta.chars.replace(/\n/g, "\r");
+            // Normalize Figma's line-break variants so the poured text reproduces how Figma
+            // ACTUALLY renders/wraps, instead of blindly turning every control char into a hard
+            // break (which produced extra lines -> overset -> apparent "drift" for wrapped text).
+            //   - CRLF, LF, U+2028 (line separator) and U+2029 (paragraph sep) are REAL breaks.
+            //   - a LONE CR (U+000D not part of a CRLF) is rendered by Figma as a space, NOT a
+            //     break; Figma then auto-wraps the paragraph. So it must become a space here and
+            //     let Illustrator re-wrap inside the box (whose width mirrors Figma's).
+            // Order matters: unify real breaks to \n FIRST, then any remaining \r is a lone CR.
+            // Built via String.fromCharCode + split/join (NOT a regex literal) so the .jsx source
+            // never contains a raw U+2028/U+2029 byte. Those code points are hard LineTerminators
+            // in the ECMAScript grammar -- a raw one inside a regex/string literal in the SOURCE
+            // splits the token there and throws "Error 8: Syntax error" in ExtendScript. Building
+            // the search string at runtime via fromCharCode keeps the .jsx file itself pure ASCII.
+            var LINE_SEP = String.fromCharCode(0x2028);
+            var PARA_SEP = String.fromCharCode(0x2029);
+            var figmaText = meta.chars;
+            figmaText = figmaText.replace(/\r\n/g, "\n");     // CRLF -> single break
+            figmaText = figmaText.split(LINE_SEP).join("\n");   // Figma line separator -> break
+            figmaText = figmaText.split(PARA_SEP).join("\n");   // paragraph separator -> break
+            figmaText = figmaText.replace(/\r/g, " ");            // leftover LONE CR -> space (not a break)
+            figmaText = figmaText.replace(/\n/g, "\r");         // real breaks -> CR for Illustrator
             logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
             try {
                 areaFrame.contents = figmaText;
@@ -1450,40 +1608,45 @@ function applyParagraphJustification(textFrame, meta) {
     else just = Justification.LEFT;
     
     if (textFrame.kind === TextType.POINTTEXT) {
-        var oldJust = Justification.LEFT;
-        try { oldJust = textFrame.textRange.paragraphAttributes.justification; } catch(e) {}
-        if (oldJust !== just) {
-            var oldLeft = textFrame.left;
-            var w = safeNumber(textFrame.width);
-            try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
-            try {
-                for (var i = 0; i < textFrame.paragraphs.length; i++) {
-                    textFrame.paragraphs[i].paragraphAttributes.justification = just;
-                    textFrame.paragraphs[i].paragraphAttributes.hyphenation = false;
+        var visualLeft = textFrame.left;
+        var visualTop = textFrame.top;
+        var w = safeNumber(textFrame.width);
+        logMsg("    -> PointText BEFORE justification: visualLeft=" + visualLeft + " top=" + visualTop + " width=" + w);
+        
+        try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+        try {
+            for (var i = 0; i < textFrame.paragraphs.length; i++) {
+                var p = textFrame.paragraphs[i];
+                p.paragraphAttributes.justification = just;
+                p.paragraphAttributes.hyphenation = false;
+                if (meta.ps > 0) {
+                    p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
                 }
-            } catch(e) {}
-            if (just === Justification.RIGHT && oldJust === Justification.LEFT) {
-                try { textFrame.left = oldLeft + w; } catch(e) {}
-            } else if (just === Justification.CENTER && oldJust === Justification.LEFT) {
-                try { textFrame.left = oldLeft + (w / 2); } catch(e) {}
             }
-            return;
-        }
+        } catch(e) {}
+        
+        // PointText visual bounds jump in Illustrator whenever justification is assigned.
+        // Because applyParagraphJustification runs in multiple passes, this jump would accumulate.
+        // Unconditionally restoring the visualLeft and visualTop keeps the visual position 100% locked!
+        try { 
+            textFrame.left = visualLeft;
+            textFrame.top = visualTop;
+        } catch(e) {}
+        logMsg("    -> PointText AFTER restoration: left=" + textFrame.left + " top=" + textFrame.top + " width=" + textFrame.width);
+    } else {
+        try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+        try { 
+            for (var i = 0; i < textFrame.paragraphs.length; i++) {
+                var p = textFrame.paragraphs[i];
+                p.paragraphAttributes.justification = just; 
+                p.paragraphAttributes.hyphenation = false; // Fix: Disable hyphenation globally
+                // Universal Paragraph Spacing Fix
+                if (meta.ps > 0) {
+                    p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
+                }
+            }
+        } catch (e) { }
     }
-
-    try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
-
-    try { 
-        for (var i = 0; i < textFrame.paragraphs.length; i++) {
-            var p = textFrame.paragraphs[i];
-            p.paragraphAttributes.justification = just; 
-            p.paragraphAttributes.hyphenation = false; // Fix: Disable hyphenation globally
-            // Universal Paragraph Spacing Fix
-            if (meta.ps > 0) {
-                p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
-            }
-        }
-    } catch (e) { }
 
     // Universal Leading & Tracking Fix: Enforce Figma's specific typography
     var hasMulti = (meta && meta.segments && meta.segments.length > 1);
@@ -1569,7 +1732,7 @@ function applyVerticalAlignment(textFrame, vAlign) {
             "    }",
             "}"
         ].join("\n");
-        var f = new File(Folder.temp + '/TempAlignAction.aia');
+        var f = new File(Folder.temp, 'TempAlignAction.aia');
         f.open('w');
         f.write(actionStr);
         f.close();
@@ -2025,6 +2188,7 @@ function applyNamedStylesToAll(doc) {
             try { doc.characterStyles.getByName(initialStyles[i]).remove(); } catch(eCS) {}
         }
     } catch(eClean) {}
+
 }
 
 function collectAllItems(container, result) {
@@ -2275,17 +2439,7 @@ function getExactFont(ff, fs) {
 try {
     main();
 } catch(e) {
-    _logLines.push("CRITICAL ERROR: " + e.message + " at line " + e.line);
-} finally {
-    try {
-        var logFile = new File(Folder.desktop + "/figma_to_ai_log.txt");
-        logFile.open("w");
-        logFile.write(_logLines.join("\r\n"));
-        logFile.close();
-        alert("Debug log saved to:\n" + logFile.fsName + "\n\nPlease upload this file in the chat!");
-    } catch(err) {
-        alert("Failed to save log file to desktop.");
-    }
+    try { alert("Script failed: " + e.message + " (line " + e.line + ")"); } catch(eAlert) {}
 }
 </script>
 </body>
