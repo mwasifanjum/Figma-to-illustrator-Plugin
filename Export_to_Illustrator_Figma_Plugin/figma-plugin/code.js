@@ -320,6 +320,7 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       ls: letterSpacing,
       ps: paragraphSpacing,
       pt: isPoint ? 1 : 0,
+      aw: (autoResize === "WIDTH_AND_HEIGHT") ? 1 : 0,
       ff: ff,
       fs: fs,
       segments: segments,

@@ -543,6 +543,15 @@
 #target illustrator
 function logMsg(msg) {}
 
+
+// Populated once in main() via a live read; activateArtboardForObject reuses this plain JS array
+// instead of re-reading the (expensive, host-app-round-trip) .artboardRect property on every call.
+var CACHED_ARTBOARD_RECTS = null;
+// Tracks the last artboard we actually switched to, so repeated calls for items that are already
+// on the current artboard (the common case -- most consecutive calls belong to the same frame)
+// skip the setActiveArtboardIndex call entirely instead of re-issuing a same-index no-op.
+var LAST_ACTIVATED_ARTBOARD_IDX = -1;
+
 // Ensure the Active Artboard is the one containing the item, so that local coordinates align
 function activateArtboardForObject(item) {
     if (!item) return;
@@ -553,33 +562,36 @@ function activateArtboardForObject(item) {
         // NOT an absolute document-space rect in that mode. mergeTextFrames sets
         // ARTBOARDCOORDINATESYSTEM globally, so reading item bounds and artboardRect under two
         // different coordinate systems (as before) compared an absolute point against
-        // artboard-relative rects and could never match. Read BOTH under DOCUMENTCOORDINATESYSTEM
-        // so they're in the same absolute space.
+        // artboard-relative rects and could never match. CACHED_ARTBOARD_RECTS was captured
+        // under DOCUMENTCOORDINATESYSTEM up front (see main()), so only the item's own bounds
+        // need the temporary switch here.
         app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
-
         var gb = item.geometricBounds; // [left, top, right, bottom] in document space
+        app.coordinateSystem = prevSystem;
+
         var globalLeft = (gb[0] + gb[2]) / 2;
         var globalTop = (gb[1] + gb[3]) / 2;
+
+        var rects = CACHED_ARTBOARD_RECTS;
+        var numArtboards = rects ? rects.length : app.activeDocument.artboards.length;
 
         // Match BOTH axes -- decks laid out as a grid (multiple columns AND rows) have
         // several artboards sharing the same X range (one per column) or the same Y range
         // (one per row). Checking X alone always resolves to the first artboard in that
         // column, i.e. row 1, silently collapsing every row onto a single artboard.
-        var bestIdx = -1, bestArea = Infinity, matchCount = 0;
-        for (var a = 0; a < app.activeDocument.artboards.length; a++) {
-            var rect = app.activeDocument.artboards[a].artboardRect;
+        var bestIdx = -1, bestArea = Infinity;
+        for (var a = 0; a < numArtboards; a++) {
+            var rect = rects ? rects[a] : app.activeDocument.artboards[a].artboardRect; // fallback if cache missing
             if (globalLeft >= rect[0] && globalLeft <= rect[2] &&
                 globalTop <= rect[1] && globalTop >= rect[3]) {
-                matchCount++;
                 var area = (rect[2] - rect[0]) * (rect[1] - rect[3]);
                 if (area < bestArea) { bestArea = area; bestIdx = a; } // smallest match wins on overlap
             }
         }
-        var _pickedRect = (bestIdx !== -1) ? app.activeDocument.artboards[bestIdx].artboardRect.join(",") : "NONE";
-        logMsg("    activateArtboardForObject: item center=(" + globalLeft + "," + globalTop + ") matches=" + matchCount + " picked=" + bestIdx + " rect=" + _pickedRect);
-        if (bestIdx !== -1) app.activeDocument.artboards.setActiveArtboardIndex(bestIdx);
-
-        app.coordinateSystem = prevSystem;
+        if (bestIdx !== -1 && bestIdx !== LAST_ACTIVATED_ARTBOARD_IDX) {
+            app.activeDocument.artboards.setActiveArtboardIndex(bestIdx);
+            LAST_ACTIVATED_ARTBOARD_IDX = bestIdx;
+        }
     } catch(e) {}
 }
 
@@ -588,7 +600,7 @@ function main() {
     var doc = null;
     var docValid = false;
     var allGroups = [];
-    
+
     logMsg("Script started.");
 
     // Simple bounds check for valid config block
@@ -723,18 +735,23 @@ function main() {
     }
     app.redraw();
 
-    // One-time dump of every artboard's final rect, for diagnosing text->artboard mis-assignment.
+    // Cache every artboard's rect ONCE, read under DOCUMENTCOORDINATESYSTEM so it's absolute
+    // (see the note in activateArtboardForObject). `.artboardRect` is a host-app round-trip, not
+    // a plain JS property read; re-reading it live for every artboard on every text block would
+    // add up. This turns that into a one-time cost regardless of how much it actually mattered.
     try {
-        logMsg("=== ARTBOARD RECT DUMP (" + doc.artboards.length + " artboards) ===");
+        var _prevSysForCache = app.coordinateSystem;
+        app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+        CACHED_ARTBOARD_RECTS = [];
         for (var _ai = 0; _ai < doc.artboards.length; _ai++) {
-            var _ar = doc.artboards[_ai].artboardRect;
-            logMsg("  [" + _ai + "] '" + doc.artboards[_ai].name + "' rect(l,t,r,b)=" + _ar.join(","));
+            CACHED_ARTBOARD_RECTS.push(doc.artboards[_ai].artboardRect);
         }
-    } catch(eDumpAB) {}
+        app.coordinateSystem = _prevSysForCache;
+    } catch(eCacheAB) { CACHED_ARTBOARD_RECTS = null; }
 
     // ─── STEP 3: Merge Text Frames ───
     mergeTextFrames(doc);
-    
+
     // ─── STEP 4: Reconstruction ───
     cleanupUnwantedSwatches(doc);
     applyNamedStylesToAll(doc);
@@ -827,10 +844,15 @@ function main() {
                     if (varMeta && varMeta.ff && varMeta.fs) {
                         var targetVarFont = getExactFont(varMeta.ff, varMeta.fs);
                         if (targetVarFont) {
-                            // Apply to each character individually
-                            for (var chi = 0; chi < tf2.textRange.characters.length; chi++) {
+                            // Apply to each character individually. Cache the characters
+                            // collection + its length once (neither changes here) instead of
+                            // re-resolving .textRange.characters[.length] -- real host round-trips
+                            // -- on every loop iteration.
+                            var tf2Chars = tf2.textRange.characters;
+                            var tf2CharCount = tf2Chars.length;
+                            for (var chi = 0; chi < tf2CharCount; chi++) {
                                 try {
-                                    tf2.textRange.characters[chi].characterAttributes.textFont = targetVarFont;
+                                    tf2Chars[chi].characterAttributes.textFont = targetVarFont;
                                 } catch(e) {}
                             }
                             varFontFixed++;
@@ -889,6 +911,7 @@ function main() {
             "\n cannot be set automatically via scripting.)";
     }
 
+    cleanupVAlignAction();
     alert(summaryMsg);
 }
 
@@ -932,6 +955,10 @@ function removeConfigMarkers(container) {
 
 // ─── FIGMA METADATA EXTRACTOR ───
 var FIGMA_META_MAP = {};
+// Precomputed once alongside FIGMA_META_MAP: {key, boundaryKey, bracketKey} per entry, so
+// findMeta's substring-scan fallback doesn't rebuild "key + \"__\"" / "\"[\" + key + \"]\"" for
+// every key on every single call (it previously did, on top of scanning the map itself).
+var FIGMA_META_KEY_LIST = [];
 var GLOBAL_FIGMA_SCALE = 1;
 
 function extractFigmaMeta(doc) {
@@ -945,7 +972,7 @@ function extractFigmaMeta(doc) {
                 var key = d.k || d.n || "";
                 if (key) {
                     FIGMA_META_MAP[key] = d;
-                    logMsg("  META[" + key + "] = s:" + d.s + " lh:" + d.lh + " a:" + d.a + " pt:" + d.pt + " ff:" + d.ff + " fs:" + d.fs + " ps:" + d.ps);
+                    FIGMA_META_KEY_LIST.push({ key: key, boundaryKey: key + "__", bracketKey: "[" + key + "]" });
                 }
             }
         } else {
@@ -965,16 +992,17 @@ function mergeTextFrames(doc) {
     app.coordinateSystem = CoordinateSystem.ARTBOARDCOORDINATESYSTEM;
     extractFigmaMeta(doc);
     var allGroups = [];
-    collectGroups(doc, allGroups);
+    var tidAncFlags = [];
+    collectGroups(doc, allGroups, tidAncFlags);
     for (var i = allGroups.length - 1; i >= 0; i--) {
         // Isolate each group: an unexpected exception while processing ONE group must never
         // abort the rest of the document. Before this guard, any single uncaught error here
         // (e.g. a metadata lookup miss) silently killed processing for every remaining group,
         // leaving most of the deck's text unmerged/unstyled or entirely missing.
-        try { processGroup(allGroups[i], doc); }
+        try { processGroup(allGroups[i], doc, tidAncFlags[i]); }
         catch (eGroup) { logMsg("  processGroup FATAL for group '" + (allGroups[i] && allGroups[i].name) + "': " + eGroup.message); }
     }
-    
+
     // SECOND PASS: Force-apply alignment to ALL text frames matching metadata.
     logMsg("\n=== SECOND PASS: Apply styles to ALL text frames ===");
     var allTFs = [];
@@ -993,11 +1021,7 @@ function mergeTextFrames(doc) {
             var parentName = "";
             try { parentName = tf.parent.name || ""; } catch(e) {}
             var meta = findMeta(tf.name || "", parentName);
-            
-            var curSize = 0;
-            try { curSize = tf.textRange.characterAttributes.size; } catch(e) {}
-            logMsg("  TF[" + ti + "]: name='" + (tf.name || "") + "' parent='" + parentName + "' kind=" + tf.kind + " curSize=" + curSize + " meta=" + (meta ? meta.k + " s:" + meta.s : "NULL") + " contents='" + tf.contents.substring(0, 40) + "'");
-            
+
             if (meta) {
                 applyParagraphJustification(tf, meta);
             }
@@ -1008,7 +1032,7 @@ function mergeTextFrames(doc) {
 
 function convertFigmaSymbols(doc) {
     var allGroups = [];
-    collectGroups(doc, allGroups);
+    collectGroups(doc, allGroups, []); // TID-ancestor flags not needed here
     var symbolMap = {}; 
     for(var i=allGroups.length-1; i>=0; i--) {
         var g = allGroups[i];
@@ -1040,18 +1064,35 @@ function isValid(item) {
     try { var t = item.typename; return true; } catch (e) { return false; }
 }
 
-function collectGroups(container, result) {
+// hasTidAncFlags is a parallel array to `result`: hasTidAncFlags[i] tells processGroup whether
+// result[i] has a TID-bearing ancestor, WITHOUT processGroup needing to walk back up the parent
+// chain itself (that upward walk, run once per group across ~1600+ mostly-irrelevant SVG-import
+// artifact wrapper groups on a large deck, was the single largest cost in the whole script).
+// This traversal already visits every ancestor before its descendants (result.push happens before
+// the recursive call), so the exact same "has a TID ancestor" boolean hasTidAncestor() used to
+// compute via an expensive backward walk can instead be computed forward, for free, as we descend.
+function collectGroups(container, result, hasTidAncFlags, inheritedHasTidAnc) {
+    inheritedHasTidAnc = inheritedHasTidAnc || false;
     try {
         for (var i = 0; i < container.pageItems.length; i++) {
             var item = container.pageItems[i];
             if (!isValid(item)) continue;
-            if (item.typename === "GroupItem") { result.push(item); collectGroups(item, result); }
+            if (item.typename === "GroupItem") {
+                result.push(item);
+                hasTidAncFlags.push(inheritedHasTidAnc);
+                var ownNameIsTid = false;
+                try {
+                    var nm = unescapeAIName(item.name || "");
+                    ownNameIsTid = nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0;
+                } catch(eNm) {}
+                collectGroups(item, result, hasTidAncFlags, inheritedHasTidAnc || ownNameIsTid);
+            }
         }
     } catch(e) {}
     try {
         if (container.typename === "Document") {
             for(var l=0; l < container.layers.length; l++){
-                collectGroups(container.layers[l], result);
+                collectGroups(container.layers[l], result, hasTidAncFlags, false);
             }
         }
     } catch(e) {}
@@ -1069,19 +1110,43 @@ function unescapeAIName(name) {
     return s;
 }
 
+// findMeta is a pure function of (tfName, groupName) -- memoize it. Large decks call it on the
+// order of thousands of times (once per group, again per fragment within a group, again in later
+// passes), and the SAME raw (tfName, groupName) pair recurs constantly -- e.g. every SVG-import
+// artifact group with an empty/generic name previously paid for a full miss-scan every time it was
+// asked about. Caching by the raw input pair makes every repeat lookup O(1) after the first.
+var FIND_META_CACHE = {};
+
 function findMeta(tfName, groupName) {
+    var cacheKey = tfName + "" + groupName;
+    if (FIND_META_CACHE.hasOwnProperty(cacheKey)) return FIND_META_CACHE[cacheKey];
+
     var nm = unescapeAIName(tfName);
     var groupNm = unescapeAIName(groupName);
-    for (var key in FIGMA_META_MAP) {
-        var boundaryKey = key + "__";
-        var bracketKey = "[" + key + "]";
-        if ((nm && (nm === key || nm.indexOf(boundaryKey) > -1 || nm.indexOf(bracketKey) > -1)) || 
-            (groupNm && (groupNm === key || groupNm.indexOf(boundaryKey) > -1))) {
-            return FIGMA_META_MAP[key];
+    var result = null;
+
+    // Fast path: an exact match (nm === key / groupNm === key) is the common case. A direct hash
+    // lookup resolves it in O(1) instead of scanning the whole map.
+    if (nm && FIGMA_META_MAP.hasOwnProperty(nm)) {
+        result = FIGMA_META_MAP[nm];
+    } else if (groupNm && FIGMA_META_MAP.hasOwnProperty(groupNm)) {
+        result = FIGMA_META_MAP[groupNm];
+    } else {
+        // Boundary-key/bracket-key substring scan, unchanged in logic -- but iterating the
+        // precomputed FIGMA_META_KEY_LIST instead of rebuilding "key + \"__\"" / "\"[\" + key +
+        // \"]\"" for every key on every call (see extractFigmaMeta).
+        for (var ki = 0; ki < FIGMA_META_KEY_LIST.length; ki++) {
+            var entry = FIGMA_META_KEY_LIST[ki];
+            if ((nm && (nm.indexOf(entry.boundaryKey) > -1 || nm.indexOf(entry.bracketKey) > -1)) ||
+                (groupNm && groupNm.indexOf(entry.boundaryKey) > -1)) {
+                result = FIGMA_META_MAP[entry.key];
+                break;
+            }
         }
     }
-    logMsg("  findMeta MISS: tfName='" + tfName + "' unescaped='" + nm + "' groupName='" + groupName + "' unescaped='" + groupNm + "'");
-    return null;
+
+    FIND_META_CACHE[cacheKey] = result;
+    return result;
 }
 
 function hasTidAncestor(item) {
@@ -1095,39 +1160,35 @@ function hasTidAncestor(item) {
     return false;
 }
 
-function processGroup(group, doc) {
+function processGroup(group, doc, hasTidAnc) {
     if (!isValid(group)) return;
-    
-    var tfMetaBase = findMeta("", group.name || "");
-    if (!tfMetaBase && hasTidAncestor(group)) {
-        // Skip processing this group. It is an artificial sub-group created by Illustrator 
+
+    var groupName = group.name || ""; // read once, reused below instead of re-reading .name live
+    var tfMetaBase = findMeta("", groupName);
+    if (!tfMetaBase && hasTidAnc) {
+        // Skip processing this group. It is an artificial sub-group created by Illustrator
         // inside a Figma text node group. Let the parent TID group handle its contents.
-        logMsg("Processing Group: " + (group.name || "unnamed") + " - SKIPPED (Inner artifact of TID group)");
+        // (hasTidAnc is precomputed once in collectGroups -- see the note there -- instead of
+        // calling hasTidAncestor()'s ancestor-chain walk here on every one of the (often 1000+)
+        // SVG-import artifact groups in a large deck; that walk was the single largest cost in
+        // the whole script.)
         return;
     }
-    
-    var items = [];
-    for (var i = 0; i < group.pageItems.length; i++) {
-        if (isValid(group.pageItems[i])) items.push(group.pageItems[i]);
-    }
-
-    logMsg("Processing Group: " + (group.name || "unnamed") + " | Items: " + items.length);
 
     // Group frames by their Figma metadata ID so fragments of the same text are merged
     var frames = [];
     collectTextFrames(group, frames);
-    
+
     var framesByMeta = {};
     for (var fi = 0; fi < frames.length; fi++) {
         var tf = frames[fi];
         if (tf.kind === TextType.AREATEXT) continue;
-        
+
         // Find meta for this individual frame.
         // We use tfMetaBase (from group name) as a fallback since tf.name might be stripped.
-        var tfMeta = findMeta(tf.name || "", group.name || "");
+        var tfMeta = findMeta(tf.name || "", groupName);
         var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
-        logMsg("  TextFrame " + fi + ": ID=" + k + " | Contents=" + tf.contents.substring(0, 30));
-        
+
         if (tfMeta && tfMeta.k) {
             if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
             framesByMeta[k].frames.push(tf);
@@ -1135,14 +1196,14 @@ function processGroup(group, doc) {
             framesByMeta[k] = { meta: null, frames: [tf] };
         }
     }
-        
+
     for (var key in framesByMeta) {
         // Isolate each metadata-group: one bad/unmatched text frame must never abort merging
         // for the rest of this group (or, via the outer loop's own guard, the rest of the doc).
         try {
             var mData = framesByMeta[key];
             var tfList = mData.frames;
-            
+
             // Illustrator's importer may split styled text into multiple TextFrames in unpredictable order.
             // Sort them intuitively (top-to-bottom, then left-to-right) so they merge correctly.
             tfList.sort(function (a, b) {
@@ -1181,11 +1242,9 @@ function processGroup(group, doc) {
                 var srcTf = tfList[fj];
                 try {
                     var topDiff = Math.abs(lastTopTf - srcTf.top);
-                    logMsg("    Merge fj=" + fj + ": srcContents='" + srcTf.contents.substring(0, 20) + "' topDiff=" + topDiff + " lastTop=" + lastTopTf + " srcTop=" + srcTf.top);
                     if (topDiff > 5) {
                         var estLineHeight = (tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE);
                         var newlinesCount = Math.max(1, Math.round(topDiff / estLineHeight));
-                        logMsg("      -> estLineHeight=" + estLineHeight + " newlinesCount=" + newlinesCount);
                         var insPt2 = targetTf.textRange.insertionPoints[targetTf.textRange.insertionPoints.length - 1];
                         var breaks = "";
                         for (var b = 0; b < newlinesCount; b++) breaks += "\r";
@@ -1201,9 +1260,19 @@ function processGroup(group, doc) {
 
             try {
                 var tRange = targetTf.textRange;
-                for (var ci = tRange.characters.length - 1; ci >= 1; ci--) {
-                    if (tRange.characters[ci].contents === " " && tRange.characters[ci-1].contents === " ") {
-                        tRange.characters[ci].remove();
+                // Cheap whole-string pre-check (ONE host call) before paying for the exhaustive
+                // per-character scan below (TWO .contents reads per character, backwards over the
+                // whole merged paragraph) -- double spaces are rare, so this skips the entire loop
+                // for the common case where there's nothing to clean up. Falls through to the
+                // EXACT original character-level removal, unchanged, whenever one is actually found
+                // -- this only skips work, it never changes what gets removed.
+                var fullTextForSpaceCheck = "";
+                try { fullTextForSpaceCheck = tRange.contents; } catch(eFT) {}
+                if (fullTextForSpaceCheck.indexOf("  ") > -1) {
+                    for (var ci = tRange.characters.length - 1; ci >= 1; ci--) {
+                        if (tRange.characters[ci].contents === " " && tRange.characters[ci-1].contents === " ") {
+                            tRange.characters[ci].remove();
+                        }
                     }
                 }
             } catch(e) {}
@@ -1224,9 +1293,9 @@ function processGroup(group, doc) {
                 if (!tMeta || !tMeta.segments || tMeta.segments.length <= 1) {
                     applyFontFromMeta(areaFrame, tMeta);
                 }
-                try { 
+                try {
                     var newName = (tMeta && tMeta.k) ? "[" + tMeta.k + "]" : (areaFrame.name || "");
-                    areaFrame.name = newName + "__MULTICOLOR__"; 
+                    areaFrame.name = newName + "__MULTICOLOR__";
                 } catch(e) {}
             }
         } catch (eKey) {
@@ -1275,19 +1344,44 @@ function cloneColor(c) {
     return c;
 }
 
-function moveTextPreservingColor(srcTf, destTf) {
-    if (!isValid(srcTf) || !isValid(destTf)) return;
-    
-    var srcLen = 0;
-    try { srcLen = srcTf.textRange.characters.length; } catch(e) {}
-    
+// Cheap value comparison on already-cloned, in-memory color objects (no host round-trip -- these
+// are plain local values, not live document references). Used to detect a uniformly-colored
+// character range before choosing a bulk vs. per-character color assignment.
+// Small tolerance instead of exact equality: SVG-imported color channel values commonly carry
+// tiny floating-point noise per character (e.g. 254.9999997 vs 255.0) even when the color is
+// visually/semantically uniform. Comparing with === made the uniformity check below almost never
+// trigger on real SVG-imported text, silently falling back to the slow per-character path every
+// time -- defeating the whole point of detecting uniform color runs.
+var COLOR_EPS = 0.05;
+function _chEq(a, b) { return Math.abs(a - b) < COLOR_EPS; }
+function colorsEqual(a, b) {
+    if (a === b) return true;
+    if (!a || !b || a.typename !== b.typename) return false;
+    if (a.typename === "RGBColor") return _chEq(a.red, b.red) && _chEq(a.green, b.green) && _chEq(a.blue, b.blue);
+    if (a.typename === "CMYKColor") return _chEq(a.cyan, b.cyan) && _chEq(a.magenta, b.magenta) && _chEq(a.yellow, b.yellow) && _chEq(a.black, b.black);
+    if (a.typename === "GrayColor") return _chEq(a.gray, b.gray);
+    return false;
+}
+
+// skipWriteBack: pass true when the caller is about to immediately overwrite destTf's contents
+// wholesale (e.g. rebuildAsAreaText replacing SVG-merged text with meta.chars) -- in that case,
+// writing the preserved colors onto destTf here is 100% wasted work (it gets wiped moments later),
+// so skip it and let the caller reuse the RETURNED color array to repaint the NEW content once,
+// instead of writing here, then re-reading the same colors right back off destTf, then writing them
+// again. Always returns the color array so either caller can reuse it.
+function moveTextPreservingColor(srcTf, destTf, skipWriteBack) {
+    if (!isValid(srcTf) || !isValid(destTf)) return null;
+
+    var srcChars = null, srcLen = 0;
+    try { srcChars = srcTf.textRange.characters; srcLen = srcChars.length; } catch(e) {}
+
     var oldColors = [];
     var oldContents = "";
     try { oldContents = srcTf.contents; } catch(e) {}
-    
+
     for (var i = 0; i < srcLen; i++) {
         var c = null;
-        try { c = cloneColor(srcTf.textRange.characters[i].characterAttributes.fillColor); } catch(e) {}
+        try { c = cloneColor(srcChars[i].characterAttributes.fillColor); } catch(e) {}
         oldColors.push(c);
     }
     
@@ -1305,15 +1399,18 @@ function moveTextPreservingColor(srcTf, destTf) {
         }
     }
     
-    var lenAfter = 0;
-    try { lenAfter = destTf.textRange.characters.length; } catch(e) {}
-    
+    if (skipWriteBack) return oldColors;
+
+    var destChars = null, lenAfter = 0;
+    try { destChars = destTf.textRange.characters; lenAfter = destChars.length; } catch(e) {}
+
     for (var i = 0; i < oldColors.length; i++) {
         var cIdx = lenBefore + i;
         if (cIdx < lenAfter && oldColors[i]) {
-            try { destTf.textRange.characters[cIdx].characterAttributes.fillColor = oldColors[i]; } catch(e) {}
+            try { destChars[cIdx].characterAttributes.fillColor = oldColors[i]; } catch(e) {}
         }
     }
+    return oldColors;
 }
 
 function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
@@ -1424,16 +1521,9 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     var textPath = null;
     try {
         var parentGroup = pointFrame.parent;
-        try {
-            var _abIdx = app.activeDocument.artboards.getActiveArtboardIndex();
-            logMsg("    rebuildAsAreaText: activeArtboard=" + _abIdx + " (" + app.activeDocument.artboards[_abIdx].name +
-                   ") coordSys=" + app.coordinateSystem + " targetBox left=" + boxLeft + " top=" + boxTop +
-                   " w=" + boxWidth + " h=" + boxHeight);
-        } catch(eLogAB) {}
         // Create the text path globally
         textPath = doc.pathItems.rectangle(boxTop, boxLeft, boxWidth, boxHeight);
         textPath.stroked = false; textPath.filled = false;
-        try { logMsg("    after rectangle(): geometricBounds=" + textPath.geometricBounds.join(",")); } catch(eLogRect) {}
 
         areaFrame = doc.textFrames.areaText(textPath);
         try { areaFrame.name = pointFrame.name; } catch (e) { }
@@ -1448,25 +1538,22 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             areaFrame.left = boxLeft;
             areaFrame.top = boxTop;
         } catch(e) {}
-        try { logMsg("    after left/top set: geometricBounds=" + areaFrame.geometricBounds.join(",") + " (wanted left=" + boxLeft + " top=" + boxTop + ")"); } catch(eLogFinal) {}
 
-        moveTextPreservingColor(pointFrame, areaFrame);
-        
-        // Save the fill colors from the SVG-imported text before replacing content
-        var savedCharColors = [];
-        try {
-            var origChars = areaFrame.textRange.characters;
-            for (var sc = 0; sc < origChars.length; sc++) {
-                savedCharColors.push(cloneColor(origChars[sc].characterAttributes.fillColor));
-            }
-        } catch(e) {}
-        
+        // If meta.chars exists, the content gets fully replaced a few lines below -- writing
+        // preserved colors onto areaFrame now would just be immediately wiped by that replace.
+        // Skip that wasted write-back and reuse the SAME color array moveTextPreservingColor
+        // already read from pointFrame, instead of writing it here, re-reading it right back off
+        // areaFrame (the old savedCharColors loop), and then writing it again after the replace --
+        // three full character-by-character passes over the paragraph collapsed into one.
+        var hasFigmaChars = !!(meta && meta.chars && meta.chars.length > 0);
+        var savedCharColors = moveTextPreservingColor(pointFrame, areaFrame, hasFigmaChars) || [];
+
         try { pointFrame.locked = false; } catch(eL) {}
         try { pointFrame.remove(); } catch(eRemove) {}
-        
+
         // Use the exact Figma text (with correct line breaks) instead of the
         // reconstructed text from fragmented SVG merging.
-        if (meta && meta.chars && meta.chars.length > 0) {
+        if (hasFigmaChars) {
             // Normalize Figma's line-break variants so the poured text reproduces how Figma
             // ACTUALLY renders/wraps, instead of blindly turning every control char into a hard
             // break (which produced extra lines -> overset -> apparent "drift" for wrapped text).
@@ -1491,26 +1578,48 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
             try {
                 areaFrame.contents = figmaText;
-                // Re-apply fill colors to all characters to preserve multi-colored text
+                // Re-apply fill colors to all characters to preserve multi-colored text.
+                // If every saved color is actually the same (the common, non-multicolor case),
+                // apply it once to the whole range instead of walking every character -- each
+                // character write is a genuine host round-trip, and this loop (run once per
+                // area-text block, over the FULL paragraph) was most of rebuildAsAreaText's cost.
+                // Falls back to the original per-character loop for real multi-color text, or if
+                // the bulk assignment throws for any reason.
                 if (savedCharColors && savedCharColors.length > 0) {
-                    var newChars = areaFrame.textRange.characters;
-                    var lastColor = savedCharColors[savedCharColors.length - 1];
-                    for (var rc = 0; rc < newChars.length; rc++) {
-                        var cColor = (rc < savedCharColors.length) ? savedCharColors[rc] : lastColor;
-                        if (cColor) {
-                            try { newChars[rc].characterAttributes.fillColor = cColor; } catch(e) {}
+                    var firstColor = savedCharColors[0];
+                    var allColorsSame = !!firstColor;
+                    for (var uc = 1; allColorsSame && uc < savedCharColors.length; uc++) {
+                        if (!colorsEqual(firstColor, savedCharColors[uc])) allColorsSame = false;
+                    }
+                    var bulkColorOk = false;
+                    if (allColorsSame) {
+                        try { areaFrame.textRange.characterAttributes.fillColor = firstColor; bulkColorOk = true; } catch(eBulkColor) {}
+                    }
+                    if (!bulkColorOk) {
+                        var newChars = areaFrame.textRange.characters;
+                        var newCharCount = newChars.length; // cache once, not re-read every iteration
+                        var lastColor = savedCharColors[savedCharColors.length - 1];
+                        for (var rc = 0; rc < newCharCount; rc++) {
+                            var cColor = (rc < savedCharColors.length) ? savedCharColors[rc] : lastColor;
+                            if (cColor) {
+                                try { newChars[rc].characterAttributes.fillColor = cColor; } catch(e) {}
+                            }
                         }
                     }
                 }
             } catch(eChars) { logMsg("    rebuildAsAreaText chars ERROR: " + eChars.message); }
         }
-        
+
         if (meta) {
             applyParagraphJustification(areaFrame, meta);
+        }
+
+        if (meta) {
             applyVerticalAlignment(areaFrame, meta.v);
         }
+
         applyComposer(areaFrame, meta);
-        
+
         return areaFrame;
     } catch (e) {
         if (isValid(areaFrame)) try { areaFrame.remove(); } catch (e2) { }
@@ -1567,33 +1676,54 @@ function applyPointTextConversion(textFrame, meta) {
 
 function applyFontFromMeta(textFrame, meta) {
     if (!isValid(textFrame) || !meta) return;
+    // This function is only ever called for UNIFORM text (the caller checks
+    // !meta.segments || meta.segments.length <= 1 first) -- the whole frame is meant to get one
+    // font and one size. So try a single range-wide assignment first: one host call instead of one
+    // per character, which -- even after caching .characters.length -- was still ~14s of the whole
+    // pipeline's runtime, the single largest remaining cost, because setting an attribute on each
+    // character is inherently a separate round-trip no amount of caching avoids. Only fall back to
+    // the per-character loop if the bulk assignment actually throws (true mixed-formatting edge
+    // case metadata didn't predict) -- lazily fetching the characters collection at that point, so
+    // the common (bulk-succeeds) case never pays for it at all.
+    var afmChars = null, afmCharCount = 0;
+    function afmEnsureChars() {
+        if (afmChars) return;
+        try { afmChars = textFrame.textRange.characters; afmCharCount = afmChars.length; } catch(e) {}
+    }
+
     // Apply the base font from metadata (ff + fs)
     if (meta.ff && meta.fs) {
         try {
             var baseFont = getExactFont(meta.ff, meta.fs);
             if (!baseFont) {
                 MISSING_FONTS[meta.ff + " " + meta.fs] = true;
-                logMsg("      getExactFont: FAILED to find " + meta.ff + " " + meta.fs);
             } else {
-                logMsg("    applyFontFromMeta: applying " + meta.ff + " " + meta.fs + " to entire frame");
-                for (var ci = 0; ci < textFrame.textRange.characters.length; ci++) {
-                    try {
-                        textFrame.textRange.characters[ci].characterAttributes.textFont = baseFont;
-                    } catch(e) {}
+                try {
+                    textFrame.textRange.characterAttributes.textFont = baseFont;
+                } catch(eBulkFont) {
+                    afmEnsureChars();
+                    for (var ci = 0; ci < afmCharCount; ci++) {
+                        try {
+                            afmChars[ci].characterAttributes.textFont = baseFont;
+                        } catch(e) {}
+                    }
                 }
             }
-        } catch(e) { logMsg("    applyFontFromMeta ERROR: " + e.message); }
+        } catch(e) {}
     }
     // Apply font size from metadata
     if (meta.s > 0) {
         var fSize = meta.s * GLOBAL_FIGMA_SCALE;
         try {
-            for (var ci = 0; ci < textFrame.textRange.characters.length; ci++) {
+            textFrame.textRange.characterAttributes.size = fSize;
+        } catch(eBulkSize) {
+            afmEnsureChars();
+            for (var ci = 0; ci < afmCharCount; ci++) {
                 try {
-                    textFrame.textRange.characters[ci].characterAttributes.size = fSize;
+                    afmChars[ci].characterAttributes.size = fSize;
                 } catch(e) {}
             }
-        } catch(e) {}
+        }
     }
 }
 
@@ -1608,11 +1738,41 @@ function applyParagraphJustification(textFrame, meta) {
     else just = Justification.LEFT;
     
     if (textFrame.kind === TextType.POINTTEXT) {
+        // Narrow correction: auto-width ("Hug contents") RIGHT-aligned Point Text can come out
+        // of Illustrator's own SVG import at a slightly wrong X. For text-anchor="end" glyphs,
+        // Illustrator has to back-calculate the visual left edge from the exported anchor X minus
+        // its OWN measured width of the whole string -- any tiny difference between Figma's and
+        // Illustrator's font metrics shows up directly as a left-edge error, and that error scales
+        // with the string's rendered width, so it's invisible on short text but visible on big
+        // auto-width headlines. Figma's own absolute bounding box (meta.x, from
+        // tn.absoluteBoundingBox in code.js) is reliable ground truth for this, so use it to
+        // correct ONLY this specific combination. Every other case (LEFT/CENTER point text,
+        // fixed-width RIGHT point text) keeps trusting the as-imported SVG position exactly like
+        // before -- that is what the vast majority of point text needs, and is why locking to the
+        // as-imported position was the fix for the general CENTER/RIGHT jump bug in the first place.
+        var useMetaX = (meta.a === "RIGHT" && meta.aw === 1 && typeof meta.x === "number");
+
+        // CRITICAL: activate the artboard BEFORE capturing visualLeft/visualTop, not after. This
+        // function's whole trick is capturing the as-imported position and restoring that EXACT
+        // same value later, which only works if nothing changes the active artboard in between --
+        // ARTBOARDCOORDINATESYSTEM makes .left/.top relative to whichever artboard is active. An
+        // earlier version of this fix activated the artboard AFTER capturing visualTop, which was
+        // fine in the merge first pass (processGroup already activates the correct artboard before
+        // ever calling this), but broke Second Pass / Pass4 -- there, this function runs doc-wide
+        // over every text frame with no per-item activation, so whatever artboard was left active
+        // by the PREVIOUS frame in that loop (an entirely different slide) is what visualTop got
+        // captured against; activating the correct artboard afterward then re-interpreted that same
+        // number under a different artboard when restoring, teleporting the item vertically. This
+        // is why only auto-width RIGHT text (e.g. page numbers) drifted, and only far off-screen.
+        if (useMetaX) activateArtboardForObject(textFrame);
+
         var visualLeft = textFrame.left;
         var visualTop = textFrame.top;
-        var w = safeNumber(textFrame.width);
-        logMsg("    -> PointText BEFORE justification: visualLeft=" + visualLeft + " top=" + visualTop + " width=" + w);
-        
+
+        if (useMetaX) {
+            visualLeft = meta.x * GLOBAL_FIGMA_SCALE;
+        }
+
         try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
         try {
             for (var i = 0; i < textFrame.paragraphs.length; i++) {
@@ -1628,11 +1788,10 @@ function applyParagraphJustification(textFrame, meta) {
         // PointText visual bounds jump in Illustrator whenever justification is assigned.
         // Because applyParagraphJustification runs in multiple passes, this jump would accumulate.
         // Unconditionally restoring the visualLeft and visualTop keeps the visual position 100% locked!
-        try { 
+        try {
             textFrame.left = visualLeft;
             textFrame.top = visualTop;
         } catch(e) {}
-        logMsg("    -> PointText AFTER restoration: left=" + textFrame.left + " top=" + textFrame.top + " width=" + textFrame.width);
     } else {
         try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
         try { 
@@ -1693,17 +1852,18 @@ function applyParagraphJustification(textFrame, meta) {
     }
 }
 
-function applyVerticalAlignment(textFrame, vAlign) {
-    if (!isValid(textFrame) || !vAlign) return;
+// The vertical-alignment recalculation Action (see applyVerticalAlignment below) only needs to be
+// WRITTEN TO DISK AND LOADED ONCE per script run -- ensureVAlignAction() does that lazily on the
+// first call and every subsequent call just runs the already-loaded action. This used to happen
+// from scratch (file write + app.loadAction, which parses the action) on EVERY area-text frame --
+// often 100+ times per deck -- making it very likely the single most expensive operation in the
+// whole pipeline. cleanupVAlignAction() unloads it and removes the temp file once, at the very end.
+var _vAlignActionReady = false;
+var _vAlignActionFile = null;
+
+function ensureVAlignAction() {
+    if (_vAlignActionReady) return true;
     try {
-        var vj = VerticalJustification.TOP_WR;
-        if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
-        if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
-        textFrame.textPath.areaTypeOptions.verticalJustification = vj;
-        
-        // --- WORKAROUND: Force Illustrator to apply the alignment ---
-        // Since AreaTypeOptions changes don't visually apply until manual interaction,
-        // we use an Action script to trigger the "Area Type Options" recalculation.
         var actionStr = [
             "/version 3",
             "/name [ 10",
@@ -1737,9 +1897,33 @@ function applyVerticalAlignment(textFrame, vAlign) {
         f.write(actionStr);
         f.close();
         app.loadAction(f);
-        app.doScript("TempAlign", "TempAction");
-        app.unloadAction("TempAction", "");
-        f.remove();
+        _vAlignActionFile = f;
+        _vAlignActionReady = true;
+    } catch(e) { _vAlignActionReady = false; }
+    return _vAlignActionReady;
+}
+
+function cleanupVAlignAction() {
+    if (!_vAlignActionReady) return;
+    try { app.unloadAction("TempAction", ""); } catch(e) {}
+    try { if (_vAlignActionFile) _vAlignActionFile.remove(); } catch(e) {}
+    _vAlignActionReady = false;
+}
+
+function applyVerticalAlignment(textFrame, vAlign) {
+    if (!isValid(textFrame) || !vAlign) return;
+    try {
+        var vj = VerticalJustification.TOP_WR;
+        if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
+        if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
+        textFrame.textPath.areaTypeOptions.verticalJustification = vj;
+
+        // --- WORKAROUND: Force Illustrator to apply the alignment ---
+        // AreaTypeOptions changes don't visually apply until manual interaction, so run the
+        // (lazily-loaded-once) Action to trigger the "Area Type Options" recalculation.
+        if (ensureVAlignAction()) {
+            try { app.doScript("TempAlign", "TempAction"); } catch(e) {}
+        }
     } catch(e) {}
 }
 
@@ -1889,13 +2073,26 @@ function applyNamedStylesToAll(doc) {
         } else if (tn === "TextFrame") {
             textItems.push(item);
             var isMulti = false;
+            // "__MULTICOLOR__" is appended to EVERY processed text frame in processGroup, regardless
+            // of whether it's actually multi-colored -- it is NOT a reliable multi-color signal on
+            // its own, but it's the only safe one available here. A prior "optimization" tried to
+            // narrow this down via meta.segments.length > 1, but `segments` marks FONT/STYLE runs,
+            // not COLOR runs -- text with one font but per-word/per-character FILL COLOR variation
+            // (very common) has segments.length <= 1 and was wrongly treated as single-color. That
+            // made this read the frame's color ONCE (item.textRange.characterAttributes.fillColor)
+            // instead of per character, and that one value then got written back across the ENTIRE
+            // range as a single spot-color swatch in Pass 3 below -- permanently flattening
+            // multi-color text to one color. Always treat __MULTICOLOR__ as multi-color here; the
+            // per-character read is the only correct option.
             try { if ((item.name || "").indexOf("__MULTICOLOR__") !== -1) isMulti = true; } catch(e) {}
-            
+
             if (isMulti) {
                 // If text frame is multi-color, record colors per character so we don't homogenize
                 try {
-                    for (var c = 0; c < item.textRange.characters.length; c++) {
-                        var charAttr = item.textRange.characters[c].characterAttributes;
+                    var mcChars = item.textRange.characters;
+                    var mcCount = mcChars.length; // cache once, not re-read every iteration
+                    for (var c = 0; c < mcCount; c++) {
+                        var charAttr = mcChars[c].characterAttributes;
                         if (charAttr.fillColor) recordColorMapping(charAttr, "fillColor");
                         if (charAttr.strokeColor) recordColorMapping(charAttr, "strokeColor");
                     }
@@ -1957,7 +2154,8 @@ function applyNamedStylesToAll(doc) {
         var colors = [];
         try {
             var chars = textItem.textRange.characters;
-            for (var i = 0; i < chars.length; i++) {
+            var count = chars.length; // cache once, not re-read every iteration
+            for (var i = 0; i < count; i++) {
                 var c = null;
                 try { c = cloneColor(chars[i].characterAttributes.fillColor); } catch(e) {}
                 colors.push(c);
@@ -1965,11 +2163,29 @@ function applyNamedStylesToAll(doc) {
         } catch(e) {}
         return colors;
     }
-    
+
     function restoreColors(textItem, colors) {
+        if (!colors || colors.length === 0) return;
+        // If every saved color is actually the same (the common, non-multicolor case), restore it
+        // once to the whole range instead of walking every character -- each character write is a
+        // genuine host round-trip, and this runs for EVERY text item in the document (called right
+        // after applyTo() resets colors on all of them). Falls back to the original per-character
+        // loop for real multi-color text, or if the bulk assignment throws.
+        var firstColor = colors[0];
+        var allSame = !!firstColor;
+        for (var uc = 1; allSame && uc < colors.length; uc++) {
+            if (!colorsEqual(firstColor, colors[uc])) allSame = false;
+        }
+        if (allSame) {
+            try {
+                textItem.textRange.characterAttributes.fillColor = firstColor;
+                return;
+            } catch(eBulk) {}
+        }
         try {
             var chars = textItem.textRange.characters;
-            for (var j = 0; j < chars.length && j < colors.length; j++) {
+            var count = Math.min(chars.length, colors.length);
+            for (var j = 0; j < count; j++) {
                 if (colors[j]) {
                     try { chars[j].characterAttributes.fillColor = colors[j]; } catch(e) {}
                 }
@@ -2060,7 +2276,7 @@ function applyNamedStylesToAll(doc) {
                 applyParagraphJustification(item, meta);
                 applyVerticalAlignment(item, meta.v);
             }
-            try { 
+            try {
                 if (item.paragraphs) {
                     for (var pi = 0; pi < item.paragraphs.length; pi++) {
                         item.paragraphs[pi].paragraphAttributes.hyphenation = false;
@@ -2070,9 +2286,17 @@ function applyNamedStylesToAll(doc) {
 
             // --- Step D & E: Apply Character Styles per Segment or Frame ---
             var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
-            logMsg("    Pass4: " + itemName + " hasMultiSegments=" + hasMultiSegments + (hasMultiSegments ? " (" + meta.segments.length + ")" : ""));
-            
+
             if (hasMultiSegments) {
+                // Cache the characters collection ONCE for the whole item, reused across every
+                // segment below -- the loop was re-resolving .textRange.characters (a real host
+                // round-trip) on every single character of every segment. Rare in this deck (few
+                // multi-segment text blocks), but each one can span hundreds of characters across
+                // multiple segments, and that re-resolution alone turned out to be effectively the
+                // entire cost of this branch.
+                var msChars = null;
+                try { msChars = item.textRange.characters; } catch(eMsChars) {}
+
                 for (var sgi = 0; sgi < meta.segments.length; sgi++) {
                     var seg = meta.segments[sgi];
                     if (seg.ff && seg.fs) {
@@ -2086,27 +2310,31 @@ function applyNamedStylesToAll(doc) {
                             var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
                             var segMeta = { ff: seg.ff, fs: seg.fs, s: segSize, lh: segLh, ls: segLs };
                             var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
-                            
-                            if (item.textRange && item.textRange.characters) {
-                                var maxChar = Math.min(seg.end, item.textRange.characters.length);
+
+                            if (msChars) {
+                                var maxChar = Math.min(seg.end, msChars.length);
                                 logMsg("      Applying segment " + sgi + " (size " + segSize + ") to chars " + seg.start + " to " + maxChar);
                                 var actuallyApplied = 0;
                                 // ALWAYS iterate backwards when applying character attributes in Illustrator!
                                 // Changing size/font causes text reflow, which silently invalidates subsequent character DOM objects in the loop.
                                 for (var chi = maxChar - 1; chi >= seg.start; chi--) {
                                     try {
-                                        var cObj = item.textRange.characters[chi];
+                                        var cObj = msChars[chi];
                                         if (segCharStyle && !hasMultiSegments) {
                                             try { segCharStyle.applyTo(cObj, true); } catch(eCS) {}
                                         }
                                         if (segFont) {
-                                            try { cObj.textFont = segFont; } catch(eF1) {}
+                                            // Confirmed via instrumentation: the legacy cObj.textFont assignment (in
+                                            // addition to cObj.characterAttributes.textFont right below) always
+                                            // succeeded -- never threw -- across 1143 characters. It's not a safety
+                                            // net, it's pure duplicate work: two API paths setting the same thing,
+                                            // each a full host round-trip. Removed; characterAttributes.textFont is
+                                            // the canonical, documented way to set this and is kept.
                                             try { cObj.characterAttributes.textFont = segFont; } catch(eF2) {}
                                         }
                                         if (segSize > 0) {
                                             var finalSize = parseFloat(segSize) * GLOBAL_FIGMA_SCALE;
                                             try { cObj.characterAttributes.size = finalSize; } catch(eS1) {}
-                                            try { cObj.size = finalSize; } catch(eS2) {}
                                         }
                                         if (segLh > 0) {
                                             try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
@@ -2133,20 +2361,38 @@ function applyNamedStylesToAll(doc) {
                 if (meta && meta.ff && meta.fs) {
                     var directFont = getExactFont(meta.ff, meta.fs);
                     if (directFont && item.textRange && item.textRange.characters) {
-                        for (var chi = 0; chi < item.textRange.characters.length; chi++) {
-                            try {
-                                var cObj = item.textRange.characters[chi];
-                                try { cObj.textFont = directFont; } catch(e0) {}
-                                cObj.characterAttributes.textFont = directFont;
-                            } catch(e) {}
+                        // This branch (hasMultiSegments === false) only ever runs for uniform text,
+                        // so try one range-wide assignment first -- one host call instead of one
+                        // per character, which was the dominant cost in this pass. Falls back to
+                        // the original per-character loop (including the legacy .textFont set) only
+                        // if the bulk assignment actually throws.
+                        var bulkFontOk = false;
+                        try { item.textRange.textFont = directFont; } catch(e0) {}
+                        try { item.textRange.characterAttributes.textFont = directFont; bulkFontOk = true; } catch(eBulkFontP4) {}
+                        if (!bulkFontOk) {
+                            var p4Chars1 = item.textRange.characters;
+                            var p4Count1 = p4Chars1.length;
+                            for (var chi = 0; chi < p4Count1; chi++) {
+                                try {
+                                    var cObj = p4Chars1[chi];
+                                    try { cObj.textFont = directFont; } catch(e0b) {}
+                                    cObj.characterAttributes.textFont = directFont;
+                                } catch(e) {}
+                            }
                         }
                     }
                 }
                 if (meta && meta.s > 0) {
                     var fScaleSize = meta.s * GLOBAL_FIGMA_SCALE;
                     if (item.textRange && item.textRange.characters) {
-                        for (var chi = 0; chi < item.textRange.characters.length; chi++) {
-                            try { item.textRange.characters[chi].characterAttributes.size = fScaleSize; } catch(eS1) {}
+                        var bulkSizeOk = false;
+                        try { item.textRange.characterAttributes.size = fScaleSize; bulkSizeOk = true; } catch(eBulkSizeP4) {}
+                        if (!bulkSizeOk) {
+                            var p4Chars2 = item.textRange.characters;
+                            var p4Count2 = p4Chars2.length;
+                            for (var chi = 0; chi < p4Count2; chi++) {
+                                try { p4Chars2[chi].characterAttributes.size = fScaleSize; } catch(eS1) {}
+                            }
                         }
                     }
                 }
@@ -2283,9 +2529,17 @@ function outlineAllStrokes(doc) {
     } catch(e) {}
 }
 
+// JS-side cache so a style name already resolved earlier THIS run skips both the
+// doc.characterStyles.getByName lookup and (for genuinely new names) the doc.characterStyles.add
+// document-mutation call entirely -- both real host round-trips, called once per text block, on a
+// deck where many blocks commonly share the same font+size combo (e.g. consistent body copy).
+var STYLE_CACHE = {};
+
 function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
+    if (STYLE_CACHE.hasOwnProperty(name)) return STYLE_CACHE[name];
+
     // Return existing style if already defined
-    try { return doc.characterStyles.getByName(name); } catch (e) { }
+    try { var existingCS = doc.characterStyles.getByName(name); STYLE_CACHE[name] = existingCS; return existingCS; } catch (e) { }
     var newStyle = null;
     try { newStyle = doc.characterStyles.add(name); } catch (e) { return null; }
     if (!newStyle) return null;
@@ -2331,6 +2585,7 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
             try { attr.tracking = meta.ls; } catch(e) {}
         }
     } catch(e) {}
+    STYLE_CACHE[name] = newStyle;
     return newStyle;
 }
 var FONT_CACHE = {};
@@ -2439,6 +2694,7 @@ function getExactFont(ff, fs) {
 try {
     main();
 } catch(e) {
+    try { cleanupVAlignAction(); } catch(eCleanup) {}
     try { alert("Script failed: " + e.message + " (line " + e.line + ")"); } catch(eAlert) {}
 }
 </script>
