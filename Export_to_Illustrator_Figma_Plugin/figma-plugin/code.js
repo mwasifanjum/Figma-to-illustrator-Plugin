@@ -218,6 +218,16 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     var alignV = "TOP";
     try { if (tn.textAlignVertical) alignV = tn.textAlignVertical; } catch(e) {}
 
+    // "Vertical trim" (Basics panel): "Standard" (default, tn.leadingTrim === "NONE") reserves
+    // the font's normal leading space above the first line / below the last line, same as a
+    // browser's line box. "Cap height to baseline" (tn.leadingTrim === "CAP_HEIGHT") removes that
+    // reserved space so the glyphs sit flush against the text box edges -- which is how
+    // Illustrator's own Area Text always renders (it has no equivalent "standard" leading mode).
+    // Record which one Figma used so the JSX can compensate only when needed (see rebuildAsAreaText
+    // in ui.html) instead of assuming one or the other for every text node.
+    var vertTrim = 0; // 0 = Standard (default) -- most text nodes never set this explicitly
+    try { if (tn.leadingTrim === "CAP_HEIGHT") vertTrim = 1; } catch(e) {}
+
     var ff = "", fs = "";
     try {
       if (tn.fontName && tn.fontName !== figma.mixed) {
@@ -321,6 +331,7 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       ps: paragraphSpacing,
       pt: isPoint ? 1 : 0,
       aw: (autoResize === "WIDTH_AND_HEIGHT") ? 1 : 0,
+      vt: vertTrim,
       ff: ff,
       fs: fs,
       segments: segments,

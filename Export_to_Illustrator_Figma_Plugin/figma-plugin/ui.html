@@ -1511,6 +1511,16 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             } else {
                 // TOP (default): grow downward only. Small buffer upwards so the first line
                 // doesn't hit the top bound and shift down.
+                //
+                // NOTE on Figma's "Standard" vs "Cap height to baseline" vertical trim: an earlier
+                // version of this fix tried to reproduce the gap Figma's "Standard" trim reserves
+                // above the first line by shifting boxTop down by an approximated half-leading
+                // value. Measured against real exported boxes, that approximation didn't scale
+                // consistently across different fonts/sizes (real font ascent/cap-height metrics
+                // aren't derivable from just fontSize/lineHeight) -- e.g. it undershot badly on some
+                // boxes and overshot on others. Fixed properly below via Illustrator's OWN
+                // areaTypeOptions.firstBaseline (see applyVerticalAlignment), which uses the actual
+                // font's real metrics instead of a guess -- so boxTop itself stays untouched here.
                 boxTop = anchorTopY + 4;
             }
         }
@@ -1615,7 +1625,7 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         }
 
         if (meta) {
-            applyVerticalAlignment(areaFrame, meta.v);
+            applyVerticalAlignment(areaFrame, meta.v, meta.vt);
         }
 
         applyComposer(areaFrame, meta);
@@ -1632,7 +1642,7 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     try { areaFrame.left = boxLeft; areaFrame.top = boxTop; } catch (e) { }
     if (meta) {
         applyParagraphJustification(areaFrame, meta);
-        applyVerticalAlignment(areaFrame, meta.v);
+        applyVerticalAlignment(areaFrame, meta.v, meta.vt);
     }
     applyComposer(areaFrame, meta);
     return areaFrame;
@@ -1910,13 +1920,34 @@ function cleanupVAlignAction() {
     _vAlignActionReady = false;
 }
 
-function applyVerticalAlignment(textFrame, vAlign) {
+function applyVerticalAlignment(textFrame, vAlign, vt) {
     if (!isValid(textFrame) || !vAlign) return;
     try {
         var vj = VerticalJustification.TOP_WR;
         if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
         if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
         textFrame.textPath.areaTypeOptions.verticalJustification = vj;
+
+        // Only for TOP-anchored area text: reproduce Figma's "Vertical trim" setting (Text panel
+        // > Basics > Vertical trim) using Illustrator's OWN "First Baseline" area-type option,
+        // instead of an approximated box-position offset. First Baseline controls exactly the same
+        // thing Figma's vertical trim controls -- how far the first line's baseline sits from the
+        // box's top edge -- and, unlike a guessed padding value, it's computed from the ACTUAL
+        // font's real metrics, so it stays correct across every font/size combination automatically.
+        //   - Figma "Standard" (default, vt !== 1): reserves the font's full leading space above
+        //     the first line -> Illustrator's LEADING first-baseline mode reproduces this exactly.
+        //   - Figma "Cap height to baseline" (vt === 1): first line sits flush at its cap height,
+        //     no reserved space -> Illustrator's CAPHEIGHT first-baseline mode matches.
+        // Scoped to TOP only: CENTER/BOTTOM area-text vertical positioning was already independently
+        // tuned and verified correct (see rebuildAsAreaText's extraH distribution) -- changing
+        // firstBaseline there would shift the block's own measured height and risk reopening that
+        // fix, for a case this specific "text starts too high" symptom was never reported on.
+        if (vAlign === "TOP") {
+            try {
+                textFrame.textPath.areaTypeOptions.firstBaseline =
+                    (vt === 1) ? FirstBaselineType.CAPHEIGHT : FirstBaselineType.LEADING;
+            } catch(eFB) {}
+        }
 
         // --- WORKAROUND: Force Illustrator to apply the alignment ---
         // AreaTypeOptions changes don't visually apply until manual interaction, so run the
@@ -2274,7 +2305,7 @@ function applyNamedStylesToAll(doc) {
             if (meta) {
                 item = applyPointTextConversion(item, meta);
                 applyParagraphJustification(item, meta);
-                applyVerticalAlignment(item, meta.v);
+                applyVerticalAlignment(item, meta.v, meta.vt);
             }
             try {
                 if (item.paragraphs) {
