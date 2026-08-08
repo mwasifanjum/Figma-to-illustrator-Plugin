@@ -474,6 +474,63 @@
         jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
         const bom = "\uFEFF";
         zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", bom + jsxContent);
+
+        // Companion selector scripts for the CENTER/BOTTOM vertical-align guided fix (see main()
+        // STEP 6b in the JSX above): Illustrator's Area Type vertical-alignment setting can't be
+        // changed via scripting on at least one real install, so the main script tags the
+        // affected frames' NAMES with a marker instead of pre-selecting them (pre-selecting would
+        // either conflict with the ME composer step's own pre-selection, or -- since alert() is
+        // application-modal and blocks all Illustrator UI interaction until dismissed -- leave no
+        // actual window for the user to use the Type menu before the script's next action ran).
+        // These tiny scripts run SEPARATELY, after the main script has fully exited, when
+        // Illustrator's UI is genuinely free: they just find every text frame whose name contains
+        // the marker, select them all, and stop -- giving the user a normal, uninterrupted moment
+        // to open Type > Area Type Options and apply the setting themselves.
+        function buildSelectByMarkerScript(marker, label) {
+          return bom + [
+            '#target illustrator',
+            'function collectAll(container, out) {',
+            '    try {',
+            '        for (var i = 0; i < container.pageItems.length; i++) {',
+            '            var item = container.pageItems[i];',
+            '            try { if (item.typename) out.push(item); } catch(e) {}',
+            '            if (item.typename === "GroupItem") collectAll(item, out);',
+            '        }',
+            '    } catch(e) {}',
+            '    if (container.typename === "Document") {',
+            '        for (var l = 0; l < container.layers.length; l++) collectAll(container.layers[l], out);',
+            '    }',
+            '}',
+            'if (app.documents.length === 0) {',
+            '    alert("No active document. Open the Illustrator file first, then run this script.");',
+            '} else {',
+            '    var doc = app.activeDocument;',
+            '    var all = [];',
+            '    collectAll(doc, all);',
+            '    var matches = [];',
+            '    for (var i = 0; i < all.length; i++) {',
+            '        try {',
+            '            if (all[i].typename === "TextFrame" && (all[i].name || "").indexOf("' + marker + '") !== -1) {',
+            '                matches.push(all[i]);',
+            '            }',
+            '        } catch(e) {}',
+            '    }',
+            '    if (matches.length === 0) {',
+            '        alert("No ' + label + ' frames found (marker: ' + marker + ').\\n\\nEither this was already run, or the main script found none in this document.");',
+            '    } else {',
+            '        app.selection = null;',
+            '        for (var j = 0; j < matches.length; j++) {',
+            '            try { matches[j].selected = true; } catch(e) {}',
+            '        }',
+            '        try { app.executeMenuCommand("fitall"); } catch(e) {}', // view-only zoom to show every artboard, so the selection is visible on canvas -- no Layers-panel hunting
+            '        alert(matches.length + " ' + label + ' frame(s) selected \\u2014 the view has zoomed out so you can see them highlighted on canvas (look for the selection outline; you don\'t need the Layers panel).\\n\\nNow: Type > Area Type Options... > Align: ' + label + ' > OK.");',
+            '    }',
+            '}',
+            ''
+          ].join('\r\n');
+        }
+        zip.file(svgMeta.folderName + "/select-center-align.jsx", buildSelectByMarkerScript('__NEEDS_CENTER_ALIGN__', 'Center'));
+        zip.file(svgMeta.folderName + "/select-bottom-align.jsx", buildSelectByMarkerScript('__NEEDS_BOTTOM_ALIGN__', 'Bottom'));
       }
 
       // Add Font Manifest
@@ -891,6 +948,36 @@ function main() {
     var hasMEFrames = selectMEComposerFrames();
     var meCount = _meComposerFrames.length;
 
+    // ─── STEP 6b: CENTER/BOTTOM Area Type vertical-align guided fix ───
+    // Can't be set via scripting on this Illustrator install (see applyVerticalAlignment).
+    // IMPORTANT: alert() is application-modal -- it blocks ALL Illustrator UI interaction (menus
+    // included) until dismissed. An earlier version of this tried firing a SECOND alert
+    // immediately after the first was dismissed, intending that gap as the user's window to
+    // actually go make the Area Type Options change -- but there was no real gap: the next line
+    // of script ran immediately, so the user could act during neither alert. The only point in
+    // the whole script where Illustrator's UI is actually free for interaction is AFTER the
+    // script fully exits (i.e., after the final "Done!" alert is dismissed) -- which is also true
+    // of the pre-selection this step would leave behind: it can only leave ONE final selection
+    // state, and selecting CENTER frames here would silently clobber the ME composer step's
+    // pre-selection above if a deck has both. So NEITHER group is selected inline here -- both
+    // are tagged by name instead, and two small companion scripts bundled alongside this JSX
+    // (select-center-align.jsx / select-bottom-align.jsx) find and select each group in their
+    // own separate run, whenever the user gets to them.
+    var centerCount = _vAlignCenterFrames.length;
+    for (var vci = 0; vci < _vAlignCenterFrames.length; vci++) {
+        try {
+            var vcFrame = _vAlignCenterFrames[vci];
+            if (isValid(vcFrame)) vcFrame.name = (vcFrame.name || "") + "__NEEDS_CENTER_ALIGN__";
+        } catch(e) {}
+    }
+    var bottomCount = _vAlignBottomFrames.length;
+    for (var vbi = 0; vbi < _vAlignBottomFrames.length; vbi++) {
+        try {
+            var vbFrame = _vAlignBottomFrames[vbi];
+            if (isValid(vbFrame)) vbFrame.name = (vbFrame.name || "") + "__NEEDS_BOTTOM_ALIGN__";
+        } catch(e) {}
+    }
+
     var summaryMsg = "Done!\n\nArtboards: " + frameGroups.length +
           "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
           "\nDoc color mode: " + modeStr +
@@ -911,7 +998,61 @@ function main() {
             "\n cannot be set automatically via scripting.)";
     }
 
-    cleanupVAlignAction();
+    if (centerCount > 0 || bottomCount > 0) {
+        summaryMsg += "\n\n── ACTION REQUIRED: Vertical Align ──" +
+            "\nIllustrator's Area Type vertical-alignment setting can't be changed via" +
+            "\nscripting on this install, so these need one manual step each. The companion" +
+            "\nscript below selects AND zooms the view to show them highlighted on canvas" +
+            "\n— no need to hunt through the Layers panel." +
+            (centerCount > 0 ? "\n\n  " + centerCount + " frame(s) need Align: Center" +
+                "\n  Run select-center-align.jsx (File > Scripts > Other Script...," +
+                "\n  found next to this file), then Type > Area Type Options >" +
+                "\n  Align: Center > OK." : "") +
+            (bottomCount > 0 ? "\n\n  " + bottomCount + " frame(s) need Align: Bottom" +
+                "\n  Run select-bottom-align.jsx the same way, then Type >" +
+                "\n  Area Type Options > Align: Bottom > OK." : "");
+    }
+
+    // TEMP DIAGNOSTIC (2026-08): the alert() dialog can't be resized or scrolled, so once these
+    // diagnostic sections got long enough the user couldn't actually read the whole thing. Write
+    // the full diagnostic text to a plain .txt file next to the document instead (or the Desktop
+    // if the document has no path yet) and only mention its location in the alert -- any text
+    // editor can open, scroll, and search a file with no size limit.
+    var diagFullText = "";
+    if (typeof _rawSegDiag !== "undefined" && _rawSegDiag.length > 0) {
+        diagFullText += "\n\n── RAW SEG DIAG (temporary) ──\n" + _rawSegDiag.join("\n");
+    }
+    if (_fixDiag.length > 0) {
+        diagFullText += "\n\n── FIX DIAG (temporary) ──\n" + _fixDiag.join("\n");
+    }
+    if (typeof _segShiftDiag !== "undefined" && _segShiftDiag.length > 0) {
+        diagFullText += "\n\n── SEG SHIFT DIAG (temporary) ──\n" + _segShiftDiag.join("\n");
+    }
+    if (typeof _readbackDiag !== "undefined" && _readbackDiag.length > 0) {
+        diagFullText += "\n\n── READBACK DIAG (temporary) ──\n" + _readbackDiag.join("\n");
+    }
+    if (diagFullText) {
+        var diagFilePath = "";
+        try {
+            var diagFolder = (docValid && doc.path && doc.path.exists) ? doc.path : Folder.desktop;
+            var diagFile = new File(diagFolder.fsName + "/pipeline-diagnostics.txt");
+            diagFile.encoding = "UTF-8";
+            if (diagFile.open("w")) {
+                diagFile.write(diagFullText.replace(/^\n+/, ""));
+                diagFile.close();
+                diagFilePath = diagFile.fsName;
+            }
+        } catch(eDiagFile) {}
+        if (diagFilePath) {
+            summaryMsg += "\n\n── DIAGNOSTICS (temporary) ──\nWritten to:\n" + diagFilePath +
+                "\nOpen it in any text editor -- the alert box can't show it all.";
+        } else {
+            // File write failed for some reason (e.g. locked/read-only folder) -- fall back to
+            // stuffing it in the alert anyway rather than silently losing the data.
+            summaryMsg += diagFullText;
+        }
+    }
+
     alert(summaryMsg);
 }
 
@@ -1216,7 +1357,22 @@ function processGroup(group, doc, hasTidAnc) {
             
             logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
             var tMeta = mData.meta;
-            
+
+            // TEMP DIAGNOSTIC (2026-08): logs the RAW metadata exactly as embedded by code.js's
+            // getStyledTextSegments extraction, before ANY of this script's own processing touches
+            // it -- to distinguish "code.js under-counted the real Figma style runs" from "ui.html
+            // lost/misapplied a segment somewhere downstream." One line per key, never capped out
+            // by other diagnostics filling a shared array first.
+            try {
+                if (typeof _rawSegDiag !== "undefined" && tMeta && tMeta.segments && _rawSegDiag.length < 40) {
+                    var sizesStr = "";
+                    for (var rsi = 0; rsi < tMeta.segments.length; rsi++) {
+                        sizesStr += (rsi > 0 ? "," : "") + tMeta.segments[rsi].s + "(" + tMeta.segments[rsi].start + "-" + tMeta.segments[rsi].end + ")";
+                    }
+                    _rawSegDiag.push("RAW-SEG k=" + tMeta.k + " count=" + tMeta.segments.length + " sizes=" + sizesStr);
+                }
+            } catch(eRawSegDiag) {}
+
             var targetTf = tfList[0];
             activateArtboardForObject(targetTf);
 
@@ -1238,24 +1394,185 @@ function processGroup(group, doc, hasTidAnc) {
 
             var targetTf = tfList[0];
             var lastTopTf = targetTf.top;
+            // Accumulates how much taller this merged frame's real content is than meta.h alone
+            // accounts for, purely from the gap-leading fix below (a header-to-body transition
+            // needing MORE than one normal line's worth of leading makes the merged text
+            // genuinely taller than a plain per-line estimate) -- fed into rebuildAsAreaText's box
+            // height so the box grows by exactly this much instead of guessing at a bigger generic
+            // buffer. Real, known extra height beats a generic percentage margin.
+            var extraGapHeight = 0;
+            // Cumulative count of "\r" characters inserted so far for THIS key's merge, in
+            // Figma-original-index space (see _segmentIndexShifts declaration for why). Reset per
+            // key, same lifetime as extraGapHeight above.
+            var cumShift = 0;
+            // BUGFIX (2026-08), found from real per-character data, then GENERALIZED after a
+            // second real test broke it again: a gap between two fragments of DIFFERENT font size
+            // (a real Figma style-RUN boundary -- numeral -> header, or header -> body) is, in
+            // real decks, virtually always a spot where Figma's OWN text already had a literal
+            // newline character: the designer pressed Enter to put e.g. "01" and "Radical
+            // Integrity" in the same node on separate lines. That literal newline IS counted in
+            // Figma's segment.start/end indices, but Illustrator's SVG import silently drops it
+            // when it splits the node into separate per-line TextFrames (there's nothing left to
+            // carry it). So the synthetic "\r" we insert here REPLACES that dropped character 1:1
+            // -- net shift is 0, not +1 -- for every SUCH boundary, not just the first one for the
+            // key. (First attempt at this fix only special-cased the very FIRST gap, which happened
+            // to be right for a 2-segment block but broke a 3-segment block: numeral -> header ->
+            // body has TWO real run boundaries, and the second one -- header -> body -- still got
+            // the old, wrong, always-add-1 treatment, corrupting exactly the same way: the body's
+            // first word inherited the header's size instead of its own.) A gap between two
+            // fragments of the SAME size, by contrast, is virtually always a pure soft-wrap
+            // continuation of one run with no Figma-side newline at all -- those stay a full +1.
+            var lastFragmentSize = 0;
+            try { lastFragmentSize = safeNumber(targetTf.textRange.characterAttributes.size); } catch(eInitSize) {}
             for (var fj = 1; fj < tfList.length; fj++) {
                 var srcTf = tfList[fj];
                 try {
                     var topDiff = Math.abs(lastTopTf - srcTf.top);
                     if (topDiff > 5) {
-                        var estLineHeight = (tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE);
+                        // Merged-buffer character count BEFORE this gap's "\r"(s) get inserted --
+                        // used below to compute where this insertion falls in Figma-ORIGINAL index
+                        // space (merged count so far minus shift already accumulated from earlier
+                        // insertions), for _segmentIndexShifts.
+                        var preInsertCharCount = 0;
+                        try { preInsertCharCount = targetTf.textRange.characters.length; } catch(ePreIns) {}
+
+                        // Prefer srcTf's OWN as-imported font size (real, per-FRAGMENT ground
+                        // truth, still intact at this point since none of our processing has
+                        // touched it yet) over tMeta.s -- for a mixed-size node (getRangeFontSize
+                        // falling back to just the FIRST character's size, e.g. a stylistically
+                        // bigger "01" numeral) tMeta.s doesn't represent EITHER the header's or the
+                        // body's real size, so the same wrong estimate got reused for every gap in
+                        // the node regardless of which fragment is actually involved. tMeta.lh is
+                        // often intentionally -1 for these nodes too (code.js explicitly lets
+                        // Illustrator's own Auto leading handle genuinely mixed-lineHeight blocks
+                        // at the CHARACTER level -- a reasonable choice there, but useless here,
+                        // where an actual number is needed to convert a pixel gap into a newline
+                        // count), so this never had a reliable fallback for merge gaps specifically.
+                        var srcOwnSize = 0;
+                        try { srcOwnSize = safeNumber(srcTf.textRange.characterAttributes.size); } catch(eSrcSize) {}
+                        var estLineHeight = (srcOwnSize > 0)
+                            ? (srcOwnSize * 1.25)
+                            : ((tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE));
                         var newlinesCount = Math.max(1, Math.round(topDiff / estLineHeight));
+
+                        // A real style-run boundary: this fragment's own size differs from the
+                        // PREVIOUS fragment's size (0.5pt tolerance for float noise). See the note
+                        // above _for the full reasoning -- this replaces the old "only the first
+                        // gap" heuristic, which missed later run boundaries in 3+ segment blocks.
+                        var isRunBoundary = Math.abs(srcOwnSize - lastFragmentSize) > 0.5;
+                        lastFragmentSize = srcOwnSize;
+
+                        // Net shift for THIS gap: a run-boundary gap replaces a dropped Figma
+                        // newline (net 0 for its first "\r"; any additional \r's beyond that, for
+                        // an unusually large boundary gap, are still real additions). A same-size
+                        // gap is a pure soft-wrap reconstruction -- full newlinesCount, unchanged.
+                        var netShiftDelta = isRunBoundary ? Math.max(0, newlinesCount - 1) : newlinesCount;
+
+                        // Record the shift BEFORE inserting: originalIndexBoundary is where this
+                        // insertion point falls in Figma-original-index space (merged count so far
+                        // minus shift already recorded from earlier insertions this key).
+                        if (tMeta && tMeta.k && netShiftDelta > 0) {
+                            try {
+                                _segmentIndexShifts.push({
+                                    key: tMeta.k,
+                                    originalIndex: preInsertCharCount - cumShift,
+                                    shiftDelta: netShiftDelta
+                                });
+                            } catch(eShiftPush) {}
+                        }
+                        cumShift += netShiftDelta;
+
                         var insPt2 = targetTf.textRange.insertionPoints[targetTf.textRange.insertionPoints.length - 1];
                         var breaks = "";
                         for (var b = 0; b < newlinesCount; b++) breaks += "\r";
                         insPt2.contents = breaks;
+
+                        // REVERTED (2026-08): tried setting the INSERTED break character(s)' own
+                        // leading to make the gap add up to topDiff exactly -- confirmed via real
+                        // re-export that this has ZERO visual effect (the computed values were
+                        // correct, e.g. breakLeading=8.65, but the rendered gap didn't change at
+                        // all). That disproves the assumption: a line's leading is governed by
+                        // that line's OWN first character, not by the break character that merely
+                        // terminates the PREVIOUS line -- so setting attributes on the \r itself
+                        // was never going to do anything. The real fix has to target the leading of
+                        // whatever character actually starts the new (body) line, which doesn't
+                        // exist yet at this point -- srcTf hasn't been merged in. See below, right
+                        // after moveTextPreservingColor actually appends it.
+                        //
+                        // BUGFIX (2026-08), from real measurement, generalized alongside the shift
+                        // fix above: for a run-boundary gap (e.g. numeral -> header, or header ->
+                        // body) with a single ordinary line break (newlinesCount === 1), topDiff is
+                        // NOT a clean leading value -- it's the raw top-to-top distance between two
+                        // SEPARATE, DIFFERENTLY-SIZED point-text frames (e.g. 36pt numeral vs 30pt
+                        // header), and each frame's own "top" is measured relative to that frame's
+                        // OWN font metrics, so a bigger incoming/outgoing font size inflates topDiff
+                        // by its own extra ascender/cap-height -- it does not represent the true
+                        // inter-line gap once both lines share one flowing text frame. Measured real
+                        // case: topDiff=46.15 but the actual pixel-perfect leading was 38,
+                        // essentially exactly estLineHeight (37.50, the incoming line's OWN natural
+                        // single-line height) -- not topDiff at all. For this case, use the incoming
+                        // line's own natural leading directly instead of deriving it from topDiff.
+                        // Any additional/blank lines (newlinesCount > 1, still real extra vertical
+                        // space Figma intended) still use the topDiff-based formula, unchanged --
+                        // no real data yet to say that case is wrong too.
+                        var gapTargetLeading = (isRunBoundary && newlinesCount === 1)
+                            ? estLineHeight
+                            : Math.max(0, topDiff - ((newlinesCount - 1) * estLineHeight));
+
+                        // How much taller this makes the merged text than a plain per-line
+                        // estimate would predict: gapTargetLeading is what the body's first line
+                        // actually needs, vs estLineHeight (one normal line) it would have gotten
+                        // by default -- the difference is real extra height meta.h alone can't
+                        // know about, since meta.h reflects Figma's OWN bounding box, computed
+                        // under Figma's own (correct) layout, not this script's line-by-line
+                        // reconstruction of it.
+                        extraGapHeight += Math.max(0, gapTargetLeading - estLineHeight);
+
+                        // TEMP DIAGNOSTIC (2026-08) -- see _fixDiag declaration near applyVerticalAlignment.
+                        try {
+                            if (typeof _fixDiag !== "undefined" && _fixDiag.length < 24) {
+                                _fixDiag.push(
+                                    "MERGE-GAP k=" + (tMeta ? tMeta.k : "?") +
+                                    " srcOwnSize=" + srcOwnSize.toFixed(2) +
+                                    " topDiff=" + topDiff.toFixed(2) +
+                                    " estLineHeight=" + estLineHeight.toFixed(2) +
+                                    " newlinesCount=" + newlinesCount +
+                                    " gapTargetLeading=" + gapTargetLeading.toFixed(2) +
+                                    " extraGapHeight=" + extraGapHeight.toFixed(2) +
+                                    " shiftAtOrigIdx=" + (preInsertCharCount - cumShift + netShiftDelta) + "+" + netShiftDelta + "(raw" + newlinesCount + ")"
+                                );
+                            }
+                        } catch(eMergeDiag) {}
                     }
                     lastTopTf = srcTf.top;
+                    var preAppendCharCount = 0;
+                    try { preAppendCharCount = targetTf.textRange.characters.length; } catch(ePreCount) {}
                     moveTextPreservingColor(srcTf, targetTf);
+                    // REVERTED applying this directly here (2026-08): confirmed via code inspection
+                    // that Pass 4's per-segment "Step D & E" loop (main(), later in this same
+                    // script) unconditionally overwrites character leading across its whole segment
+                    // range for any multi-segment item, and runs AFTER this merge pass -- so
+                    // whatever gets set here is silently clobbered moments later regardless of
+                    // which character it targets (confirmed by two separate real-export tests that
+                    // both had zero visible effect). Recording it instead, for Pass 4 itself to
+                    // apply as the LAST write once it's actually done with its own segment loop.
+                    if (topDiff > 5 && tMeta && tMeta.k) {
+                        try {
+                            _gapLeadingFixes.push({ key: tMeta.k, charIndex: preAppendCharCount, leading: gapTargetLeading });
+                        } catch(eGapPush) {}
+                    }
                     try { srcTf.locked = false; } catch(eL) {}
                     try { srcTf.move(srcTf.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
                     try { srcTf.remove(); } catch(eR) {}
                 } catch(e) {}
+            }
+
+            // Feed the accumulated extra height into tMeta itself -- rebuildAsAreaText (called a
+            // few lines below with this SAME tMeta object) reads meta.extraGapHeight to size the
+            // box for exactly the extra height these merge-gap fixes actually need, instead of
+            // guessing at a bigger generic buffer.
+            if (extraGapHeight > 0 && tMeta) {
+                try { tMeta.extraGapHeight = extraGapHeight; } catch(eExtraGap) {}
             }
 
             try {
@@ -1436,41 +1753,62 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     if (meta) {
         var metaWidth = (meta.w * GLOBAL_FIGMA_SCALE);
 
-        // Add a tiny buffer to width to prevent Illustrator from wrapping lines earlier
-        // than Figma did (due to sub-pixel font rendering differences), without being
-        // so wide that words move up a line.
-        // JUSTIFIED text is the one case where this buffer is directly visible: justification
-        // stretches inter-word spacing to reach the box's exact right edge on every line but the
-        // last, so a few extra points of box width show up as a visibly wider/shifted right edge
-        // and can change where lines wrap -- unlike LEFT/CENTER/RIGHT text, where slack box width
-        // is just invisible empty space. Use a much smaller buffer there (still enough to guard
-        // against sub-pixel wrap differences) instead of the standard 4px.
-        boxWidth = metaWidth + (meta.a === "JUSTIFIED" ? 1 : 4);
-        
-        boxHeight = meta.h * GLOBAL_FIGMA_SCALE;
-        var baseHeightForVAlign = boxHeight; // Figma's intended height, BEFORE any padding is added
-        // Height safety padding is a font-metric margin covering ascender/descender + leading
-        // rounding differences between Figma's and Illustrator's renderers (mostly visible around
-        // the very first and last line) -- it should scale with the text's OWN line height, not
-        // with the total paragraph height. The old formula (floored at a flat 30pt, or 25% of box
-        // height up to 100pt) grew with paragraph length, so a long multi-line paragraph -- or ANY
-        // short box hitting the flat 30pt floor -- ended up with a padding buffer several times
-        // bigger than a single line, producing a visibly oversized empty gap below the last line on
-        // both tiny captions AND full-size slide body text alike. Bounding it to at most one line
-        // height, and at most 20% of the box's own height, keeps it proportionate automatically
-        // across small/medium/large font sizes without any size-tier special-casing.
-        var lineH = (meta.lh > 0 ? meta.lh : (meta.s > 0 ? meta.s * 1.25 : 12)) * GLOBAL_FIGMA_SCALE;
-        var safePaddingH = Math.max(6, Math.min(lineH, boxHeight * 0.2));
+        // EXPERIMENT (2026-08), round 2: box sized to Figma's declared width/height with the
+        // OLD aggressive buffers gone (was: +4pt width [+1pt JUSTIFIED], +40pt for huge RIGHT
+        // headers, height padding up to 20% of box height) -- those were never needed to keep the
+        // box's own position/size correct (verified via the H-ALIGN DIAG real-data test), they
+        // were just accidentally masking a WIDTH-driven wrap mismatch: Figma's plugin API never
+        // exposes its own soft-wrap points (only explicit line breaks), so any width slack could
+        // make Illustrator wrap a line differently than Figma did, cascading vertically through
+        // every line below it.
+        //
+        // Going fully to zero (round 1 of this experiment) then surfaced a REAL, separate issue:
+        // some fixed-size boxes overset by a small amount regardless of alignment -- confirmed via
+        // real measured fixes across very different sizes (60pt/36pt/~11pt text, TOP-aligned in at
+        // least two of the three), all landing in a tight 0.68%-0.91% of box height band. That's a
+        // small font-metric rounding tolerance between Figma's and Illustrator's text engines, not
+        // the same thing as the width/wrap issue -- HEIGHT never affects where a line wraps, only
+        // WIDTH does, so restoring a small height cushion is safe and can't reintroduce the wrap
+        // mismatch. Using 2% (floor 2pt), comfortably above the observed 0.68-0.91% band.
+        //
+        // JUSTIFIED text got the opposite finding: a real measured case needed the box slightly
+        // NARROWER than Figma's declared width to reproduce Figma's same per-line word wrapping --
+        // plausible if Illustrator's font rendering measures characters marginally narrower than
+        // Figma's for that font, letting one extra word fit per line unless the box is tightened
+        // back down. First pass used 0.7% (383.8457 -> 381.1874); re-measured across THREE separate
+        // manual attempts (one per vertical-align row, same font/width/text) and landed on
+        // 379.37/379.91/380.63 -- word-wrap doesn't consult vertical alignment at all, so that
+        // ~1.3pt spread is almost certainly measurement noise from nudging the width by hand three
+        // times, not a real per-alignment difference. Averaging gives a firmer target: 379.97,
+        // a 1.01% shrink -- bumped up from 0.7% to match. Still only ONE font/size actually
+        // measured (just re-measured with more care), so this remains a starting hypothesis, not a
+        // settled constant -- this codebase has learned before (the abandoned half-leading TOP-gap
+        // approximation) that font-metric corrections don't always scale the way one test case
+        // suggests. Re-verify on a different font/size before trusting it fully.
+        //
+        // All knobs live in ONE place so any of this is a one-line revert if new data disagrees:
+        var WIDTH_BUFFER = (meta.a === "JUSTIFIED") ? -(metaWidth * 0.0101) : 0;
+        var BIG_RIGHT_HEADER_WIDEN = 0; // was: 40, only for RIGHT text at 100pt+ -- no overset reported there yet
+        var HEIGHT_BUFFER_PCT = 0.02;   // 2% of box height, floor 2pt -- covers the observed 0.68-0.91% band
 
-        if (trueVisualBounds && trueVisualBounds.height && trueVisualBounds.height > boxHeight) {
-            boxHeight = trueVisualBounds.height + safePaddingH;
-        } else {
-            boxHeight += safePaddingH;
-        }
+        boxWidth = metaWidth + WIDTH_BUFFER;
+
+        boxHeight = meta.h * GLOBAL_FIGMA_SCALE;
+        // Real, known extra height from the merge-gap fix (processGroup, see extraGapHeight) --
+        // a header-to-body transition needing more than one normal line's worth of leading makes
+        // this merged text genuinely taller than meta.h (Figma's own bounding box) alone predicts,
+        // since meta.h reflects FIGMA's layout, not this script's line-by-line reconstruction of
+        // it. Folded into the base height (not treated as generic padding) since it's a real,
+        // computed requirement, not a safety margin -- the small HEIGHT_BUFFER below still applies
+        // on top of it same as always.
+        if (meta.extraGapHeight > 0) { boxHeight += meta.extraGapHeight; }
+        var baseHeightForVAlign = boxHeight; // Figma's intended height, BEFORE any padding is added
+        var HEIGHT_BUFFER = Math.max(2, boxHeight * HEIGHT_BUFFER_PCT);
+        boxHeight += HEIGHT_BUFFER;
 
         // Targeted Safety: Widen big, right-aligned headers (100pt+) ONLY if they are truly huge
         if (meta.a === "RIGHT" && meta.s >= 100) {
-            boxWidth += 40;
+            boxWidth += BIG_RIGHT_HEADER_WIDEN;
         }
 
         // The absolute most reliable way to position the Area Text is to use Figma's exact
@@ -1479,11 +1817,18 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         if (typeof meta.x === "number") {
             boxLeft = meta.x * GLOBAL_FIGMA_SCALE;
 
-            // Adjust boxLeft backwards by the 4px width padding we added, so it stays centered
+            // Shift boxLeft back by however much extra width was actually added above this
+            // frame's own metaWidth (the standard 1-4px overset buffer, PLUS the +40 big-RIGHT-
+            // header widening above, if it applied) so the box's intended edge/center -- not just
+            // its raw metaWidth-based edge/center -- stays exactly where Figma put it. A hardcoded
+            // -4 here (matching only the standard buffer) silently ignored the +40 widening for
+            // big RIGHT headers, leaving their box's right edge -- and therefore the right-hugging
+            // text -- 40pt further right than Figma's original position.
+            var extraW = boxWidth - metaWidth;
             if (meta.a === "CENTER") {
-                boxLeft -= 2;
+                boxLeft -= extraW / 2;
             } else if (meta.a === "RIGHT") {
-                boxLeft -= 4;
+                boxLeft -= extraW;
             }
         }
 
@@ -1509,8 +1854,12 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
                 // stays fixed.
                 boxTop = anchorTopY + extraH;
             } else {
-                // TOP (default): grow downward only. Small buffer upwards so the first line
-                // doesn't hit the top bound and shift down.
+                // TOP (default): the box's TOP edge must stay fixed at anchorTopY regardless of
+                // extraH -- any buffer should only extend the box further DOWNWARD past the last
+                // line, never shift the top edge. (Do NOT copy BOTTOM's "+ extraH" here: that
+                // keeps the BOTTOM edge fixed and shifts the top down instead -- backwards for
+                // this case, and would reintroduce the exact drift this session has been fixing,
+                // the moment HEIGHT_BUFFER above is ever restored to a non-zero value.)
                 //
                 // NOTE on Figma's "Standard" vs "Cap height to baseline" vertical trim: an earlier
                 // version of this fix tried to reproduce the gap Figma's "Standard" trim reserves
@@ -1518,10 +1867,27 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
                 // value. Measured against real exported boxes, that approximation didn't scale
                 // consistently across different fonts/sizes (real font ascent/cap-height metrics
                 // aren't derivable from just fontSize/lineHeight) -- e.g. it undershot badly on some
-                // boxes and overshot on others. Fixed properly below via Illustrator's OWN
-                // areaTypeOptions.firstBaseline (see applyVerticalAlignment), which uses the actual
-                // font's real metrics instead of a guess -- so boxTop itself stays untouched here.
-                boxTop = anchorTopY + 4;
+                // boxes and overshot on others. areaTypeOptions.firstBaseline turned out to be
+                // unavailable on this Illustrator install entirely (confirmed via reflection --
+                // see applyVerticalAlignment), so that path was abandoned too. For a standalone
+                // (non-Auto-Layout) hug-height box the residual gap measured small enough (~1.5-2.5pt
+                // even at a 96pt heading) to leave at 0 rather than another unverified guess.
+                boxTop = anchorTopY;
+
+                // Auto Layout hug-height TOP text got a DIFFERENT, real, data-backed finding: real
+                // measured gaps of 2.50/2.70/2.71/2.71pt at 16/32/60/100pt -- flat across a 6x size
+                // range, not scaling with font size the way the abandoned half-leading guess did
+                // (a genuine cap-height/ascent gap would scale with size; this doesn't, which is
+                // exactly why it reads as a different, simpler phenomenon rather than the same one
+                // that failed to generalize before). Scoped tightly to what was actually measured --
+                // Auto Layout child (meta.al === 1) AND hug-height (meta.vt === 1, i.e. the
+                // cap-height-trim correction above actually ran) AND TOP align -- so this can't
+                // touch the non-Auto-Layout case that was already confirmed fine. CENTER/BOTTOM
+                // Auto Layout hug-height boxes are NOT covered here -- no data yet; verify those
+                // separately before extending this constant to them.
+                if (meta.al === 1 && meta.vt === 1) {
+                    boxTop += 2.7;
+                }
             }
         }
     }
@@ -1762,6 +2128,21 @@ function applyParagraphJustification(textFrame, meta) {
         // as-imported position was the fix for the general CENTER/RIGHT jump bug in the first place.
         var useMetaX = (meta.a === "RIGHT" && meta.aw === 1 && typeof meta.x === "number");
 
+        // Second, narrower correction found via real measurement (2026-08): auto-height,
+        // FIXED-width CENTER Point Text with non-zero letter-spacing measured a real ~16pt
+        // horizontal drift, with NOTHING in this script's own processing responsible for it --
+        // FIX DIAG data proved re-applying tracking via characterAttributes.tracking does NOT
+        // change the rendered width at all (widthBefore === widthAfter, exactly), which rules out
+        // any post-hoc width-based recentering and points at Illustrator's OWN SVG import
+        // mis-computing text-anchor="middle" centering specifically for unusual negative tracking,
+        // before this script ever touches the frame. Since the as-imported position itself is
+        // wrong, the fix has to be the same kind used for RIGHT above -- trust Figma's own
+        // ground-truth box metadata instead. Scoped to non-zero letter-spacing ONLY, so the
+        // "vast majority" of CENTER point text (zero tracking, already confirmed accurate via
+        // as-imported position) is completely untouched.
+        var useMetaXCenter = (meta.a === "CENTER" && meta.ls !== 0 &&
+            typeof meta.x === "number" && typeof meta.w === "number");
+
         // CRITICAL: activate the artboard BEFORE capturing visualLeft/visualTop, not after. This
         // function's whole trick is capturing the as-imported position and restoring that EXACT
         // same value later, which only works if nothing changes the active artboard in between --
@@ -1774,13 +2155,20 @@ function applyParagraphJustification(textFrame, meta) {
         // captured against; activating the correct artboard afterward then re-interpreted that same
         // number under a different artboard when restoring, teleporting the item vertically. This
         // is why only auto-width RIGHT text (e.g. page numbers) drifted, and only far off-screen.
-        if (useMetaX) activateArtboardForObject(textFrame);
+        if (useMetaX || useMetaXCenter) activateArtboardForObject(textFrame);
 
         var visualLeft = textFrame.left;
         var visualTop = textFrame.top;
 
         if (useMetaX) {
             visualLeft = meta.x * GLOBAL_FIGMA_SCALE;
+        } else if (useMetaXCenter) {
+            // Figma's box CENTER (x + w/2) is reliable ground truth regardless of whatever width
+            // Illustrator's own SVG import rendered -- recenter the as-imported text (whatever its
+            // width actually is) around that true center instead of trusting the import's own
+            // (apparently sometimes wrong, for this combination) left edge.
+            var trueCenterX = (meta.x + meta.w / 2) * GLOBAL_FIGMA_SCALE;
+            visualLeft = trueCenterX - (safeNumber(textFrame.width) / 2);
         }
 
         try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
@@ -1794,7 +2182,7 @@ function applyParagraphJustification(textFrame, meta) {
                 }
             }
         } catch(e) {}
-        
+
         // PointText visual bounds jump in Illustrator whenever justification is assigned.
         // Because applyParagraphJustification runs in multiple passes, this jump would accumulate.
         // Unconditionally restoring the visualLeft and visualTop keeps the visual position 100% locked!
@@ -1819,9 +2207,19 @@ function applyParagraphJustification(textFrame, meta) {
 
     // Universal Leading & Tracking Fix: Enforce Figma's specific typography
     var hasMulti = (meta && meta.segments && meta.segments.length > 1);
-    if (meta.lh > 0 || meta.ls !== 0 || (meta.s > 0 && !hasMulti)) {
-        var lh = meta.lh > 0 ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
-        var trackingInt = meta.ls !== 0 ? Math.round(meta.ls) : 0;
+    // hasMulti means this merged frame mixes multiple distinct font runs (e.g. a larger header
+    // segment merged with a smaller body-paragraph segment) -- meta.lh/meta.s/meta.ls here only
+    // reflect ONE of those segments (whichever the metadata lookup happened to key on), not each
+    // segment's own value. fSize was already correctly guarded against bulk-applying that single
+    // segment's size across the whole mixed-size range; lh (leading) and trackingInt were NOT --
+    // meaning a mixed-size frame's leading got silently overwritten everywhere with just the
+    // header's line-height, throwing off spacing right at the header-to-body transition while each
+    // segment's own font/size (left alone, correctly) stayed as originally imported. Guarding all
+    // three the same way lets a multi-segment frame keep trusting each segment's own as-imported
+    // leading/tracking, exactly like it already does for font size.
+    if ((meta.lh > 0 && !hasMulti) || (meta.ls !== 0 && !hasMulti) || (meta.s > 0 && !hasMulti)) {
+        var lh = (meta.lh > 0 && !hasMulti) ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
+        var trackingInt = (meta.ls !== 0 && !hasMulti) ? Math.round(meta.ls) : 0;
         var fSize = (meta.s > 0 && !hasMulti) ? (meta.s * GLOBAL_FIGMA_SCALE) : 0;
         try {
             var charAttr = textFrame.textRange.characterAttributes;
@@ -1860,101 +2258,202 @@ function applyParagraphJustification(textFrame, meta) {
             } catch(e2) {}
         }
     }
-}
 
-// The vertical-alignment recalculation Action (see applyVerticalAlignment below) only needs to be
-// WRITTEN TO DISK AND LOADED ONCE per script run -- ensureVAlignAction() does that lazily on the
-// first call and every subsequent call just runs the already-loaded action. This used to happen
-// from scratch (file write + app.loadAction, which parses the action) on EVERY area-text frame --
-// often 100+ times per deck -- making it very likely the single most expensive operation in the
-// whole pipeline. cleanupVAlignAction() unloads it and removes the temp file once, at the very end.
-var _vAlignActionReady = false;
-var _vAlignActionFile = null;
+    // Re-finalize useMetaXCenter's position AFTER tracking above has actually settled. The early
+    // restore in the point-text branch above uses textFrame.width at THAT point in time -- fine on
+    // the merge-time call (tracking is already baked in from SVG import there, confirmed via real
+    // measurement: width doesn't change), but Pass 4 (main()'s doc-wide typography pass) calls
+    // this function a SECOND time after doc.characterStyles[0].applyTo() has already reset this
+    // text's tracking to 0/default, temporarily WIDENING it -- so the early restore, measured
+    // before this block re-applies the real tracking value, uses that too-wide width and lands in
+    // the wrong place. Recomputing here, after tracking is back to its real value and the width
+    // has settled back down, fixes both call sites with the same trueCenterX ground truth.
+    if (typeof useMetaXCenter !== "undefined" && useMetaXCenter) {
+        try {
+            var finalCenterWidth = safeNumber(textFrame.width);
+            textFrame.left = trueCenterX - (finalCenterWidth / 2);
+        } catch(eFinalCenter) {}
+    }
 
-function ensureVAlignAction() {
-    if (_vAlignActionReady) return true;
+    // NOTE: multi-segment (mixed font-run) frames intentionally get NO per-segment leading/
+    // tracking application here -- that's Pass 4's job (main()'s doc-wide "Step D & E: Apply
+    // Character Styles per Segment or Frame"), which runs AFTER this function on every text item
+    // and would finalize/overwrite anything applied here anyway. The real bug this frame's
+    // mixed-size line-height problem traced back to was upstream in code.js: Figma's default
+    // "Auto" line-height (the common case -- most text never gets an explicit override) wasn't
+    // being converted to a real per-segment value at all, so every "Auto" segment silently fell
+    // back to the outer meta.lh (effectively another segment's value, typically the header's) in
+    // Pass 4's own per-segment logic. Fixed at the source instead of duplicating a second
+    // per-segment mechanism here that could drift out of sync with Pass 4's.
+    var segFixCount = 0; // kept for the diagnostic below; always 0 now that this is Pass 4's job
+
+    // TEMP DIAGNOSTIC (2026-08) -- see _fixDiag declaration near applyVerticalAlignment. Only log
+    // non-LEFT or multi-segment calls (the population either fix could plausibly touch), capped.
     try {
-        var actionStr = [
-            "/version 3",
-            "/name [ 10",
-            "    54656d70416374696f6e",
-            "]",
-            "/isOpen 1",
-            "/actionCount 1",
-            "/action-1 {",
-            "    /name [ 9",
-            "        54656d70416c69676e",
-            "    ]",
-            "    /keyIndex 0",
-            "    /colorIndex 0",
-            "    /isOpen 1",
-            "    /eventCount 1",
-            "    /event-1 {",
-            "        /useRulersIn1stQuadrant 0",
-            "        /internalName (adobe_frameAlignment)",
-            "        /localizedName [ 27",
-            "            417265612054657874204672616d65416c69676e6d656e74",
-            "        ]",
-            "        /isOpen 0",
-            "        /isOn 1",
-            "        /hasDialog 0",
-            "        /parameterCount 0",
-            "    }",
-            "}"
-        ].join("\n");
-        var f = new File(Folder.temp, 'TempAlignAction.aia');
-        f.open('w');
-        f.write(actionStr);
-        f.close();
-        app.loadAction(f);
-        _vAlignActionFile = f;
-        _vAlignActionReady = true;
-    } catch(e) { _vAlignActionReady = false; }
-    return _vAlignActionReady;
+        var diagIsMulti = !!(meta && meta.segments && meta.segments.length > 1);
+        if (_fixDiag.length < 24 && (align !== "LEFT" || diagIsMulti)) {
+            var diagKind = "?";
+            try { diagKind = (textFrame.kind === TextType.POINTTEXT) ? "POINT" : "AREA"; } catch(eK) {}
+            _fixDiag.push(
+                "kind=" + diagKind + " a=" + align + " aw=" + meta.aw + " ls=" + meta.ls +
+                " segCount=" + (meta.segments ? meta.segments.length : "none") +
+                " isMulti=" + diagIsMulti + " segFixCount=" + segFixCount +
+                " trackingInt=" + (typeof trackingInt !== "undefined" ? trackingInt : "n/a") +
+                " lh=" + (typeof lh !== "undefined" ? lh : "n/a") +
+                " fSize=" + (typeof fSize !== "undefined" ? fSize : "n/a") +
+                " useMetaX=" + (typeof useMetaX !== "undefined" ? useMetaX : "n/a") +
+                " useMetaXCenter=" + (typeof useMetaXCenter !== "undefined" ? useMetaXCenter : "n/a") +
+                " earlyLeft=" + (typeof visualLeft !== "undefined" ? safeNumber(visualLeft).toFixed(2) : "n/a") +
+                " finalLeft=" + (function(){ try { return safeNumber(textFrame.left).toFixed(2); } catch(eFl) { return "n/a"; } })()
+            );
+        }
+    } catch(eFixDiag) {}
 }
 
-function cleanupVAlignAction() {
-    if (!_vAlignActionReady) return;
-    try { app.unloadAction("TempAction", ""); } catch(e) {}
-    try { if (_vAlignActionFile) _vAlignActionFile.remove(); } catch(e) {}
-    _vAlignActionReady = false;
+// Illustrator's scripting DOM doesn't expose AreaTypeOptions on this install (confirmed via
+// direct introspection: textFrame.textPath.areaTypeOptions and textFrame.areaTypeOptions both
+// resolve to `undefined`, while frame.kind/textPath.typename resolve fine -- so it's genuinely
+// absent, not a naming or scoping issue). The setting IS reachable via a raw Action Manager event
+// ("adobe_frameAlignment"), and an automation of that was fully built and debugged (a hand-built
+// .aia loader, byte-matched to a real recorded reference file) -- but is NOT used here. See below.
+//
+// REVERTED (2026-08): actually invoking this action via app.doScript() on a real production deck
+// caused catastrophic, document-wide layout corruption -- far beyond the targeted text frame,
+// text scattered/overlapping across multiple slides. The action-loading mechanism itself was
+// finally working (confirmed via isolated tests: file writes, app.loadAction() succeeds, no
+// dialog), but "adobe_frameAlignment" replayed via doScript() evidently has a much larger blast
+// radius in this context than just setting one frame's vertical alignment -- possibly operating
+// on more than the explicitly selected frame, or interacting badly with Illustrator's undo/state
+// stack when invoked repeatedly across many frames in one script run. Not safe to use as-is.
+// Back to a no-op for the actual alignment change: CENTER/BOTTOM area-text vertical positioning
+// otherwise relies entirely on rebuildAsAreaText's box-position math (extraH distribution based
+// on meta.v), same as always. Since scripting the real "Align: Center/Bottom" setting isn't safe
+// on this install (see above), the best available fallback is collecting the affected frames so
+// main() can tag them by name for the bundled companion selector scripts (see STEP 6b in main())
+// -- not pre-selecting them directly here, since only one selection state can be "final" when a
+// script exits, and this would silently clobber the ME composer step's own pre-selection if a
+// deck has both.
+var _vAlignCenterFrames = [];
+var _vAlignBottomFrames = [];
+
+// Header-to-body merge-gap leading fixes, collected during the Pass 1 merge (processGroup) and
+// applied at the very END of Pass 4 for each matching item -- NOT during Pass 1 itself. Pass 4's
+// own per-segment "Step D & E" loop unconditionally overwrites character leading across its whole
+// (segment-index-based) range for any multi-segment item, and it runs AFTER Pass 1 -- so anything
+// this special gap-leading value set during the merge just gets silently clobbered by Pass 4's
+// generic per-segment value moments later. Confirmed via two separate real-export tests (setting
+// the break character's leading, then the body's own first character's leading -- both had zero
+// visible effect). Deferring this to run after Pass 4 instead means it's the LAST write, so it
+// actually sticks. Character indices are stable across this gap (Pass 4 only changes character
+// ATTRIBUTES, never inserts/removes characters), so the index captured during the merge is still
+// valid once Pass 4 gets there.
+var _gapLeadingFixes = []; // { key: <Figma node key>, charIndex: <int>, leading: <pt> }
+
+// ROOT CAUSE (2026-08), found from the user's own "ran it twice and it was almost right" clue:
+// meta.segments[].start/end are Figma-NATIVE character indices (straight from
+// getStyledTextSegments() in code.js -- see segments.push there). Figma soft-wraps body text
+// with NO literal newline characters, so a segment spanning e.g. chars 20-120 assumes those
+// exact indices still hold in the FINAL merged Illustrator character array. But the merge loop
+// right above inserts extra "\r" characters at every fragment gap >5pt -- including gaps BETWEEN
+// a body paragraph's own wrapped-line fragments, not just at header->body transitions -- so the
+// merged array ends up with MORE characters than Figma's original count, and every real character
+// after the first insertion point is shifted right by however many "\r"s got inserted before it.
+// Pass 4 (below) was applying seg.start/seg.end directly as raw indices into that shifted array,
+// so every segment after the first gap got the WRONG character range -- explaining both "the
+// first line after a gap is wrong" and "fixing the first one fixes everything after it" (a
+// constant, cumulative index offset, not independent per-line errors). Each entry here records,
+// in Figma-original-index space, how many extra characters got inserted at that point; Pass 4
+// sums matching entries to convert a Figma-native seg.start/seg.end into the correct merged index.
+var _segmentIndexShifts = []; // { key: <Figma node key>, originalIndex: <int>, shiftDelta: <int> }
+
+// Converts a Figma-native character index (meta.segments[].start/end) into the correct index into
+// the final MERGED Illustrator character array, by adding every recorded shift for this key whose
+// insertion point was at or before origIdx. Entries are recorded in ascending originalIndex order
+// during the merge, but that's not relied on here -- this just sums whatever matches.
+// Dedicated diagnostic for the SEG-SHIFT fix, separate from _fixDiag: Pass 1's own MERGE-GAP and
+// applyParagraphJustification diagnostics already fill _fixDiag's shared 24-entry cap before Pass 4
+// (where SEG-SHIFT is pushed) even starts, which silently starved this diagnostic out entirely on
+// the first real test. This array has its own cap and its own section in summaryMsg so it's never
+// crowded out by earlier passes.
+var _segShiftDiag = [];
+
+// TEMP DIAGNOSTIC (2026-08) -- see push site near "var tMeta = mData.meta;" in processGroup.
+var _rawSegDiag = [];
+
+// TEMP DIAGNOSTIC (2026-08) -- see push sites in Pass 4's hasMultiSegments segment loop (main()).
+var _readbackDiag = [];
+
+function adjustSegIndexForShift(key, origIdx) {
+    var shift = 0;
+    if (!key) return origIdx;
+    for (var i = 0; i < _segmentIndexShifts.length; i++) {
+        var s = _segmentIndexShifts[i];
+        if (s.key === key && s.originalIndex <= origIdx) shift += s.shiftDelta;
+    }
+    return origIdx + shift;
 }
+
+// SUPERSEDES the arithmetic shift-tracking above (2026-08): that approach requires correctly
+// guessing, for every single merge-time "\r" insertion, whether it replaces a Figma newline the
+// SVG import silently dropped (net 0) or is a pure synthetic addition (net +1) -- first "only the
+// first gap", then "gaps between different-sized fragments", and BOTH heuristics were disproven by
+// real multi-segment exports (a 3-segment block where the SECOND real boundary needed a THIRD,
+// different rule no size/position heuristic predicted). Heuristics keep breaking because they're
+// guessing at something we don't have to guess: meta.chars (already sent by code.js, in the SAME
+// Figma-native index space as meta.segments[].start/end) is the segment's OWN literal text. Instead
+// of counting insertions, just search the ACTUAL merged text for each segment's own opening
+// characters and use wherever it's actually found -- correct regardless of how many "\r"s got
+// inserted, at which boundaries, or how many segments/sizes a block has, because it never has to
+// know. Falls back to the old arithmetic method only if a segment's snippet is too short/blank to
+// search for, or genuinely isn't found (should be rare -- keeps this from being a regression risk
+// on the odd node the content search doesn't suit).
+function resolveSegmentStarts(meta, mergedText) {
+    var starts = [];
+    var searchFrom = 0;
+    for (var i = 0; i < meta.segments.length; i++) {
+        var seg = meta.segments[i];
+        var snippet = "";
+        if (meta.chars && typeof seg.start === "number" && typeof seg.end === "number") {
+            try {
+                snippet = meta.chars.substring(seg.start, seg.end);
+                // Strip leading whitespace/newlines -- Figma's OWN literal break characters (if
+                // any) at a run boundary aren't reliably preserved as-is through the SVG import,
+                // but the first real visible character of the run is.
+                snippet = snippet.replace(/^\s+/, "").substring(0, 16);
+            } catch(eSnippet) {}
+        }
+        var foundIdx = -1;
+        if (mergedText && snippet && snippet.length >= 2) {
+            foundIdx = mergedText.indexOf(snippet, searchFrom);
+        }
+        if (foundIdx > -1) {
+            starts.push(foundIdx);
+            searchFrom = foundIdx + 1; // next segment must start at or after this one
+        } else {
+            // Fallback: the old arithmetic estimate. Still clamp to searchFrom so a bad fallback
+            // value can't jump backward before an already-resolved segment.
+            var fallback = adjustSegIndexForShift(meta.k, seg.start);
+            starts.push(Math.max(fallback, searchFrom));
+            searchFrom = starts[i] + 1;
+        }
+    }
+    return starts;
+}
+
+// TEMP DIAGNOSTIC (2026-08): both the Case-1 (Brand Manifesto CENTER point text) and Case-2
+// (mixed-font-size leading) fixes showed zero effect on re-export -- need real numbers on what
+// applyParagraphJustification actually sees for these specific nodes before guessing again.
+// Remove this array (and its one push-site at the end of applyParagraphJustification, and its one
+// read-site in main()'s summaryMsg) once resolved.
+var _fixDiag = [];
 
 function applyVerticalAlignment(textFrame, vAlign, vt) {
     if (!isValid(textFrame) || !vAlign) return;
     try {
-        var vj = VerticalJustification.TOP_WR;
-        if (vAlign === "CENTER") vj = VerticalJustification.CENTER_WR;
-        if (vAlign === "BOTTOM") vj = VerticalJustification.BOTTOM_WR;
-        textFrame.textPath.areaTypeOptions.verticalJustification = vj;
-
-        // Only for TOP-anchored area text: reproduce Figma's "Vertical trim" setting (Text panel
-        // > Basics > Vertical trim) using Illustrator's OWN "First Baseline" area-type option,
-        // instead of an approximated box-position offset. First Baseline controls exactly the same
-        // thing Figma's vertical trim controls -- how far the first line's baseline sits from the
-        // box's top edge -- and, unlike a guessed padding value, it's computed from the ACTUAL
-        // font's real metrics, so it stays correct across every font/size combination automatically.
-        //   - Figma "Standard" (default, vt !== 1): reserves the font's full leading space above
-        //     the first line -> Illustrator's LEADING first-baseline mode reproduces this exactly.
-        //   - Figma "Cap height to baseline" (vt === 1): first line sits flush at its cap height,
-        //     no reserved space -> Illustrator's CAPHEIGHT first-baseline mode matches.
-        // Scoped to TOP only: CENTER/BOTTOM area-text vertical positioning was already independently
-        // tuned and verified correct (see rebuildAsAreaText's extraH distribution) -- changing
-        // firstBaseline there would shift the block's own measured height and risk reopening that
-        // fix, for a case this specific "text starts too high" symptom was never reported on.
-        if (vAlign === "TOP") {
-            try {
-                textFrame.textPath.areaTypeOptions.firstBaseline =
-                    (vt === 1) ? FirstBaselineType.CAPHEIGHT : FirstBaselineType.LEADING;
-            } catch(eFB) {}
-        }
-
-        // --- WORKAROUND: Force Illustrator to apply the alignment ---
-        // AreaTypeOptions changes don't visually apply until manual interaction, so run the
-        // (lazily-loaded-once) Action to trigger the "Area Type Options" recalculation.
-        if (ensureVAlignAction()) {
-            try { app.doScript("TempAlign", "TempAction"); } catch(e) {}
-        }
+        if (textFrame.kind !== TextType.AREATEXT) return; // only area text has this dialog at all
+        if (textFrame.__vAlignQueued) return; // avoid duplicate entries across multiple passes
+        if (vAlign === "CENTER") { _vAlignCenterFrames.push(textFrame); textFrame.__vAlignQueued = true; }
+        else if (vAlign === "BOTTOM") { _vAlignBottomFrames.push(textFrame); textFrame.__vAlignQueued = true; }
     } catch(e) {}
 }
 
@@ -2328,11 +2827,34 @@ function applyNamedStylesToAll(doc) {
                 var msChars = null;
                 try { msChars = item.textRange.characters; } catch(eMsChars) {}
 
+                // Resolve every segment's TRUE start by searching the ACTUAL merged text for its
+                // own opening characters -- see resolveSegmentStarts for why this replaced the old
+                // arithmetic "\r"-counting approach. One segment's END is simply the NEXT segment's
+                // (found) START -- segments are contiguous and non-overlapping by construction, so
+                // there's no separate "end" search needed at all.
+                var mergedTextForSegs = "";
+                try { mergedTextForSegs = item.contents; } catch(eMergedTextForSegs) {}
+                var segStarts = resolveSegmentStarts(meta, mergedTextForSegs);
+
                 for (var sgi = 0; sgi < meta.segments.length; sgi++) {
                     var seg = meta.segments[sgi];
                     if (seg.ff && seg.fs) {
                         try {
-                            logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s + " start=" + seg.start + " end=" + seg.end);
+                            var adjSegStart = segStarts[sgi];
+                            var adjSegEnd = (sgi + 1 < segStarts.length) ? segStarts[sgi + 1] : (msChars ? msChars.length : seg.end);
+                            logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s + " start=" + seg.start + "->" + adjSegStart + " end=" + seg.end + "->" + adjSegEnd);
+                            // TEMP DIAGNOSTIC (2026-08) -- see _fixDiag declaration near applyVerticalAlignment.
+                            // Only logs when the index-shift fix actually changed something, so this
+                            // stays quiet for the vast majority of segments (no gap ever inserted before them).
+                            try {
+                                if (typeof _segShiftDiag !== "undefined" && _segShiftDiag.length < 40) {
+                                    _segShiftDiag.push("SEG-SHIFT k=" + meta.k + " sgi=" + sgi +
+                                        " hasMultiSegments=" + hasMultiSegments +
+                                        " start=" + seg.start + "->" + adjSegStart +
+                                        " end=" + seg.end + "->" + adjSegEnd +
+                                        (adjSegStart !== seg.start || adjSegEnd !== seg.end ? " CHANGED" : " unchanged"));
+                                }
+                            } catch(eSegShiftDiag) {}
                             var segFont = getExactFont(seg.ff, seg.fs);
                             var segSize = seg.s > 0 ? seg.s : meta.s;
                             var segLh = seg.lh > 0 ? seg.lh : meta.lh;
@@ -2343,12 +2865,12 @@ function applyNamedStylesToAll(doc) {
                             var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
 
                             if (msChars) {
-                                var maxChar = Math.min(seg.end, msChars.length);
-                                logMsg("      Applying segment " + sgi + " (size " + segSize + ") to chars " + seg.start + " to " + maxChar);
+                                var maxChar = Math.min(adjSegEnd, msChars.length);
+                                logMsg("      Applying segment " + sgi + " (size " + segSize + ") to chars " + adjSegStart + " to " + maxChar);
                                 var actuallyApplied = 0;
                                 // ALWAYS iterate backwards when applying character attributes in Illustrator!
                                 // Changing size/font causes text reflow, which silently invalidates subsequent character DOM objects in the loop.
-                                for (var chi = maxChar - 1; chi >= seg.start; chi--) {
+                                for (var chi = maxChar - 1; chi >= adjSegStart; chi--) {
                                     try {
                                         var cObj = msChars[chi];
                                         if (segCharStyle && !hasMultiSegments) {
@@ -2367,6 +2889,22 @@ function applyNamedStylesToAll(doc) {
                                             var finalSize = parseFloat(segSize) * GLOBAL_FIGMA_SCALE;
                                             try { cObj.characterAttributes.size = finalSize; } catch(eS1) {}
                                         }
+                                        // Re-fetch cObj before leading/tracking: assigning .size
+                                        // above can trigger Illustrator's own reflow and invalidate
+                                        // THIS SAME character's object reference (not just later
+                                        // ones -- that's what the backward-iteration rule above
+                                        // guards against, a separate concern). If that happens, the
+                                        // .leading write below throws and gets silently swallowed
+                                        // by this same catch, while textFont/size (assigned first,
+                                        // before any invalidation) already stuck. Root-caused via a
+                                        // real, reproducible symptom: running the whole script a
+                                        // SECOND time on an already-processed (already correctly-
+                                        // sized) document consistently fixed the leading/spacing --
+                                        // a second run barely changes any sizes, so it barely
+                                        // reflows anything, so the leading write finally lands.
+                                        // Getting a fresh reference here makes the first run work
+                                        // as reliably as the second one used to.
+                                        try { cObj = msChars[chi]; } catch(eRefetch) {}
                                         if (segLh > 0) {
                                             try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
                                         }
@@ -2377,11 +2915,85 @@ function applyNamedStylesToAll(doc) {
                                     } catch(eChar) {}
                                 }
                                 logMsg("      Successfully applied segment " + sgi + " to " + actuallyApplied + " characters.");
+
+                                // TEMP DIAGNOSTIC (2026-08): read back the FIRST character of THIS
+                                // segment's range immediately after its own write loop finished --
+                                // to tell "the write never landed" apart from "it landed here, but
+                                // something LATER overwrote it" (e.g. a subsequent segment's own
+                                // loop, or _gapLeadingFixes). Logs the actual character content too,
+                                // to catch an index-off-by-one landing on the wrong glyph entirely.
+                                try {
+                                    if (typeof _readbackDiag !== "undefined" && _readbackDiag.length < 40) {
+                                        var rbChar = "?", rbSize = -1;
+                                        try { rbChar = msChars[adjSegStart].contents; } catch(eRbC) {}
+                                        try { rbSize = msChars[adjSegStart].characterAttributes.size; } catch(eRbS) {}
+                                        _readbackDiag.push("READBACK k=" + meta.k + " sgi=" + sgi +
+                                            " adjSegStart=" + adjSegStart + " char='" + rbChar + "'" +
+                                            " expectedSize=" + (segSize * GLOBAL_FIGMA_SCALE).toFixed(2) +
+                                            " actualSize=" + (typeof rbSize === "number" ? rbSize.toFixed(2) : rbSize));
+                                    }
+                                } catch(eRbOuter) {}
                             }
                         } catch(eSeg) {
                              logMsg("      ERROR applying segment: " + eSeg.message);
                         }
                     }
+                }
+
+                // TEMP DIAGNOSTIC (2026-08): re-check every segment's first character AGAIN, now
+                // that the ENTIRE sgi loop (all segments) has finished -- to catch a LATER segment's
+                // write (or anything else running after) silently stomping an EARLIER segment's
+                // already-correct value. Compare against the per-segment READBACK above: if that one
+                // was already wrong, the bug is in this segment's own write; if that one was right
+                // but this one is wrong, something AFTER this segment's own loop overwrote it.
+                try {
+                    if (typeof _readbackDiag !== "undefined" && msChars && _readbackDiag.length < 40) {
+                        for (var rbi = 0; rbi < meta.segments.length; rbi++) {
+                            var rbSeg = meta.segments[rbi];
+                            var rbAdjStart = adjustSegIndexForShift(meta.k, rbSeg.start);
+                            var rbChar2 = "?", rbSize2 = -1;
+                            try { rbChar2 = msChars[rbAdjStart].contents; } catch(eRbC2) {}
+                            try { rbSize2 = msChars[rbAdjStart].characterAttributes.size; } catch(eRbS2) {}
+                            _readbackDiag.push("READBACK-FINAL k=" + meta.k + " sgi=" + rbi +
+                                " adjSegStart=" + rbAdjStart + " char='" + rbChar2 + "'" +
+                                " expectedSize=" + ((rbSeg.s > 0 ? rbSeg.s : meta.s) * GLOBAL_FIGMA_SCALE).toFixed(2) +
+                                " actualSize=" + (typeof rbSize2 === "number" ? rbSize2.toFixed(2) : rbSize2));
+                        }
+                    }
+                } catch(eRbFinalOuter) {}
+
+                // Apply any merge-gap leading fix recorded for THIS item during Pass 1 (see
+                // _gapLeadingFixes declaration near applyVerticalAlignment) -- must run AFTER the
+                // segment loop above, since that loop's own per-segment leading write would
+                // otherwise clobber it (confirmed via real-export testing). Character indices are
+                // stable across this gap: Pass 4 only ever changes character ATTRIBUTES here, never
+                // inserts or removes characters, so the index captured during the merge is still
+                // valid now.
+                if (meta && meta.k && _gapLeadingFixes.length > 0) {
+                    try {
+                        var gapChars = msChars || item.textRange.characters;
+                        // ALWAYS iterate backwards when applying character attributes in
+                        // Illustrator (same rule already documented above for the segment loop):
+                        // a leading change can reflow the text and silently invalidate character
+                        // DOM object references for indices further along. Entries for the same
+                        // node were pushed in ASCENDING charIndex order during the merge (each
+                        // later transition has a higher index than the one before it), so reading
+                        // this array backward naturally applies them in DESCENDING index order.
+                        for (var gfi = _gapLeadingFixes.length - 1; gfi >= 0; gfi--) {
+                            var gapFix = _gapLeadingFixes[gfi];
+                            if (gapFix.key !== meta.k) continue;
+                            if (gapFix.charIndex >= 0 && gapFix.charIndex < gapChars.length) {
+                                try {
+                                    // gapFix.leading is already in final Illustrator points (derived
+                                    // from topDiff/srcOwnSize, both already-scaled readbacks off real
+                                    // TextFrame properties during the merge, not raw Figma px) --
+                                    // do NOT multiply by GLOBAL_FIGMA_SCALE again here.
+                                    gapChars[gapFix.charIndex].characterAttributes.autoLeading = false;
+                                    gapChars[gapFix.charIndex].characterAttributes.leading = gapFix.leading;
+                                } catch(eGapApply) {}
+                            }
+                        }
+                    } catch(eGapFixOuter) {}
                 }
             } else {
                 var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
@@ -2725,7 +3337,6 @@ function getExactFont(ff, fs) {
 try {
     main();
 } catch(e) {
-    try { cleanupVAlignAction(); } catch(eCleanup) {}
     try { alert("Script failed: " + e.message + " (line " + e.line + ")"); } catch(eAlert) {}
 }
 </script>

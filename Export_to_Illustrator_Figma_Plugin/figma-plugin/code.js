@@ -157,7 +157,24 @@ function applyAllTags(svgString, frameNode) {
 // Figma's SVG exporter natively outputs text beautifully with proper inline styles.
 // We allow Illustrator to import it natively, and then use ExtendScript to reconstruct 
 // Area Text perfectly using the exact Figma bounding box data injected below.
-function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
+// Loads every font actually used across a text node's range (handles mixed-font text, where
+// tn.fontName === figma.mixed and a single loadFontAsync wouldn't cover every run) so a
+// subsequent write to a text-layout property (e.g. leadingTrim) doesn't throw for lack of a
+// loaded font.
+async function loadAllFontsForNode(tn) {
+  try {
+    if (tn.fontName === figma.mixed) {
+      var allFonts = tn.getRangeAllFontNames ? tn.getRangeAllFontNames(0, tn.characters.length) : [];
+      for (var fi = 0; fi < allFonts.length; fi++) {
+        try { await figma.loadFontAsync(allFonts[fi]); } catch(eLoad) {}
+      }
+    } else if (tn.fontName) {
+      await figma.loadFontAsync(tn.fontName);
+    }
+  } catch(e) {}
+}
+
+async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
   var textNodes = collectTextNodes(frameNode);
   var prefix = (frameIndex !== undefined) ? ('f' + frameIndex + '_') : '';
   
@@ -245,6 +262,14 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     var segments = [];
     try {
       if (tn.getStyledTextSegments) {
+        // DEFENSIVE (2026-08): load every font this node actually uses BEFORE reading its styled
+        // segments. Not confirmed as the root cause of a real bug (getStyledTextSegments' numeric
+        // fields are documented to not require this), but real exports have shown this exact node
+        // shape -- three genuinely different-sized runs (numeral/header/body) sharing one text
+        // layer -- sometimes come back merged into two segments instead of three, and this call is
+        // cheap, already used elsewhere in this file for the same node shape, and provably can't
+        // make the read less accurate. Safe to try without risking anything already working.
+        await loadAllFontsForNode(tn);
         var segs = tn.getStyledTextSegments(["fontName", "fontSize", "lineHeight", "letterSpacing"]);
         for (var si = 0; si < segs.length; si++) {
           var s = segs[si];
@@ -268,16 +293,30 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
               try { segSize = tn.getRangeFontSize(s.start, Math.min(s.start + 1, tn.characters.length)) || 12; } catch(e) {}
           }
           
+          // Figma's "Auto" line-height (unit === "AUTO", the DEFAULT and overwhelmingly common
+          // case -- most text never gets an explicit line-height override) matched neither PIXELS
+          // nor PERCENT here, so segLh silently stayed at -1 ("unset") for any such segment.
+          // Downstream (Pass 4's per-segment character-style application in ui.html), an unset
+          // seg.lh falls back to the outer meta.lh -- effectively the FIRST/representative
+          // segment's own line-height (typically a header) -- applied to every OTHER "Auto"
+          // segment regardless of ITS OWN font size. That's what actually broke mixed-size text:
+          // a smaller body paragraph after a larger Auto-line-height header silently inherited the
+          // header's line-height instead of one proportional to its own size. Use the same "Auto
+          // line height ~= 1.25x font size" approximation already established elsewhere in this
+          // codebase (see estLh below) so every segment gets a real, size-proportional value
+          // instead of falling through to another segment's.
           var segLh = -1;
           if (s.lineHeight && s.lineHeight !== figma.mixed) {
               if (s.lineHeight.unit === "PIXELS") segLh = s.lineHeight.value;
               else if (s.lineHeight.unit === "PERCENT") segLh = segSize * (s.lineHeight.value / 100);
+              else if (s.lineHeight.unit === "AUTO") segLh = segSize * 1.25;
           } else {
-              try { 
+              try {
                   var sLh = tn.getRangeLineHeight(s.start, Math.min(s.start + 1, tn.characters.length));
                   if (sLh && sLh !== figma.mixed) {
                       if (sLh.unit === "PIXELS") segLh = sLh.value;
                       else if (sLh.unit === "PERCENT") segLh = segSize * (sLh.value / 100);
+                      else if (sLh.unit === "AUTO") segLh = segSize * 1.25;
                   }
               } catch(e) {}
           }
@@ -312,9 +351,70 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     if (autoResize === "WIDTH_AND_HEIGHT") {
         isPoint = true;
     } else if (isSingleLine && chars.indexOf("\n") === -1) {
-        // If the text is rendered as a single line and has no explicit line breaks, 
+        // If the text is rendered as a single line and has no explicit line breaks,
         // ALWAYS treat it as Point Text to prevent overset text or unwanted wrapping.
         isPoint = true;
+    }
+
+    // Illustrator's Area Text ALWAYS renders flush against the first line's cap height -- it has
+    // no scriptable equivalent of Figma's "Standard" vertical trim (confirmed: on at least one
+    // real Illustrator install, the AreaTypeOptions object needed to control this is entirely
+    // absent from the scripting DOM, and an approximated position offset was tried and abandoned
+    // because the real gap depends on each font's actual ascent/descent metrics -- verified NOT to
+    // scale predictably from just fontSize/lineHeight, even within the same font family). Rather
+    // than approximate that gap ourselves, get FIGMA's own layout engine to remove it: temporarily
+    // flip this node to "Cap height to baseline" trim, read the bounding box IT recomputes (which
+    // correctly accounts for the real font metrics, since Figma has them), then flip back
+    // immediately so the user's actual file is never left modified. The SVG for this frame was
+    // already exported before this function runs (see the exportAsync call at the call site), so
+    // this can't affect the exported visuals -- it only affects the box position/size WE compute
+    // for the JSX. Manually verified (2026-08) to produce pixel-perfect position for hug-height
+    // ("HEIGHT" autoResize), multi-line, currently-Standard-trim area text, for ALL THREE vertical
+    // alignments (TOP/CENTER/BOTTOM) -- CENTER/BOTTOM additionally require the matching
+    // Illustrator-side Area Type Options "Align" to be set (see applyVerticalAlignment in
+    // ui.html), since Figma's trim only fixes the box's own geometry, not how Illustrator
+    // internally positions text within it. Scoped tightly to what was actually verified:
+    //   - Fixed-height boxes ("NONE" autoResize): the bounding box doesn't change with trim at all
+    //     for a fixed-size box (it's fixed BY DEFINITION), so this trick has nothing to read --
+    //     would be a silent no-op, and is skipped rather than paying for a pointless font-load +
+    //     property round-trip. Those rely entirely on the Illustrator-side Align action instead.
+    //   - Point text (isPoint): irrelevant, points aren't positioned from abs.height.
+    //   - Already-CAP_HEIGHT nodes (vertTrim === 1): nothing to correct.
+    //
+    // AUTO LAYOUT CAVEAT: if this node is a child of a Figma Auto Layout frame (parent.layoutMode
+    // !== "NONE"), Figma's layout engine actively reflows the whole stack whenever a child's
+    // effective size changes -- and flipping leadingTrim to CAP_HEIGHT does exactly that (it
+    // shrinks the reported height). For a standalone node that's harmless: only ITS OWN bounding
+    // box changes. For an Auto Layout child, the reflow can shift/resize the box we're about to
+    // read as a SIDE EFFECT of the toggle, contaminating the very measurement this trick exists to
+    // get right. Temporarily detach the node from the layout flow first (layoutPositioning =
+    // "ABSOLUTE" -- a documented Figma API for exactly this: it preserves the node's current
+    // resolved position, it doesn't relocate it), do the trim measurement in isolation exactly
+    // like a standalone node would see it, then restore BOTH properties in the finally block --
+    // same "flip, measure, always flip back" pattern already trusted for leadingTrim itself, so
+    // the user's actual file is never left modified either way.
+    var isAutoLayoutChild = false;
+    try { isAutoLayoutChild = !!(tn.parent && "layoutMode" in tn.parent && tn.parent.layoutMode !== "NONE"); } catch(eAL) {}
+    if (!isPoint && vertTrim === 0 && autoResize === "HEIGHT") {
+        var origLayoutPositioning = null;
+        try {
+            await loadAllFontsForNode(tn);
+            if (isAutoLayoutChild) {
+                try { origLayoutPositioning = tn.layoutPositioning; tn.layoutPositioning = "ABSOLUTE"; } catch(eDetach) {}
+            }
+            tn.leadingTrim = "CAP_HEIGHT";
+            var trimmedAbs = tn.absoluteBoundingBox;
+            if (trimmedAbs) { abs = trimmedAbs; vertTrim = 1; }
+        } catch(eTrim) {
+            // Leave abs/vertTrim exactly as originally computed (today's behavior) -- if font
+            // loading or the property write fails for any reason, this node just doesn't get the
+            // correction, same as before this change existed. Never allowed to break the export.
+        } finally {
+            try { tn.leadingTrim = "NONE"; } catch(eRestore) {}
+            if (origLayoutPositioning !== null) {
+                try { tn.layoutPositioning = origLayoutPositioning; } catch(eReattach) {}
+            }
+        }
     }
 
     metaList.push({
@@ -332,6 +432,7 @@ function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       pt: isPoint ? 1 : 0,
       aw: (autoResize === "WIDTH_AND_HEIGHT") ? 1 : 0,
       vt: vertTrim,
+      al: isAutoLayoutChild ? 1 : 0, // was this node a child of a Figma Auto Layout frame? (diagnostic)
       ff: ff,
       fs: fs,
       segments: segments,
@@ -572,7 +673,7 @@ async function processNode(node, frameIndex, config) {
   var rawSvgString = svgString;
   
   // Extract metadata for JSX (no longer injected into SVG)
-  var metaResult = injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
+  var metaResult = await injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
   svgString = metaResult.svgString;
   var textMetaList = metaResult.metaList;
   svgString = applyAllTags(svgString, node);
