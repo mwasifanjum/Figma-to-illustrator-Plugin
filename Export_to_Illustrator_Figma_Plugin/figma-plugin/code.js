@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 320, height: 650, title: "Figma to Illustrator" });
+figma.showUI(__html__, { width: 450, height: 650, title: "Figma to Illustrator" });
 
 var CHUNK = 8192;
 
@@ -39,6 +39,258 @@ function hasBlendMode(node) {
 }
 function shouldRasterize(node) {
   return hasImageFill(node) || hasComplexEffect(node) || hasBlendMode(node);
+}
+
+// Physical output width, in points, that a frame is scaled to.
+// Shared by the export path and the DPI scan so the two can never disagree
+// about how big an image actually prints.
+function computeTargetWidthPoints(msg, nodes) {
+  var targetWidthPoints = 11 * 72;
+  if (msg.scaleMode === "fixed") {
+    var widthVal = parseFloat(msg.widthVal) || 11;
+    if (msg.widthUnit === "inch") targetWidthPoints = widthVal * 72;
+    else if (msg.widthUnit === "cm") targetWidthPoints = widthVal * 28.34645;
+    else if (msg.widthUnit === "mm") targetWidthPoints = widthVal * 2.83464;
+    else if (msg.widthUnit === "scale") {
+      // "Multiplier" mode: the multiplier is applied to the first node's width
+      // to establish the baseline the whole grid is measured against.
+      targetWidthPoints = (nodes[0] ? nodes[0].width : 1) * widthVal;
+    }
+  }
+  return targetWidthPoints;
+}
+
+// Figma px -> points scale factor for one frame.
+function computeFrameScale(node, msg, targetWidthPoints) {
+  return (msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
+}
+
+/* ---------------------------------------------------------------------------
+   Image DPI preflight
+
+   The export renders every raster through exportAsync at imageDpi/72, so the
+   PNG in the ZIP is always exactly the requested DPI -- even when the source
+   bitmap had a fraction of that many pixels. Figma upsamples silently and
+   nothing downstream can tell. These helpers read the source's TRUE size and
+   work out what resolution the placement actually resolves to.
+--------------------------------------------------------------------------- */
+
+var SCAN_MAX_PLACEMENTS = 400;
+var SCAN_MAX_DEPTH = 60;
+var SCAN_MAX_THUMBS = 150;
+
+// Source pixels consumed per Figma px, for one IMAGE fill on one node.
+// This is the single quantity every DPI figure derives from.
+function srcPxPerFigmaPx(fill, srcW, srcH, nodeW, nodeH) {
+  if (!srcW || !srcH || !nodeW || !nodeH) return null;
+  var mode = fill.scaleMode || "FILL";
+  if (mode === "FIT") return Math.max(srcW / nodeW, srcH / nodeH);   // contain
+  if (mode === "TILE") {
+    var sf = fill.scalingFactor || 1;
+    return sf > 0 ? (1 / sf) : null;
+  }
+  if (mode === "CROP") {
+    var m = fill.imageTransform;
+    if (m && m[0]) {
+      // m[0][0] is the visible slice of the source as a fraction of its width.
+      var frac = Math.abs(m[0][0]);
+      if (frac > 0) return (srcW * frac) / nodeW;
+    }
+  }
+  return Math.min(srcW / nodeW, srcH / nodeH);                        // FILL / cover
+}
+
+// True when the fill's geometry makes the figure above an estimate rather than
+// exact -- rotated/sheared crops and tiles can't be reduced to one axis.
+function isApproxFill(fill) {
+  if (!fill) return false;
+  if (fill.scaleMode === "TILE") return true;
+  var m = fill.imageTransform;
+  if (fill.scaleMode === "CROP" && m && m[0] && m[1]) {
+    if (Math.abs(m[0][1]) > 0.0001 || Math.abs(m[1][0]) > 0.0001) return true;
+  }
+  return false;
+}
+
+// Read-only walk collecting every placed IMAGE fill.
+//
+// Deliberately NOT prepareNamesSync: that one clones and renames nodes, and it
+// stops descending at the first rasterizable ancestor, so an image inside a
+// blend-mode group is never seen. It also fires on drop shadows and blend modes
+// with no bitmap involved at all -- those must not get a DPI verdict.
+function collectImagePlacements(node, frameNode, config, out, depth) {
+  if (out.length >= SCAN_MAX_PLACEMENTS) return;
+  if (depth > SCAN_MAX_DEPTH) return;
+  if (config.stripHidden && node.visible === false) return;
+  try {
+    // fills can be figma.mixed, hence the Array check (same guard as hasImageFill).
+    if ("fills" in node && Array.isArray(node.fills)) {
+      var box = node.absoluteBoundingBox;
+      // Local dims drive fill scaling; bbox is the axis-aligned fallback.
+      var nodeW = (typeof node.width === "number" && node.width > 0) ? node.width : (box ? box.width : 0);
+      var nodeH = (typeof node.height === "number" && node.height > 0) ? node.height : (box ? box.height : 0);
+      if (nodeW > 0 && nodeH > 0) {
+        for (var i = 0; i < node.fills.length; i++) {
+          var f = node.fills[i];
+          if (!f || f.type !== "IMAGE" || f.visible === false || !f.imageHash) continue;
+          out.push({
+            node: node,
+            fill: f,
+            frameName: frameNode.name,
+            nodeW: nodeW,
+            nodeH: nodeH
+          });
+          if (out.length >= SCAN_MAX_PLACEMENTS) return;
+        }
+      }
+    }
+  } catch (e) {}
+  try {
+    if ("children" in node) {
+      for (var c = 0; c < node.children.length; c++) {
+        collectImagePlacements(node.children[c], frameNode, config, out, depth + 1);
+        if (out.length >= SCAN_MAX_PLACEMENTS) return;
+      }
+    }
+  } catch (e) {}
+}
+
+async function runDpiScan(msg) {
+  var targetDpi = parseInt(msg.targetDpi) || 300;
+  var warnFloor = targetDpi * 0.85;
+
+  var nodes = figma.currentPage.selection.filter(function(n) {
+    return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
+  });
+  var validNodes = [];
+  for (var i = 0; i < nodes.length; i++) {
+    if (nodes[i].absoluteBoundingBox) validNodes.push(nodes[i]);
+  }
+  nodes = validNodes;
+  if (nodes.length === 0) {
+    figma.ui.postMessage({type:"scan-error", message:"Select at least one Frame, Group, Component, or Instance."});
+    return;
+  }
+
+  // Same sort the export uses, so "Multiplier" mode resolves nodes[0] identically.
+  nodes.sort(function(a, b) {
+    var aBox = a.absoluteBoundingBox, bBox = b.absoluteBoundingBox;
+    if (Math.abs(aBox.y - bBox.y) < 10) return aBox.x - bBox.x;
+    return aBox.y - bBox.y;
+  });
+
+  var targetWidthPoints = computeTargetWidthPoints(msg, nodes);
+  var config = { stripHidden: msg.stripHidden !== false };
+
+  var placements = [];
+  var truncated = false;
+  for (var f = 0; f < nodes.length && !truncated; f++) {
+    var frameScale = computeFrameScale(nodes[f], msg, targetWidthPoints);
+    var found = [];
+    collectImagePlacements(nodes[f], nodes[f], config, found, 0);
+    for (var p = 0; p < found.length; p++) {
+      found[p].frameScale = frameScale;
+      placements.push(found[p]);
+      if (placements.length >= SCAN_MAX_PLACEMENTS) { truncated = true; break; }
+    }
+  }
+
+  if (placements.length === 0) {
+    figma.ui.postMessage({type:"scan-result", targetDpi:targetDpi, items:[], truncated:false, frameCount:nodes.length});
+    return;
+  }
+
+  var sizeCache = {};    // imageHash -> {width,height} | null
+  var thumbCache = {};   // imageHash -> base64 | null
+  var thumbCount = 0;
+  var items = [];
+
+  for (var k = 0; k < placements.length; k++) {
+    var pl = placements[k];
+    var hash = pl.fill.imageHash;
+
+    // One source-size lookup per unique image, however many times it's placed.
+    var size = sizeCache[hash];
+    if (size === undefined) {
+      size = null;
+      try {
+        var img = figma.getImageByHash(hash);
+        if (img) size = await img.getSizeAsync();
+      } catch (e) { size = null; }
+      sizeCache[hash] = size;
+    }
+
+    var srcW = size ? size.width : 0;
+    var srcH = size ? size.height : 0;
+    var ratio = size ? srcPxPerFigmaPx(pl.fill, srcW, srcH, pl.nodeW, pl.nodeH) : null;
+
+    var placedInW = (pl.nodeW * pl.frameScale) / 72;
+    var placedInH = (pl.nodeH * pl.frameScale) / 72;
+
+    var effDpi = null, verdict = "unknown";
+    var neededSrcW = 0, neededSrcH = 0, maxInW = 0, maxInH = 0;
+    if (ratio && ratio > 0 && pl.frameScale > 0) {
+      effDpi = ratio * 72 / pl.frameScale;
+      verdict = (effDpi >= targetDpi) ? "pass" : (effDpi >= warnFloor ? "warn" : "fail");
+      var deficit = targetDpi / effDpi;
+      neededSrcW = Math.ceil(srcW * deficit);
+      neededSrcH = Math.ceil(srcH * deficit);
+      maxInW = (ratio * pl.nodeW) / targetDpi;
+      maxInH = (ratio * pl.nodeH) / targetDpi;
+    }
+
+    // Thumbnail cached per unique image: a deck reusing one photo 40 times
+    // pays for a single export, not forty.
+    var thumb = thumbCache[hash];
+    if (thumb === undefined) {
+      thumb = null;
+      if (thumbCount < SCAN_MAX_THUMBS) {
+        try {
+          var tb = await pl.node.exportAsync({format:"PNG", constraint:{type:"WIDTH", value:72}});
+          thumb = toBase64(tb);
+          thumbCount++;
+        } catch (e) { thumb = null; }
+        await new Promise(function(r){ setTimeout(r, 20); });
+      }
+      thumbCache[hash] = thumb;
+    }
+
+    items.push({
+      nodeId: pl.node.id,
+      nodeName: pl.node.name || "(unnamed)",
+      frameName: pl.frameName,
+      srcW: srcW, srcH: srcH,
+      placedInW: placedInW, placedInH: placedInH,
+      effDpi: effDpi,
+      verdict: verdict,
+      fillScaleMode: pl.fill.scaleMode || "FILL",
+      approx: isApproxFill(pl.fill),
+      neededSrcW: neededSrcW, neededSrcH: neededSrcH,
+      maxInW: maxInW, maxInH: maxInH,
+      thumbB64: thumb
+    });
+
+    if (k % 5 === 0 || k === placements.length - 1) {
+      figma.ui.postMessage({type:"scan-progress", done:k + 1, total:placements.length});
+    }
+  }
+
+  // Worst first. Unknowns sink to the bottom -- they need a look, but they
+  // aren't a verdict and shouldn't crowd out real failures.
+  items.sort(function(a, b) {
+    if (a.effDpi === null && b.effDpi === null) return 0;
+    if (a.effDpi === null) return 1;
+    if (b.effDpi === null) return -1;
+    return a.effDpi - b.effDpi;
+  });
+
+  figma.ui.postMessage({
+    type: "scan-result",
+    targetDpi: targetDpi,
+    items: items,
+    truncated: truncated,
+    frameCount: nodes.length
+  });
 }
 
 // Original collectRasterNodes
@@ -883,6 +1135,24 @@ figma.ui.onmessage = async function(msg) {
     figma.ui.resize(msg.width, msg.height);
     return;
   }
+  if (msg.type === "scan-images-dpi") {
+    try {
+      await runDpiScan(msg);
+    } catch (e) {
+      figma.ui.postMessage({type:"scan-error", message:"Scan failed: " + (e && e.message ? e.message : String(e))});
+    }
+    return;
+  }
+  if (msg.type === "focus-node") {
+    // Zoom only -- deliberately does NOT touch figma.currentPage.selection.
+    // Selecting the image node would drop the user's frame selection, which
+    // disables Export and invalidates the scan they're reading.
+    try {
+      var fNode = await figma.getNodeByIdAsync(msg.nodeId);
+      if (fNode) figma.viewport.scrollAndZoomIntoView([fNode]);
+    } catch (e) {}
+    return;
+  }
   if (msg.type === "export-selected") {
     var nodes = figma.currentPage.selection.filter(function(n) {
       return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
@@ -905,19 +1175,8 @@ figma.ui.onmessage = async function(msg) {
         return aBox.y - bBox.y;
       });
 
-      var targetWidthPoints = 11 * 72;
-      if (msg.scaleMode === "fixed") {
-          var widthVal = parseFloat(msg.widthVal) || 11;
-          if (msg.widthUnit === "inch") targetWidthPoints = widthVal * 72;
-          else if (msg.widthUnit === "cm") targetWidthPoints = widthVal * 28.34645;
-          else if (msg.widthUnit === "mm") targetWidthPoints = widthVal * 2.83464;
-          else if (msg.widthUnit === "scale") {
-            // Special Case: "Multiplier" mode. We need the first node's width to establish a baseline if we want to use the generic loop logic
-            // but cleaner to just use the multiplier directly in the factor calculation later.
-            targetWidthPoints = (nodes[0] ? nodes[0].width : 1) * widthVal;
-          }
-      }
-      var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72); 
+      var targetWidthPoints = computeTargetWidthPoints(msg, nodes);
+      var gap = parseFloat(msg.gapSpacing !== undefined ? msg.gapSpacing : 72);
       var requestedFramesPerRow = parseInt(msg.framesPerRow) || 5;
 
       // Smart Aspect Ratio Multi-Part Guard: Prevent Illustrator 'Artboard Out of Bounds' errors
@@ -974,7 +1233,7 @@ figma.ui.onmessage = async function(msg) {
         
         for (var i = 0; i < chunkNodes.length; i++) {
           var node = chunkNodes[i];
-          var frameScaleFactor = (msg.scaleMode === "fixed") ? (targetWidthPoints / Math.round(node.width)) : 1.0;
+          var frameScaleFactor = computeFrameScale(node, msg, targetWidthPoints);
           var scaledW = Math.round(node.width * frameScaleFactor);
           var scaledH = Math.round(node.height * frameScaleFactor);
 
@@ -1120,7 +1379,9 @@ function updateSelection() {
   figma.ui.postMessage({
     type: "selection",
     count: validSel.length,
-    names: validSel.slice(0, 3).map(function(n) { return n.name; })
+    names: validSel.slice(0, 3).map(function(n) { return n.name; }),
+    // Used by the UI to tell whether a cached DPI scan still applies.
+    ids: validSel.map(function(n) { return n.id; })
   });
 }
 
