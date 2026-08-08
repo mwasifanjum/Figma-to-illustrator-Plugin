@@ -111,11 +111,15 @@
     </div>
     <div class="step-card">
       <div class="step-num">3</div>
-      <div class="step-text"><b>Run Script</b>File &gt; Scripts &gt; Other Script... &gt; select the .jsx file.</div>
+      <div class="step-text"><b>Run 01-create-artboards-and-merge-text.jsx</b>File &gt; Scripts &gt; Other Script... &gt; select it. Wait for the "Done!" alert.</div>
     </div>
     <div class="step-card">
       <div class="step-num">4</div>
-      <div class="step-text"><b>Done!</b>Wait for the magic to finish and verify your artboards.</div>
+      <div class="step-text"><b>If the alert asks for it</b>Some decks need one more manual step per frame for vertical alignment. Run 02-select-center-align.jsx and/or 03-select-bottom-align.jsx the same way (only the ones the alert actually lists) — each selects and zooms to its frames, then you set Type &gt; Area Type Options... &gt; Align as shown. Skip this step if the alert didn't mention it.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">5</div>
+      <div class="step-text"><b>Done!</b>Verify your artboards.</div>
     </div>
   </div>
 </div>
@@ -473,7 +477,7 @@
         // Insert right after #target illustrator
         jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
         const bom = "\uFEFF";
-        zip.file(svgMeta.folderName + "/create-artboards-and-merge-text.jsx", bom + jsxContent);
+        zip.file(svgMeta.folderName + "/01-create-artboards-and-merge-text.jsx", bom + jsxContent);
 
         // Companion selector scripts for the CENTER/BOTTOM vertical-align guided fix (see main()
         // STEP 6b in the JSX above): Illustrator's Area Type vertical-alignment setting can't be
@@ -520,17 +524,32 @@
             '    } else {',
             '        app.selection = null;',
             '        for (var j = 0; j < matches.length; j++) {',
-            '            try { matches[j].selected = true; } catch(e) {}',
+            '            try {',
+            '                var mItem = matches[j];',
+            '                try { mItem.locked = false; } catch(eUnlock) {}',
+            '                try { mItem.hidden = false; } catch(eUnhide) {}',
+            '                var mAnc = mItem.parent;',
+            '                var mDepth = 0;',
+            '                while (mAnc && mDepth < 20) {',
+            '                    try { if (mAnc.locked) mAnc.locked = false; } catch(eAncLock) {}',
+            '                    try { if (mAnc.hidden) mAnc.hidden = false; } catch(eAncHide) {}',
+            '                    try { mAnc = mAnc.parent; } catch(eAncWalk) { break; }',
+            '                    mDepth++;',
+            '                }',
+            '                mItem.selected = true;',
+            '            } catch(e) {}',
             '        }',
             '        try { app.executeMenuCommand("fitall"); } catch(e) {}', // view-only zoom to show every artboard, so the selection is visible on canvas -- no Layers-panel hunting
-            '        alert(matches.length + " ' + label + ' frame(s) selected \\u2014 the view has zoomed out so you can see them highlighted on canvas (look for the selection outline; you don\'t need the Layers panel).\\n\\nNow: Type > Area Type Options... > Align: ' + label + ' > OK.");',
+            '        var actuallySelected = 0;',
+            '        try { actuallySelected = app.activeDocument.selection.length; } catch(eCount) {}',
+            '        alert(actuallySelected + " ' + label + ' frame(s) selected \\u2014 the view has zoomed out so you can see them highlighted on canvas (look for the selection outline; you don\'t need the Layers panel).\\n\\nNow: Type > Area Type Options... > Align: ' + label + ' > OK.");',
             '    }',
             '}',
             ''
           ].join('\r\n');
         }
-        zip.file(svgMeta.folderName + "/select-center-align.jsx", buildSelectByMarkerScript('__NEEDS_CENTER_ALIGN__', 'Center'));
-        zip.file(svgMeta.folderName + "/select-bottom-align.jsx", buildSelectByMarkerScript('__NEEDS_BOTTOM_ALIGN__', 'Bottom'));
+        zip.file(svgMeta.folderName + "/02-select-center-align.jsx", buildSelectByMarkerScript('__NEEDS_CENTER_ALIGN__', 'Center'));
+        zip.file(svgMeta.folderName + "/03-select-bottom-align.jsx", buildSelectByMarkerScript('__NEEDS_BOTTOM_ALIGN__', 'Bottom'));
       }
 
       // Add Font Manifest
@@ -591,7 +610,7 @@
   });
 </script>
 <script type="text/plain" id="jsx-script">
-// create-artboards-and-merge-text.jsx
+// 01-create-artboards-and-merge-text.jsx
 // Step 1: Document CMYK configuration & Import Setup
 // Step 2: Creates artboards & layer organization from Figma frame groups
 // Step 3: Merges split text frames and applies alignment
@@ -961,8 +980,9 @@ function main() {
     // state, and selecting CENTER frames here would silently clobber the ME composer step's
     // pre-selection above if a deck has both. So NEITHER group is selected inline here -- both
     // are tagged by name instead, and two small companion scripts bundled alongside this JSX
-    // (select-center-align.jsx / select-bottom-align.jsx) find and select each group in their
-    // own separate run, whenever the user gets to them.
+    // (02-select-center-align.jsx / 03-select-bottom-align.jsx -- numbered so their place in the
+    // workflow after this script is obvious) find and select each group in their own separate
+    // run, whenever the user gets to them.
     var centerCount = _vAlignCenterFrames.length;
     for (var vci = 0; vci < _vAlignCenterFrames.length; vci++) {
         try {
@@ -983,7 +1003,6 @@ function main() {
           "\nDoc color mode: " + modeStr +
           "\nCharacter styles: " + styleCount +
           "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
-          "\nVariable font fixes: " + varFontFixed +
           (cmykError ? "\nCMYK conv error: " + cmykError : "");
 
     if (hasMEFrames) {
@@ -1005,53 +1024,14 @@ function main() {
             "\nscript below selects AND zooms the view to show them highlighted on canvas" +
             "\n— no need to hunt through the Layers panel." +
             (centerCount > 0 ? "\n\n  " + centerCount + " frame(s) need Align: Center" +
-                "\n  Run select-center-align.jsx (File > Scripts > Other Script...," +
+                "\n  Run 02-select-center-align.jsx (File > Scripts > Other Script...," +
                 "\n  found next to this file), then Type > Area Type Options >" +
                 "\n  Align: Center > OK." : "") +
             (bottomCount > 0 ? "\n\n  " + bottomCount + " frame(s) need Align: Bottom" +
-                "\n  Run select-bottom-align.jsx the same way, then Type >" +
+                "\n  Run 03-select-bottom-align.jsx the same way, then Type >" +
                 "\n  Area Type Options > Align: Bottom > OK." : "");
     }
 
-    // TEMP DIAGNOSTIC (2026-08): the alert() dialog can't be resized or scrolled, so once these
-    // diagnostic sections got long enough the user couldn't actually read the whole thing. Write
-    // the full diagnostic text to a plain .txt file next to the document instead (or the Desktop
-    // if the document has no path yet) and only mention its location in the alert -- any text
-    // editor can open, scroll, and search a file with no size limit.
-    var diagFullText = "";
-    if (typeof _rawSegDiag !== "undefined" && _rawSegDiag.length > 0) {
-        diagFullText += "\n\n── RAW SEG DIAG (temporary) ──\n" + _rawSegDiag.join("\n");
-    }
-    if (_fixDiag.length > 0) {
-        diagFullText += "\n\n── FIX DIAG (temporary) ──\n" + _fixDiag.join("\n");
-    }
-    if (typeof _segShiftDiag !== "undefined" && _segShiftDiag.length > 0) {
-        diagFullText += "\n\n── SEG SHIFT DIAG (temporary) ──\n" + _segShiftDiag.join("\n");
-    }
-    if (typeof _readbackDiag !== "undefined" && _readbackDiag.length > 0) {
-        diagFullText += "\n\n── READBACK DIAG (temporary) ──\n" + _readbackDiag.join("\n");
-    }
-    if (diagFullText) {
-        var diagFilePath = "";
-        try {
-            var diagFolder = (docValid && doc.path && doc.path.exists) ? doc.path : Folder.desktop;
-            var diagFile = new File(diagFolder.fsName + "/pipeline-diagnostics.txt");
-            diagFile.encoding = "UTF-8";
-            if (diagFile.open("w")) {
-                diagFile.write(diagFullText.replace(/^\n+/, ""));
-                diagFile.close();
-                diagFilePath = diagFile.fsName;
-            }
-        } catch(eDiagFile) {}
-        if (diagFilePath) {
-            summaryMsg += "\n\n── DIAGNOSTICS (temporary) ──\nWritten to:\n" + diagFilePath +
-                "\nOpen it in any text editor -- the alert box can't show it all.";
-        } else {
-            // File write failed for some reason (e.g. locked/read-only folder) -- fall back to
-            // stuffing it in the alert anyway rather than silently losing the data.
-            summaryMsg += diagFullText;
-        }
-    }
 
     alert(summaryMsg);
 }
@@ -1358,21 +1338,6 @@ function processGroup(group, doc, hasTidAnc) {
             logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
             var tMeta = mData.meta;
 
-            // TEMP DIAGNOSTIC (2026-08): logs the RAW metadata exactly as embedded by code.js's
-            // getStyledTextSegments extraction, before ANY of this script's own processing touches
-            // it -- to distinguish "code.js under-counted the real Figma style runs" from "ui.html
-            // lost/misapplied a segment somewhere downstream." One line per key, never capped out
-            // by other diagnostics filling a shared array first.
-            try {
-                if (typeof _rawSegDiag !== "undefined" && tMeta && tMeta.segments && _rawSegDiag.length < 40) {
-                    var sizesStr = "";
-                    for (var rsi = 0; rsi < tMeta.segments.length; rsi++) {
-                        sizesStr += (rsi > 0 ? "," : "") + tMeta.segments[rsi].s + "(" + tMeta.segments[rsi].start + "-" + tMeta.segments[rsi].end + ")";
-                    }
-                    _rawSegDiag.push("RAW-SEG k=" + tMeta.k + " count=" + tMeta.segments.length + " sizes=" + sizesStr);
-                }
-            } catch(eRawSegDiag) {}
-
             var targetTf = tfList[0];
             activateArtboardForObject(targetTf);
 
@@ -1527,22 +1492,6 @@ function processGroup(group, doc, hasTidAnc) {
                         // under Figma's own (correct) layout, not this script's line-by-line
                         // reconstruction of it.
                         extraGapHeight += Math.max(0, gapTargetLeading - estLineHeight);
-
-                        // TEMP DIAGNOSTIC (2026-08) -- see _fixDiag declaration near applyVerticalAlignment.
-                        try {
-                            if (typeof _fixDiag !== "undefined" && _fixDiag.length < 24) {
-                                _fixDiag.push(
-                                    "MERGE-GAP k=" + (tMeta ? tMeta.k : "?") +
-                                    " srcOwnSize=" + srcOwnSize.toFixed(2) +
-                                    " topDiff=" + topDiff.toFixed(2) +
-                                    " estLineHeight=" + estLineHeight.toFixed(2) +
-                                    " newlinesCount=" + newlinesCount +
-                                    " gapTargetLeading=" + gapTargetLeading.toFixed(2) +
-                                    " extraGapHeight=" + extraGapHeight.toFixed(2) +
-                                    " shiftAtOrigIdx=" + (preInsertCharCount - cumShift + netShiftDelta) + "+" + netShiftDelta + "(raw" + newlinesCount + ")"
-                                );
-                            }
-                        } catch(eMergeDiag) {}
                     }
                     lastTopTf = srcTf.top;
                     var preAppendCharCount = 0;
@@ -2285,29 +2234,6 @@ function applyParagraphJustification(textFrame, meta) {
     // back to the outer meta.lh (effectively another segment's value, typically the header's) in
     // Pass 4's own per-segment logic. Fixed at the source instead of duplicating a second
     // per-segment mechanism here that could drift out of sync with Pass 4's.
-    var segFixCount = 0; // kept for the diagnostic below; always 0 now that this is Pass 4's job
-
-    // TEMP DIAGNOSTIC (2026-08) -- see _fixDiag declaration near applyVerticalAlignment. Only log
-    // non-LEFT or multi-segment calls (the population either fix could plausibly touch), capped.
-    try {
-        var diagIsMulti = !!(meta && meta.segments && meta.segments.length > 1);
-        if (_fixDiag.length < 24 && (align !== "LEFT" || diagIsMulti)) {
-            var diagKind = "?";
-            try { diagKind = (textFrame.kind === TextType.POINTTEXT) ? "POINT" : "AREA"; } catch(eK) {}
-            _fixDiag.push(
-                "kind=" + diagKind + " a=" + align + " aw=" + meta.aw + " ls=" + meta.ls +
-                " segCount=" + (meta.segments ? meta.segments.length : "none") +
-                " isMulti=" + diagIsMulti + " segFixCount=" + segFixCount +
-                " trackingInt=" + (typeof trackingInt !== "undefined" ? trackingInt : "n/a") +
-                " lh=" + (typeof lh !== "undefined" ? lh : "n/a") +
-                " fSize=" + (typeof fSize !== "undefined" ? fSize : "n/a") +
-                " useMetaX=" + (typeof useMetaX !== "undefined" ? useMetaX : "n/a") +
-                " useMetaXCenter=" + (typeof useMetaXCenter !== "undefined" ? useMetaXCenter : "n/a") +
-                " earlyLeft=" + (typeof visualLeft !== "undefined" ? safeNumber(visualLeft).toFixed(2) : "n/a") +
-                " finalLeft=" + (function(){ try { return safeNumber(textFrame.left).toFixed(2); } catch(eFl) { return "n/a"; } })()
-            );
-        }
-    } catch(eFixDiag) {}
 }
 
 // Illustrator's scripting DOM doesn't expose AreaTypeOptions on this install (confirmed via
@@ -2369,20 +2295,8 @@ var _segmentIndexShifts = []; // { key: <Figma node key>, originalIndex: <int>, 
 // Converts a Figma-native character index (meta.segments[].start/end) into the correct index into
 // the final MERGED Illustrator character array, by adding every recorded shift for this key whose
 // insertion point was at or before origIdx. Entries are recorded in ascending originalIndex order
-// during the merge, but that's not relied on here -- this just sums whatever matches.
-// Dedicated diagnostic for the SEG-SHIFT fix, separate from _fixDiag: Pass 1's own MERGE-GAP and
-// applyParagraphJustification diagnostics already fill _fixDiag's shared 24-entry cap before Pass 4
-// (where SEG-SHIFT is pushed) even starts, which silently starved this diagnostic out entirely on
-// the first real test. This array has its own cap and its own section in summaryMsg so it's never
-// crowded out by earlier passes.
-var _segShiftDiag = [];
-
-// TEMP DIAGNOSTIC (2026-08) -- see push site near "var tMeta = mData.meta;" in processGroup.
-var _rawSegDiag = [];
-
-// TEMP DIAGNOSTIC (2026-08) -- see push sites in Pass 4's hasMultiSegments segment loop (main()).
-var _readbackDiag = [];
-
+// during the merge, but that's not relied on here -- this just sums whatever matches. Used only as
+// resolveSegmentStarts' fallback now (see below) for the rare segment its content search can't find.
 function adjustSegIndexForShift(key, origIdx) {
     var shift = 0;
     if (!key) return origIdx;
@@ -2439,13 +2353,6 @@ function resolveSegmentStarts(meta, mergedText) {
     }
     return starts;
 }
-
-// TEMP DIAGNOSTIC (2026-08): both the Case-1 (Brand Manifesto CENTER point text) and Case-2
-// (mixed-font-size leading) fixes showed zero effect on re-export -- need real numbers on what
-// applyParagraphJustification actually sees for these specific nodes before guessing again.
-// Remove this array (and its one push-site at the end of applyParagraphJustification, and its one
-// read-site in main()'s summaryMsg) once resolved.
-var _fixDiag = [];
 
 function applyVerticalAlignment(textFrame, vAlign, vt) {
     if (!isValid(textFrame) || !vAlign) return;
@@ -2765,7 +2672,12 @@ function applyNamedStylesToAll(doc) {
                 }
                 var leadStr = meta.lh > 0 ? " lh" + Math.round(meta.lh * GLOBAL_FIGMA_SCALE * 10) / 10 : "";
                 var trackStr = meta.ls !== 0 ? " tr" + Math.round(meta.ls) : "";
-                styleName = metaFontName + " " + meta.s + "pt" + leadStr + trackStr;
+                // meta.s is Figma's raw font size -- often a long float (e.g. a scaled component
+                // instance), unlike leadStr/trackStr above which were already rounded to 1 decimal.
+                // This is just the STYLE NAME text; the actual applied size elsewhere still uses
+                // full precision.
+                var sizeStr = Math.round(meta.s * 10) / 10;
+                styleName = metaFontName + " " + sizeStr + "pt" + leadStr + trackStr;
             }
 
             // Fallback: derive from live Illustrator attrs (legacy path, no meta available)
@@ -2843,18 +2755,6 @@ function applyNamedStylesToAll(doc) {
                             var adjSegStart = segStarts[sgi];
                             var adjSegEnd = (sgi + 1 < segStarts.length) ? segStarts[sgi + 1] : (msChars ? msChars.length : seg.end);
                             logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s + " start=" + seg.start + "->" + adjSegStart + " end=" + seg.end + "->" + adjSegEnd);
-                            // TEMP DIAGNOSTIC (2026-08) -- see _fixDiag declaration near applyVerticalAlignment.
-                            // Only logs when the index-shift fix actually changed something, so this
-                            // stays quiet for the vast majority of segments (no gap ever inserted before them).
-                            try {
-                                if (typeof _segShiftDiag !== "undefined" && _segShiftDiag.length < 40) {
-                                    _segShiftDiag.push("SEG-SHIFT k=" + meta.k + " sgi=" + sgi +
-                                        " hasMultiSegments=" + hasMultiSegments +
-                                        " start=" + seg.start + "->" + adjSegStart +
-                                        " end=" + seg.end + "->" + adjSegEnd +
-                                        (adjSegStart !== seg.start || adjSegEnd !== seg.end ? " CHANGED" : " unchanged"));
-                                }
-                            } catch(eSegShiftDiag) {}
                             var segFont = getExactFont(seg.ff, seg.fs);
                             var segSize = seg.s > 0 ? seg.s : meta.s;
                             var segLh = seg.lh > 0 ? seg.lh : meta.lh;
@@ -2915,52 +2815,12 @@ function applyNamedStylesToAll(doc) {
                                     } catch(eChar) {}
                                 }
                                 logMsg("      Successfully applied segment " + sgi + " to " + actuallyApplied + " characters.");
-
-                                // TEMP DIAGNOSTIC (2026-08): read back the FIRST character of THIS
-                                // segment's range immediately after its own write loop finished --
-                                // to tell "the write never landed" apart from "it landed here, but
-                                // something LATER overwrote it" (e.g. a subsequent segment's own
-                                // loop, or _gapLeadingFixes). Logs the actual character content too,
-                                // to catch an index-off-by-one landing on the wrong glyph entirely.
-                                try {
-                                    if (typeof _readbackDiag !== "undefined" && _readbackDiag.length < 40) {
-                                        var rbChar = "?", rbSize = -1;
-                                        try { rbChar = msChars[adjSegStart].contents; } catch(eRbC) {}
-                                        try { rbSize = msChars[adjSegStart].characterAttributes.size; } catch(eRbS) {}
-                                        _readbackDiag.push("READBACK k=" + meta.k + " sgi=" + sgi +
-                                            " adjSegStart=" + adjSegStart + " char='" + rbChar + "'" +
-                                            " expectedSize=" + (segSize * GLOBAL_FIGMA_SCALE).toFixed(2) +
-                                            " actualSize=" + (typeof rbSize === "number" ? rbSize.toFixed(2) : rbSize));
-                                    }
-                                } catch(eRbOuter) {}
                             }
                         } catch(eSeg) {
                              logMsg("      ERROR applying segment: " + eSeg.message);
                         }
                     }
                 }
-
-                // TEMP DIAGNOSTIC (2026-08): re-check every segment's first character AGAIN, now
-                // that the ENTIRE sgi loop (all segments) has finished -- to catch a LATER segment's
-                // write (or anything else running after) silently stomping an EARLIER segment's
-                // already-correct value. Compare against the per-segment READBACK above: if that one
-                // was already wrong, the bug is in this segment's own write; if that one was right
-                // but this one is wrong, something AFTER this segment's own loop overwrote it.
-                try {
-                    if (typeof _readbackDiag !== "undefined" && msChars && _readbackDiag.length < 40) {
-                        for (var rbi = 0; rbi < meta.segments.length; rbi++) {
-                            var rbSeg = meta.segments[rbi];
-                            var rbAdjStart = adjustSegIndexForShift(meta.k, rbSeg.start);
-                            var rbChar2 = "?", rbSize2 = -1;
-                            try { rbChar2 = msChars[rbAdjStart].contents; } catch(eRbC2) {}
-                            try { rbSize2 = msChars[rbAdjStart].characterAttributes.size; } catch(eRbS2) {}
-                            _readbackDiag.push("READBACK-FINAL k=" + meta.k + " sgi=" + rbi +
-                                " adjSegStart=" + rbAdjStart + " char='" + rbChar2 + "'" +
-                                " expectedSize=" + ((rbSeg.s > 0 ? rbSeg.s : meta.s) * GLOBAL_FIGMA_SCALE).toFixed(2) +
-                                " actualSize=" + (typeof rbSize2 === "number" ? rbSize2.toFixed(2) : rbSize2));
-                        }
-                    }
-                } catch(eRbFinalOuter) {}
 
                 // Apply any merge-gap leading fix recorded for THIS item during Pass 1 (see
                 // _gapLeadingFixes declaration near applyVerticalAlignment) -- must run AFTER the
