@@ -78,6 +78,16 @@
   .section-title { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #333; padding-bottom: 4px; margin-top: 8px; margin-bottom: 8px; }
   hr { border: none; border-top: 1px solid #333; margin: 4px 0; }
 
+  /* Export target (Illustrator / Affinity) toggle -- purely a client-side packaging choice, see
+     window.onmessage's "frame-data"/"export-chunk-end"/"export-complete" handlers. Does not
+     change anything sent to code.js; the same Figma-side traversal feeds both. */
+  .target-toggle { display: flex; background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px; padding: 2px; gap: 2px; margin-top: -4px; }
+  .target-toggle-btn { flex: 1; background: transparent; border: none; border-radius: 4px; color: #999; font-size: 11px; font-weight: 600; padding: 7px 8px; cursor: pointer; transition: 0.15s; font-family: inherit; }
+  .target-toggle-btn:hover { color: #ccc; }
+  .target-toggle-btn.active { background: #0d99ff; color: #fff; }
+  .target-beta { font-size: 9px; font-weight: 700; opacity: 0.85; margin-left: 2px; }
+  .target-note { font-size: 10px; color: #777; line-height: 1.5; margin-top: -2px; }
+
   /* Image DPI preflight */
   .btn-secondary { background: #2a2a2a; color: #e5e5e5; border: 1px solid #444; margin-bottom: 8px; }
   .btn-secondary:hover { background: #333; }
@@ -203,6 +213,12 @@
     </div>
   </div>
 
+  <div class="target-toggle" id="targetToggle" role="tablist">
+    <button type="button" class="target-toggle-btn active" id="targetIllustratorBtn" data-target="illustrator">Illustrator</button>
+    <button type="button" class="target-toggle-btn" id="targetAffinityBtn" data-target="affinity">Affinity <span class="target-beta">Beta</span></button>
+  </div>
+  <div class="target-note" id="targetNote">Full pipeline: artboards, merged editable text, named character styles &amp; swatches via the companion JSX script.</div>
+
   <div id="frameInfo" class="frame-info empty">
     <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" style="opacity: 0.6;">
@@ -323,6 +339,37 @@
 
   let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [], fontManifest = "";
 
+  // Which app the export is packaged for. Purely a CLIENT-SIDE packaging choice made in this
+  // file's own message handlers (frame-data / export-chunk-end / export-complete below) -- it
+  // changes nothing sent to code.js, so the Illustrator path's Figma-side traversal and SVG
+  // generation are completely untouched by this existing regardless of which mode is active.
+  let exportTarget = "illustrator"; // "illustrator" | "affinity"
+  let affinityFrameCount = 0;
+  // msg.index is only unique WITHIN one export chunk (large decks split into several) -- it
+  // resets to 0 for each new chunk, so it can't be used alone as a filename-uniqueness guarantee
+  // across a whole multi-chunk export. This counter never resets mid-export.
+  let affinityFileIndex = 0;
+  // Structured per-frame data for the native Affinity import script (Affinity_Import_Script.js).
+  // Populated alongside (not instead of) the per-frame SVGs already written to zip -- the SVGs
+  // stay as the always-works fallback; this array only feeds the newer native-script path.
+  let affinityNativeFrames = [];
+  let affinityArtboardCursorX = 0; // running left-to-right layout cursor, gap-separated per frame
+  const AFFINITY_ARTBOARD_GAP = 200;
+
+  const TARGET_NOTES = {
+    illustrator: "Full pipeline: artboards, merged editable text, named character styles &amp; swatches via the companion JSX script.",
+    affinity: "Beta: one self-contained SVG per frame (images embedded, no external files). Text boxes stay split per line and colors aren't named yet — no companion script exists for Affinity."
+  };
+  function setExportTarget(target) {
+    exportTarget = target;
+    document.getElementById("targetIllustratorBtn").classList.toggle("active", target === "illustrator");
+    document.getElementById("targetAffinityBtn").classList.toggle("active", target === "affinity");
+    document.getElementById("targetNote").innerHTML = TARGET_NOTES[target];
+    btn.textContent = target === "affinity" ? "Export Selected for Affinity" : "Export Selected as SVG";
+  }
+  document.getElementById("targetIllustratorBtn").onclick = () => setExportTarget("illustrator");
+  document.getElementById("targetAffinityBtn").onclick = () => setExportTarget("affinity");
+
   function showMessage(text, type) {
     messageEl.className = "message " + type;
     messageEl.textContent = text;
@@ -330,16 +377,117 @@
   }
   function resetBtn() {
     btn.disabled = false;
-    btn.textContent = "Export Selected as SVG";
+    btn.textContent = exportTarget === "affinity" ? "Export Selected for Affinity" : "Export Selected as SVG";
     progressArea.style.display = "none";
     scanBtn.disabled = false;
     scanBtn.textContent = "Scan Image DPI";
   }
-  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; fontManifest = ""; }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; fontManifest = ""; affinityFrameCount = 0; affinityFileIndex = 0; affinityNativeFrames = []; affinityArtboardCursorX = 0; }
   function base64ToUint8(b64) {
     const bin = atob(b64); const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
+  }
+
+  /* ---------------- Affinity native-import: SVG -> structured JSON ----------------
+     Feeds Affinity_Import_Script.js's FRAMES array (see the affinity-script-lib block near the
+     end of this file). Runs on the SAME already-cleaned per-frame SVG string the SVG-fallback
+     path writes to the zip (markers stripped, images already inlined as base64, font-style made
+     explicit) -- one source of truth, two consumers, so a future SVG-cleanup fix benefits both
+     export paths automatically instead of needing to be duplicated. Uses the browser's own
+     DOMParser (already used elsewhere in this file for the Illustrator canvas path) rather than
+     regex, since real-world path/tspan attribute ordering broke a first regex-based prototype of
+     this parser during development. */
+  function parseTransform(str) {
+    // Only translate(x,y) and matrix(a,b,c,d,e,f) are honored -- see the affinity-script-lib
+    // block's header comment for why rotation/skew-only transforms aren't decomposed in v1.
+    let dx = 0, dy = 0;
+    if (!str) return { dx, dy };
+    const t = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(str);
+    if (t) { dx += parseFloat(t[1]); dy += parseFloat(t[2]); }
+    const m = /matrix\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(str);
+    if (m) { dx += parseFloat(m[5]); dy += parseFloat(m[6]); }
+    return { dx, dy };
+  }
+
+  function svgFrameToJSON(svgString, frameW, frameH) {
+    const data = { width: frameW, height: frameH, texts: [], images: [], paths: [], rects: [] };
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(svgString, "image/svg+xml");
+    } catch (e) { return data; }
+    const root = doc.documentElement;
+    if (!root || root.getElementsByTagName("parsererror").length > 0) return data;
+
+    function walk(node, offX, offY) {
+      for (const child of Array.from(node.children || [])) {
+        const tag = child.tagName ? child.tagName.toLowerCase() : "";
+        if (tag === "defs" || tag === "clippath" || tag === "style") continue;
+
+        if (tag === "g" || tag === "svg") {
+          const t = parseTransform(child.getAttribute("transform"));
+          walk(child, offX + t.dx, offY + t.dy);
+          continue;
+        }
+
+        if (tag === "text") {
+          const tspans = Array.from(child.getElementsByTagName("tspan"));
+          const runs = tspans.length > 0 ? tspans : [child];
+          for (const run of runs) {
+            const x = parseFloat(run.getAttribute("x") || child.getAttribute("x") || "0");
+            const y = parseFloat(run.getAttribute("y") || child.getAttribute("y") || "0");
+            const txt = (run.textContent || "").trim();
+            if (!txt) continue;
+            data.texts.push({
+              x: x + offX, y: y + offY,
+              text: txt,
+              fill: run.getAttribute("fill") || child.getAttribute("fill") || "black",
+              fontFamily: run.getAttribute("font-family") || child.getAttribute("font-family") || "Arial",
+              fontSize: parseFloat(run.getAttribute("font-size") || child.getAttribute("font-size") || "16"),
+              fontWeight: run.getAttribute("font-weight") || child.getAttribute("font-weight") || "400",
+              fontStyle: run.getAttribute("font-style") || child.getAttribute("font-style") || "normal"
+            });
+          }
+        } else if (tag === "image") {
+          const href = child.getAttribute("xlink:href") || child.getAttribute("href") || "";
+          if (href.indexOf("data:") === 0) {
+            data.images.push({
+              x: parseFloat(child.getAttribute("x") || "0") + offX,
+              y: parseFloat(child.getAttribute("y") || "0") + offY,
+              width: parseFloat(child.getAttribute("width") || "0"),
+              height: parseFloat(child.getAttribute("height") || "0"),
+              href
+            });
+          }
+        } else if (tag === "path") {
+          const d = child.getAttribute("d");
+          if (d) {
+            data.paths.push({
+              d,
+              fill: child.getAttribute("fill") || "black",
+              offsetX: offX, offsetY: offY
+            });
+          }
+        } else if (tag === "rect") {
+          data.rects.push({
+            x: parseFloat(child.getAttribute("x") || "0") + offX,
+            y: parseFloat(child.getAttribute("y") || "0") + offY,
+            width: parseFloat(child.getAttribute("width") || "0"),
+            height: parseFloat(child.getAttribute("height") || "0"),
+            fill: child.getAttribute("fill") || "black"
+          });
+        } else {
+          // Unhandled element (circle/ellipse/polygon/line/use/...) -- walk its children anyway
+          // in case it's a wrapper, but the element itself is silently dropped in v1.
+          walk(child, offX, offY);
+        }
+      }
+    }
+    walk(root, 0, 0);
+    // placePath in the runtime library applies its own frame-relative offset on top of the
+    // path's own offsetX/offsetY -- fold nested-<g> offsets into the 'd' data itself isn't
+    // needed since placePath already receives offsetX/offsetY per path; nothing further to do.
+    return data;
   }
 
   /* ---------------- Image DPI preflight ---------------- */
@@ -533,6 +681,123 @@
     if (msg.type === "frame-data") {
       if (!svgMeta || !zip) return;
 
+      // ─── Affinity export: entirely separate branch, returns before any of the Illustrator
+      // combined-canvas/prefixing logic below ever runs. Each frame becomes its own complete,
+      // self-contained SVG document (own viewBox, images inlined as base64) instead of one group
+      // inside a shared multi-frame canvas -- Affinity's importer needs a standalone file per
+      // open, and can't resolve the relative "images/x.png" hrefs the Illustrator path uses
+      // (those only resolve if the ZIP's folder structure survives intact, which a plain
+      // File > Open in Affinity doesn't guarantee). clip-path is also stripped: it's the leading
+      // suspect for SVGs opening blank in Affinity (see docs/affinity_export_feasibility_and_plan.md)
+      // -- trades a small risk of minor edge overflow for actually rendering at all.
+      if (exportTarget === "affinity") {
+        try {
+          const frameW = Math.round(msg.frameW);
+          const frameH = Math.round(msg.frameH);
+          let fContent = msg.content || "";
+          let fDefs = msg.defs || "";
+
+          function stripClipping(str) {
+            str = str.replace(/<clipPath\b[^>]*>[\s\S]*?<\/clipPath>/g, "");
+            str = str.replace(/\sclip-path="url\(#[^)]*\)"/g, "");
+            return str;
+          }
+          function stripJsxMarkers(str) {
+            // Meaningless noise without the Illustrator companion script -- would otherwise show
+            // up verbatim as ugly layer names in Affinity.
+            return str
+              .replace(/__SWATCH_[A-Za-z0-9_]+/g, "")
+              .replace(/__STROKE_[A-Za-z0-9_]+/g, "")
+              .replace(/__STYLE_[A-Za-z0-9_]+/g, "")
+              .replace(/__ALIGN_[A-Za-z0-9_]+/g, "")
+              .replace(/__MULTICOLOR__/g, "")
+              .replace(/__SYMBOL__/g, "");
+          }
+
+          // CONFIRMED from a real export (Test_Export/3): Figma's SVG exporter omits font-weight
+          // entirely for "regular" (400) text -- it only writes font-weight when it differs from
+          // that default (e.g. font-weight="500"). Text sizes that had an explicit font-weight
+          // rendered fine in Affinity; sizes with NO font-weight/font-style attribute at all were
+          // the ones reported showing up italic. "Plus Jakarta Sans" is a variable font with both
+          // weight and italic axes -- an unspecified weight is exactly the ambiguity that can make
+          // a font matcher land on the wrong static instance instead of assuming the plain default.
+          // Making both defaults explicit removes that ambiguity for Affinity's own font matching.
+          function ensureExplicitFontStyle(str) {
+            return str.replace(/<text\b([^>]*)>/g, function(full, attrs) {
+              if (/font-family=/.test(attrs)) {
+                if (!/font-weight=/.test(attrs)) attrs += ' font-weight="400"';
+                if (!/font-style=/.test(attrs)) attrs += ' font-style="normal"';
+              }
+              return "<text" + attrs + ">";
+            });
+          }
+
+          fContent = ensureExplicitFontStyle(stripJsxMarkers(stripClipping(fContent)));
+          fDefs = stripJsxMarkers(stripClipping(fDefs));
+
+          // Inline every referenced raster as a base64 data URI so the file needs nothing else.
+          if (msg.imageFiles && msg.imageFiles.length > 0) {
+            for (const f of msg.imageFiles) {
+              const dataUri = "data:image/png;base64," + f.pngBase64;
+              const needle = "images/" + f.fileName;
+              fContent = fContent.split('xlink:href="' + needle + '"').join('xlink:href="' + dataUri + '"');
+              fContent = fContent.split('href="' + needle + '"').join('href="' + dataUri + '"');
+              totalImages++;
+            }
+            msg.imageFiles.length = 0;
+          }
+
+          const defsInner = fDefs.trim().replace(/^<defs[^>]*>|<\/defs>$/g, "").trim();
+          const mergedDefs = defsInner ? ("<defs>\n" + defsInner + "\n</defs>\n") : "";
+
+          let frameSvg =
+            '<?xml version="1.0" encoding="UTF-8"?>\n' +
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
+            ' width="' + frameW + '" height="' + frameH + '"' +
+            ' viewBox="0 0 ' + frameW + ' ' + frameH + '">\n' +
+            mergedDefs +
+            fContent + '\n</svg>';
+
+          frameSvg = frameSvg.replace(/\u2028|\u2029/g, "&#13;").replace(/[\u200B\uFEFF]/g, "");
+          frameSvg = frameSvg.replace(/="[^"]*"/g, function(m) {
+            return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
+          });
+
+          // Confirmed real bug: real decks routinely have multiple frames sharing the exact same
+          // name (e.g. several unrenamed "Frame"s -- seen in this very project's own test decks).
+          // zip.file() with a duplicate path SILENTLY OVERWRITES the earlier entry rather than
+          // erroring, so without a uniqueness guarantee, N frames sharing a name collapse into
+          // ONE file in the zip -- exactly the "fewer files than frames selected" symptom. A
+          // zero-padded index prefix guarantees uniqueness regardless of name collisions, while
+          // keeping the readable name for humans browsing the zip.
+          const rawName = (msg.safeId || ("frame_" + msg.index)).replace(/^FRAME__/, "") || ("frame_" + msg.index);
+          affinityFileIndex++;
+          const indexPrefix = ("00" + affinityFileIndex).slice(-2);
+          zip.file(svgMeta.folderName + "/affinity/" + indexPrefix + "_" + rawName + ".svg", frameSvg);
+          affinityFrameCount++;
+
+          // Also feed the native-import script (Affinity_Import_Script.js) from the SAME cleaned
+          // frameSvg -- one source of truth for both the SVG fallback and the native path. Laid
+          // out left-to-right on one shared spread, gap-separated, so N frames become N artboards
+          // in ONE file instead of N separate documents (the actual point of the native path).
+          try {
+            const frameData = svgFrameToJSON(frameSvg, frameW, frameH);
+            frameData.name = rawName;
+            frameData.x = affinityArtboardCursorX;
+            frameData.y = 0;
+            affinityNativeFrames.push(frameData);
+            affinityArtboardCursorX += frameW + AFFINITY_ARTBOARD_GAP;
+          } catch (eNative) {
+            // Native-script generation is additive on top of the always-works SVG fallback --
+            // a failure here must never take down the SVG export for this frame.
+          }
+        } catch (eAff) {
+          // One bad frame must never abort the rest of the export.
+        }
+        if (msg.textMeta) msg.textMeta.length = 0;
+        return;
+      }
+
       const prefix = 'f' + msg.index + '_';
       const scaleFactor = msg.scaleFactor || 1;
       // Store scaleFactor for __FIGMA_SCALE__ tag (use the first frame's value)
@@ -609,6 +874,9 @@
 
     if (msg.type === "export-chunk-end") {
       if (!svgMeta || !zip) return;
+      // Affinity frames were already written individually in "frame-data" above -- nothing to
+      // combine here.
+      if (exportTarget === "affinity") { svgDefs = []; svgGroups = []; return; }
 
       const canvasW = svgMeta.chunkW;
       const canvasH = svgMeta.chunkH;
@@ -659,9 +927,12 @@
       if (!zip) return;
       btn.textContent = "Packaging...";
 
-      // Bundle the Illustrator post-processing script inside the ZIP
+      // Bundle the Illustrator post-processing script inside the ZIP -- Affinity has no
+      // equivalent companion script yet (see docs/affinity_export_feasibility_and_plan.md), so
+      // none of this applies; every Affinity frame was already written directly to the zip in
+      // "frame-data" above.
       // Bake the Figma metadata directly into the JSX as a variable
-      let jsxContent = document.getElementById('jsx-script').textContent;
+      let jsxContent = (exportTarget === "affinity") ? null : document.getElementById('jsx-script').textContent;
       if (jsxContent) {
         let metaJSON = JSON.stringify(allFigmaMeta, null, 2);
         // Escape EVERY non-ASCII character to a \uXXXX sequence so the generated .jsx is
@@ -758,6 +1029,49 @@
         zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
       }
 
+      // Affinity native-import script: same idea as the Illustrator JSX bake above -- take the
+      // static interpreter (affinity-script-lib) and inject this export's real per-frame data in
+      // place of the empty placeholder array, so the one file is fully self-contained. Additive
+      // only: the per-frame SVGs already written to zip during frame-data are untouched, so a
+      // failure here (or the user simply not running the script) never loses the working fallback.
+      if (exportTarget === "affinity" && affinityNativeFrames.length > 0) {
+        try {
+          const libEl = document.getElementById('affinity-script-lib');
+          let libContent = libEl ? libEl.textContent : "";
+          if (libContent) {
+            let framesJSON = JSON.stringify(affinityNativeFrames, null, 2);
+            // Same rationale as the JSX bake: keep the file pure ASCII so no encoding/BOM
+            // assumption on Affinity's own script loader can corrupt a smart quote or emoji.
+            framesJSON = framesJSON.replace(/[-￿]/g, function (ch) {
+              return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
+            });
+            libContent = libContent.replace('var FRAMES = [];', 'var FRAMES = ' + framesJSON + ';');
+            zip.file(svgMeta.folderName + "/Affinity_Import_Script.js", libContent);
+            zip.file(svgMeta.folderName + "/AFFINITY_README.txt",
+              "How to import into one Affinity file\n" +
+              "=====================================\n\n" +
+              "1. Open (or create) any document in Affinity.\n" +
+              "2. In Affinity Settings > Model Context Protocol, make sure \"Access files on your\n" +
+              "   Desktop\" is enabled -- the script needs it to embed images (writes a temp file,\n" +
+              "   reads it back, then deletes it is NOT automatic yet -- see note below).\n" +
+              "3. Window > General > Scripts, then drag Affinity_Import_Script.js into the panel\n" +
+              "   (or use its \"...\" menu to load a script file), and click it to run.\n" +
+              "4. All " + affinityNativeFrames.length + " frame(s) will be created as separate artboards in your\n" +
+              "   current document, each with its images, text, and vector shapes.\n\n" +
+              "This is a v1 script: no named/reusable color swatches or character styles yet (not\n" +
+              "supported by Affinity's scripting API at all as of this release), and complex nested\n" +
+              "group transforms beyond simple translate/matrix offsets may place a shape slightly\n" +
+              "off. The per-frame SVGs in the affinity/ folder are the always-safe fallback if a\n" +
+              "particular frame doesn't come through cleanly -- File > Place them individually.\n\n" +
+              "Leftover temp images (__affinity_import_tmp_*.png) are written to your Desktop during\n" +
+              "the run and are not auto-deleted -- safe to delete once the import finishes.\n"
+            );
+          }
+        } catch (eScriptBuild) {
+          // Never let native-script packaging failure take down the SVG export.
+        }
+      }
+
       try {
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
         const url = URL.createObjectURL(blob);
@@ -765,7 +1079,9 @@
         a.href = url; a.download = svgMeta.folderName + ".zip";
         document.body.appendChild(a); a.click();
         document.body.removeChild(a); URL.revokeObjectURL(url);
-        showMessage("✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked", "success");
+        showMessage(exportTarget === "affinity"
+          ? "✓ " + affinityFrameCount + " self-contained SVG(s) — File > Open each one in Affinity"
+          : "✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked", "success");
       } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
 
       resetState(); resetBtn();
@@ -853,6 +1169,66 @@
 
 #target illustrator
 function logMsg(msg) {}
+
+// ─── Progress window ───
+// This script previously gave zero feedback between launch and the final "Done!" alert -- on a
+// large deck the merge/reconstruction passes can genuinely take a while, and with nothing visibly
+// happening it's indistinguishable from Illustrator having hung. A non-modal ScriptUI "palette"
+// window (unlike "dialog", it does NOT block script execution or Illustrator's UI) shown for the
+// duration of the script fixes that. Every call is wrapped in try/catch and every call site checks
+// _progWin first -- if window creation fails for any reason (older Illustrator, headless CI, etc.)
+// the whole script must silently continue exactly as it did before this existed.
+// The bar tracks ONE overall 0-100 scale for the whole script, never reset per step -- an earlier
+// version reset maxvalue/value per step (e.g. 0..totalMergeGroups during the merge loop), which
+// meant the bar hit 100% of THAT step's own scale and stayed visually full for every step after
+// it that didn't pass a count of its own -- looking finished for most of the run. Each step below
+// is given a fixed slice of the single 0-100 total (roughly proportional to how long it tends to
+// take); the merge loop -- the one step with a real per-item count -- maps its own N-of-M progress
+// into its slice instead of using its own separate 0..M scale.
+var _progWin = null, _progBar = null, _progLabel = null;
+function showProgressWindow() {
+    try {
+        _progWin = new Window("palette", "Figma → Illustrator", undefined, { closeButton: false });
+        _progWin.orientation = "column";
+        _progWin.alignChildren = "fill";
+        _progWin.margins = 18;
+        _progWin.spacing = 8;
+        _progLabel = _progWin.add("statictext", undefined, "Starting…");
+        _progLabel.preferredSize.width = 360;
+        _progBar = _progWin.add("progressbar", undefined, 0, 100);
+        _progBar.preferredSize = [360, 12];
+        _progWin.show();
+        _progWin.update();
+    } catch(e) { _progWin = null; }
+}
+// percent omitted -> label-only update, bar stays wherever it already was (used for sub-steps too
+// fast/awkward to assign their own slice to; the bar simply doesn't move backward or reset for them).
+function updateProgress(label, percent) {
+    if (!_progWin) return;
+    try {
+        if (typeof label === "string") _progLabel.text = label;
+        if (typeof percent === "number") {
+            _progBar.value = Math.max(0, Math.min(100, percent));
+        }
+        _progWin.update();
+        app.redraw();
+    } catch(e) {}
+}
+// Maps a step's own (current/total) count into its allotted [rangeStart, rangeEnd] slice of the
+// overall bar -- this is what lets the merge loop report real per-group progress without owning
+// (and thereby capping) the whole bar's scale.
+function updateProgressInRange(label, current, total, rangeStart, rangeEnd) {
+    var pct = rangeStart;
+    if (typeof total === "number" && total > 0) {
+        pct = rangeStart + (current / total) * (rangeEnd - rangeStart);
+    }
+    updateProgress(label, pct);
+}
+function closeProgressWindow() {
+    if (!_progWin) return;
+    try { _progWin.close(); } catch(e) {}
+    _progWin = null;
+}
 
 
 // Populated once in main() via a live read; activateArtboardForObject reuses this plain JS array
@@ -996,6 +1372,11 @@ function main() {
 
     if (frameGroups.length === 0) return alert("No Figma frames detected.\n\nMake sure you're using the SVG exported from the Figma plugin.");
 
+    // Shown from here on, past both early-exit checks above (so neither needs its own cleanup) --
+    // this is also right where a large deck's "looks frozen" stretch actually begins.
+    showProgressWindow();
+    updateProgress("Creating " + frameGroups.length + " artboard(s)…", 5);
+
     frameGroups.sort(function (a, b) {
         var yDiff = Math.abs(a.y - b.y);
         if (yDiff > 100) return b.y - a.y;
@@ -1061,17 +1442,25 @@ function main() {
     } catch(eCacheAB) { CACHED_ARTBOARD_RECTS = null; }
 
     // ─── STEP 3: Merge Text Frames ───
+    // This is normally the single longest stretch of visible silence in the whole script, and gets
+    // the biggest slice of the overall bar (5-55%) -- its own loop (in mergeTextFrames) reports
+    // real per-group progress mapped into that slice via updateProgressInRange.
+    updateProgress("Merging text frames…", 5);
     mergeTextFrames(doc);
 
     // ─── STEP 4: Reconstruction ───
+    updateProgress("Cleaning up swatches…", 57);
     cleanupUnwantedSwatches(doc);
+    updateProgress("Applying character styles & swatches…", 60);
     applyNamedStylesToAll(doc);
+    updateProgress("Rebuilding Symbol Masters…", 80);
     convertFigmaSymbols(doc);
 
     // ─── STEP 4b: Outline Strokes ───
     // Handled natively in Figma before export via outlineStroke() API
 
     // ─── STEP 4c: Variable Font Replacement Pass ───
+    updateProgress("Fixing variable font weights…", 85);
     // Variable fonts are imported as Arial placeholder to avoid Illustrator's broken
     // SVG variable font axis binding. Now replace Arial with the correct variable font.
     var varFontFixed = 0;
@@ -1181,6 +1570,7 @@ function main() {
     try { docValid = (app.documents.length > 0 && doc && doc.documentColorSpace !== null); } catch(e) {}
 
     if (isCmyk && docValid && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
+        updateProgress("Converting document to CMYK…", 92);
         try {
             app.activeDocument = doc;
             app.executeMenuCommand('doc-color-cmyk');
@@ -1237,7 +1627,7 @@ function main() {
           "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
           "\nDoc color mode: " + modeStr +
           "\nCharacter styles: " + styleCount +
-          "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
+          "\nNamed swatches: " + (function(){try{if(docValid)return doc.swatches.length; return "?";}catch(e){return "?";}})()+
           (cmykError ? "\nCMYK conv error: " + cmykError : "");
 
     if (hasMEFrames) {
@@ -1267,7 +1657,8 @@ function main() {
                 "\n  Area Type Options > Align: Bottom > OK." : "");
     }
 
-
+    updateProgress("Done!", 100);
+    closeProgressWindow();
     alert(summaryMsg);
 }
 
@@ -1553,9 +1944,25 @@ function processGroup(group, doc, hasTidAnc) {
         }
     }
 
+    // One-time count for the progress bar's total -- framesByMeta is a plain object, so this is
+    // the cheapest way to know its key count upfront without changing its shape everywhere else.
+    var _mergeGroupTotal = 0;
+    for (var _mgKey in framesByMeta) _mergeGroupTotal++;
+    var _mergeGroupIdx = 0;
+
     for (var key in framesByMeta) {
         // Isolate each metadata-group: one bad/unmatched text frame must never abort merging
         // for the rest of this group (or, via the outer loop's own guard, the rest of the doc).
+        _mergeGroupIdx++;
+        // Every 5th group (or the very last one): cheap enough not to matter even on a huge deck,
+        // frequent enough that the bar is visibly, continuously moving rather than jumping in
+        // large, suspicious-looking steps.
+        if (_mergeGroupIdx % 5 === 0 || _mergeGroupIdx === _mergeGroupTotal) {
+            // This loop owns the 5-55% slice of the OVERALL bar, not its own 0-100 scale -- see
+            // updateProgressInRange.
+            updateProgressInRange("Merging text frames… (" + _mergeGroupIdx + " / " + _mergeGroupTotal + ")",
+                _mergeGroupIdx, _mergeGroupTotal, 5, 55);
+        }
         try {
             var mData = framesByMeta[key];
             var tfList = mData.frames;
@@ -1842,6 +2249,11 @@ function cloneColor(c) {
     if (c.typename === "GrayColor") {
         var nc3 = new GrayColor(); nc3.gray = c.gray; return nc3;
     }
+    if (c.typename === "SpotColor") {
+        // Global swatches (Pass 2) are applied as SpotColor wrappers -- clone spot+tint, not the
+        // live reference, same reasoning as the other branches above.
+        try { var nc4 = new SpotColor(); nc4.spot = c.spot; nc4.tint = c.tint; return nc4; } catch(e) { return c; }
+    }
     return c;
 }
 
@@ -1861,6 +2273,17 @@ function colorsEqual(a, b) {
     if (a.typename === "RGBColor") return _chEq(a.red, b.red) && _chEq(a.green, b.green) && _chEq(a.blue, b.blue);
     if (a.typename === "CMYKColor") return _chEq(a.cyan, b.cyan) && _chEq(a.magenta, b.magenta) && _chEq(a.yellow, b.yellow) && _chEq(a.black, b.black);
     if (a.typename === "GrayColor") return _chEq(a.gray, b.gray);
+    if (a.typename === "SpotColor") {
+        // Each read of a live SpotColor from the document returns a fresh wrapper object even when
+        // it references the same global swatch -- compare by the spot's identity (name is stable
+        // and unique per doc) + tint, not object reference, or every uniform-color check on
+        // swatch-linked text would wrongly see "different" colors and fall back to the slow path.
+        try {
+            var aName = a.spot ? a.spot.name : null;
+            var bName = b.spot ? b.spot.name : null;
+            return !!aName && aName === bName && _chEq(a.tint, b.tint);
+        } catch(e) { return false; }
+    }
     return false;
 }
 
@@ -2705,7 +3128,16 @@ function applyNamedStylesToAll(doc) {
     var textItems = [];
 
     // Pass 1: Parse Colors & Build Assignments without mutating objects
-    function recordColorMapping(obj, prop) {
+    //
+    // Figma paint-style names survive the export as __SWATCH_<name> (fill) / __STROKE_<name>
+    // (stroke) tags baked into the SVG id -- see applyAllTags() in code.js. Illustrator's SVG
+    // importer carries the id straight into item.name, so tagSourceName here is just that name.
+    // When a style tag is present we name (and de-dupe) the swatch by the Figma style name, so a
+    // color style/variable used consistently reads back with the SAME name in Illustrator instead
+    // of an anonymous hex/CMYK string. Colors with no style attached (or __MULTICOLOR__ per-char
+    // reads, where a single node name can't carry a per-character tag) fall back to the previous
+    // value-based identifier -- which still correctly de-dupes identical unnamed colors.
+    function recordColorMapping(obj, prop, tagSourceName, tagPrefix) {
         try {
             var rawCol = obj[prop];
             if (!rawCol || rawCol.typename === "NoColor") return;
@@ -2721,16 +3153,53 @@ function applyNamedStylesToAll(doc) {
                 virtualCol.yellow = Math.round(virtualCol.yellow);
                 virtualCol.black = Math.round(virtualCol.black);
             }
-            
-            var id = getColorIdentifier(virtualCol);
-            if (!id) return;
+
+            var valueId = getColorIdentifier(virtualCol);
+            if (!valueId) return;
+
+            var styleTagName = (tagSourceName && tagPrefix) ? extractName(tagSourceName, tagPrefix) : null;
+            var id = styleTagName ? ("STYLE:" + styleTagName) : ("VALUE:" + valueId);
 
             if (!uniqueColors[id]) {
-                uniqueColors[id] = cloneProperColor(virtualCol);
+                uniqueColors[id] = { color: cloneProperColor(virtualCol), displayName: styleTagName || valueId };
             }
-            
+
             colorAssignments.push({ obj: obj, prop: prop, id: id });
         } catch(e) {}
+    }
+
+    // A __SWATCH_/__STROKE_ tag can legitimately land on an ANCESTOR group instead of the leaf
+    // item -- confirmed via a real export: when the color belongs to a Figma FRAME (a common
+    // pattern for Auto Layout "chip"/card backgrounds), Figma's SVG exporter puts the fill on an
+    // UNNAMED inner <rect> (no id attribute at all) and the tag ends up on the wrapping
+    // <g id="...__SWATCH_Name"> instead.
+    //
+    // CONFIRMED REAL REGRESSION (Test_Export/5): this must ONLY apply when the item has no id of
+    // its own. An earlier version searched every item's own name + ancestor chain unconditionally,
+    // which meant a text/shape with a perfectly good real id (e.g. Figma's own
+    // "TID_663_6107__Website") could still match a __SWATCH_ tag that actually belonged to a
+    // DISTANT, unrelated ancestor (the whole Frame's own background tag) purely because the search
+    // string covered everything up to 8 levels up. That silently reassigned real dark-green body
+    // text onto the frame's own white-background swatch -- invisible white-on-cream text, which is
+    // exactly what "content went missing" turned out to be. An item with its own real id should
+    // NEVER inherit a tag from anywhere else; only a genuinely nameless element (Illustrator's own
+    // default for an SVG node with no id= at all -- the actual pattern this fallback exists for)
+    // is allowed to fall back to its ancestor chain.
+    function buildTagSearchName(item) {
+        var ownName = ""; try { ownName = item.name || ""; } catch(e) {}
+        if (ownName) return ownName;
+        var out = "";
+        var p = null; try { p = item.parent; } catch(e) {}
+        var depth = 0;
+        while (p && depth < 5) {
+            try {
+                var pname = p.name || "";
+                if (pname) out += "__ANC__" + pname;
+                p = p.parent;
+            } catch(e) { break; }
+            depth++;
+        }
+        return out;
     }
 
     // Traverse items and record mappings securely
@@ -2738,10 +3207,11 @@ function applyNamedStylesToAll(doc) {
         var item = allItems[i];
         if (!isValid(item)) continue;
         var tn = ""; try { tn = item.typename; } catch(e) { continue; }
-        
+        var itemNameForTag = buildTagSearchName(item);
+
         if (tn === "PathItem" || tn === "CompoundPathItem") {
-            try { if (item.filled) recordColorMapping(item, "fillColor"); } catch(e) {}
-            try { if (item.stroked) recordColorMapping(item, "strokeColor"); } catch(e) {}
+            try { if (item.filled) recordColorMapping(item, "fillColor", itemNameForTag, "__SWATCH_"); } catch(e) {}
+            try { if (item.stroked) recordColorMapping(item, "strokeColor", itemNameForTag, "__STROKE_"); } catch(e) {}
         } else if (tn === "TextFrame") {
             textItems.push(item);
             var isMulti = false;
@@ -2765,37 +3235,100 @@ function applyNamedStylesToAll(doc) {
                     var mcCount = mcChars.length; // cache once, not re-read every iteration
                     for (var c = 0; c < mcCount; c++) {
                         var charAttr = mcChars[c].characterAttributes;
-                        if (charAttr.fillColor) recordColorMapping(charAttr, "fillColor");
-                        if (charAttr.strokeColor) recordColorMapping(charAttr, "strokeColor");
+                        // A node tagged __SWATCH_/__STROKE_ only carries ONE style name for the
+                        // whole node, so it can't disambiguate per-character colors here -- but if
+                        // the tag is absent (the normal case for genuinely mixed-color text, since
+                        // Figma reports fillStyleId as mixed) recordColorMapping safely falls back
+                        // to the per-character value-based identifier anyway.
+                        if (charAttr.fillColor) recordColorMapping(charAttr, "fillColor", itemNameForTag, "__SWATCH_");
+                        if (charAttr.strokeColor) recordColorMapping(charAttr, "strokeColor", itemNameForTag, "__STROKE_");
                     }
                 } catch(e) {}
             } else {
                 try {
                     var attr = item.textRange.characterAttributes;
-                    if (attr.fillColor) recordColorMapping(attr, "fillColor");
-                    if (attr.strokeColor) recordColorMapping(attr, "strokeColor");
+                    if (attr.fillColor) recordColorMapping(attr, "fillColor", itemNameForTag, "__SWATCH_");
+                    if (attr.strokeColor) recordColorMapping(attr, "strokeColor", itemNameForTag, "__STROKE_");
                 } catch(e) {}
             }
         }
     }
 
-    // Pass 2: Generate Spot Swatches
+    // Pass 2: Generate GLOBAL PROCESS color swatches (not Spot ink, but still Global).
+    // "Global" (edits to the swatch propagate to every place it's applied) and "Spot" (a genuine
+    // extra print ink/separation) are two independent things in Illustrator's object model, even
+    // though the UI's only route to a global RGB/CMYK swatch is the same "Spot" checkbox as real
+    // spot inks -- confirmed via the actual scripting object model, not the UI checkbox naming.
+    // A plain doc.swatches.add() + swatch.color = <value> (the earlier "process color" fix) makes
+    // a correctly-colored, correctly-named, NON-spot-ink swatch -- but it also makes it a dead,
+    // one-off value: editing that swatch later does nothing to text already using it, which reads
+    // as "not really activated as a swatch" in the panel. A true Global swatch requires a Spot
+    // object with colorType = ColorModel.PROCESS (this is what keeps it OUT of Separations/spot
+    // print dialogs -- ColorModel.SPOT is the thing that was correctly rejected before), applied
+    // to text via a SpotColor wrapper referencing that spot (not the raw value). Below builds
+    // exactly that: doc.spots.add() + colorType = PROCESS + cached SpotColor(tint=100) per swatch.
+    //
+    // Real duplicate-swatch root cause (confirmed from an actual export, NOT fixed by the
+    // Process-color switch alone): uniqueColors keys are namespaced "STYLE:<name>" vs
+    // "VALUE:<hex/cmyk>" -- a completely separate dedupe bucket. A piece of plain body text whose
+    // color happens to numerically equal a named swatch's value (very common: a designer
+    // copy-pastes a value without re-binding the actual Style/Variable) was never tagged, so it
+    // got its OWN "VALUE:Hex 124A45" entry -- a second, unnamed swatch identical in appearance to
+    // the real "STYLE:Color_4" one. Fix: build a value->named-id index from every STYLE entry
+    // FIRST, then redirect any VALUE entry whose color matches onto that named entry instead of
+    // creating a new swatch for it.
+    var namedValueIndex = {};
+    for (var _nvId in uniqueColors) {
+        if (_nvId.indexOf("STYLE:") === 0) {
+            var _nvValueId = getColorIdentifier(uniqueColors[_nvId].color);
+            if (_nvValueId && !namedValueIndex[_nvValueId]) namedValueIndex[_nvValueId] = _nvId;
+        }
+    }
+
     var swatchMap = {};
+    var swatchColorCache = {}; // resolvedId -> actual Swatch.color, so a redirect never creates twice
     for (var id in uniqueColors) {
         try {
-            var safeId = id;
-            var existingSpot = null;
-            try { existingSpot = doc.spots.getByName(safeId); } catch(e) {}
-            
-            if (!existingSpot) {
-                var newSpot = doc.spots.add();
-                newSpot.name = safeId;
-                newSpot.color = uniqueColors[id];
-                existingSpot = newSpot;
+            var entry = uniqueColors[id];
+            var resolvedId = id;
+            if (id.indexOf("VALUE:") === 0) {
+                var _thisValueId = getColorIdentifier(entry.color);
+                if (_thisValueId && namedValueIndex[_thisValueId]) {
+                    resolvedId = namedValueIndex[_thisValueId];
+                    entry = uniqueColors[resolvedId]; // adopt the named entry's name + canonical color
+                }
             }
-            var sc = new SpotColor(); sc.spot = existingSpot; sc.tint = 100;
-            swatchMap[id] = sc;
+            if (!swatchColorCache.hasOwnProperty(resolvedId)) {
+                var safeName = entry.displayName || resolvedId;
+                var existingSpot = null;
+                try { existingSpot = doc.spots.getByName(safeName); } catch(e) {}
+                if (!existingSpot) {
+                    var newSpot = doc.spots.add();
+                    newSpot.name = safeName;
+                    newSpot.colorType = ColorModel.PROCESS; // Global, but NOT a print/separation spot ink
+                    newSpot.color = entry.color;
+                    existingSpot = newSpot;
+                }
+                // Text/fill must reference the spot through a SpotColor wrapper (tint 100) for
+                // Illustrator to treat it as using the global swatch -- assigning existingSpot.color
+                // directly would copy the raw value again, same dead-value problem as before.
+                var globalColor = new SpotColor();
+                globalColor.spot = existingSpot;
+                globalColor.tint = 100;
+                swatchColorCache[resolvedId] = globalColor;
+            }
+            swatchMap[id] = swatchColorCache[resolvedId];
         } catch(e) {}
+    }
+
+    // With SpotColor gone, getColorIdentifier() on a plain applied color returns a raw hex/CMYK
+    // string, not a friendly name. Step B2 (character-style color-key naming, below) wants the
+    // friendly name back -- reuse namedValueIndex (built above, STYLE entries only, so it can
+    // never itself resolve to a raw-hex fallback name) rather than a separately order-dependent
+    // lookup.
+    var swatchNameByValue = {};
+    for (var _snValueId in namedValueIndex) {
+        swatchNameByValue[_snValueId] = uniqueColors[namedValueIndex[_snValueId]].displayName;
     }
 
     // Pass 3: Apply Swatches directly using the assignments (O(1) lookup!)
@@ -2946,6 +3479,59 @@ function applyNamedStylesToAll(doc) {
                 styleName = styleName2;
             }
 
+            // --- Step B2: Fold color into the style's cache key ---
+            // getOrCreateCharacterStyle() bakes whatever color the FIRST text block of a given
+            // name happens to have into that style's own definition (applyTo() always resets
+            // color, so charStyle.applyTo(...) below is immediately followed by restoreColors()
+            // putting each run's real color back -- the canvas is always correct). Without this,
+            // every other block that shares the same font/size but a DIFFERENT color silently
+            // reuses that first block's style object, so the Character Styles panel entry shows a
+            // color that doesn't match most of what it's applied to (commonly black, if the first
+            // occurrence happened to be black). Folding the resolved color in means each
+            // font/size/color combination gets its own, correctly-colored style instead.
+            // Pass 3 (above) already replaced character fillColor with a named SpotColor swatch,
+            // so getColorIdentifier() here normally returns that swatch's name (Figma Style/
+            // Variable name, or a hex/CMYK fallback) -- not a raw value the user won't recognize.
+            // NOTE: isMulti (the __MULTICOLOR__ name tag) is NOT a reliable "is this text actually
+            // multi-colored" signal -- see the Pass-1 comment above: it's stamped onto EVERY
+            // processed text frame unconditionally, specifically so Pass 1's swatch-color reading
+            // stays safely per-character no matter what (that's the correct, conservative choice
+            // for THAT job). But using the same tag here to decide whether a color can be baked
+            // into the character style meant it was NEVER baked -- skipColor was always true, so
+            // the style stayed colorless (black) and restoreColors() below always had to write the
+            // real color back as a direct per-character override. That's what Illustrator's "+"
+            // (override) marker on the style name was reporting, and why re-clicking the style in
+            // the panel visibly reverted text to black: the override, not the style, was carrying
+            // the correct color the whole time.
+            //
+            // Determine the REAL uniformity empirically instead, from the colors already captured
+            // in savedColors (no extra host round-trip -- saveColors() already ran above). Only
+            // text that is truly one solid color gets a color baked into its (uniquely-keyed)
+            // style and skips the redundant restore; genuinely mixed-color text is untouched.
+            var isUniformColor = false;
+            var uniformColorValue = null;
+            if (savedColors && savedColors.length > 0) {
+                uniformColorValue = savedColors[0];
+                isUniformColor = !!uniformColorValue;
+                for (var ucI = 1; isUniformColor && ucI < savedColors.length; ucI++) {
+                    if (!colorsEqual(uniformColorValue, savedColors[ucI])) isUniformColor = false;
+                }
+            }
+            var colorKeyPart = "";
+            if (isUniformColor) {
+                try {
+                    var repColorId = getColorIdentifier(uniformColorValue);
+                    // Swatches are Global (Spot objects, colorType=PROCESS) again as of the swatch
+                    // fix above, so uniformColorValue is usually a SpotColor and getColorIdentifier
+                    // already returns the real swatch name (color.spot.name) directly. The
+                    // swatchNameByValue lookup is kept as a fallback for the plain-value case (text
+                    // whose color never got redirected onto a named swatch at all).
+                    var repColorName = repColorId ? (swatchNameByValue[repColorId] || repColorId) : null;
+                    if (repColorName) colorKeyPart = " [" + repColorName + "]";
+                } catch(eColorKey) {}
+            }
+            if (styleName) styleName += colorKeyPart;
+
             // --- Step C: Apply typography FIRST (leading, tracking, alignment, Point Text conversion) ---
             // Must happen before charStyle.applyTo() so values are baked INTO the style.
             if (meta) {
@@ -2996,8 +3582,12 @@ function applyNamedStylesToAll(doc) {
                             var segLs = (seg.ls !== undefined && seg.ls !== 0) ? seg.ls : meta.ls;
                             var szStr2 = segSize ? (Math.round(segSize * 10) / 10 + "pt") : "";
                             var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
+                            // Same color-key fold as the single-style path (Step B2 above) -- keeps
+                            // per-segment styles from colliding across items that share a font/size
+                            // but differ in color. Appended after sanitization so "[" / "#" survive.
+                            segStyleName += colorKeyPart;
                             var segMeta = { ff: seg.ff, fs: seg.fs, s: segSize, lh: segLh, ls: segLs };
-                            var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
+                            var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, !isUniformColor, isUniformColor ? uniformColorValue : null);
 
                             if (msChars) {
                                 var maxChar = Math.min(adjSegEnd, msChars.length);
@@ -3091,9 +3681,15 @@ function applyNamedStylesToAll(doc) {
                     } catch(eGapFixOuter) {}
                 }
             } else {
-                var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
+                // skipColor is now driven by the REAL empirical uniformity check (isUniformColor,
+                // Step B2 above), not the always-true __MULTICOLOR__ tag -- so a genuinely
+                // single-color block gets its color baked into the style (skipColor=false) and
+                // applyTo() below leaves the correct color in place with no override needed.
+                var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, !isUniformColor, isUniformColor ? uniformColorValue : null);
                 if (charStyle) {
-                    // applyTo ALWAYS resets fillColor, so skip color for all frames
+                    // applyTo ALWAYS resets fillColor to whatever's baked into the style -- for a
+                    // non-uniform block that's still "nothing" (skipColor=true), which Step G below
+                    // corrects via restoreColors(); for a uniform block it's now the real color.
                     try { charStyle.applyTo(item.textRange, true); } catch(eApply) {}
                 }
                 if (meta && meta.ff && meta.fs) {
@@ -3142,9 +3738,21 @@ function applyNamedStylesToAll(doc) {
             }
 
             // --- Step G: RESTORE COLORS as the very last step ---
-            // Every applyTo() call above may have destroyed the fill colors.
-            // We saved them at the very start, so restore them now.
-            restoreColors(item, savedColors);
+            // Every applyTo() call above may have destroyed the fill colors -- EXCEPT in the
+            // single-style, uniform-color case (the "else" branch above): styleName was uniquely
+            // keyed by color (Step B2) and the style itself was baked with that same color, so
+            // applyTo() already left the correct color in place THROUGH the style, not as a local
+            // override. Writing the same value again here would still be correct, but a direct
+            // per-character write is always flagged by Illustrator as an override regardless of
+            // whether the value matches -- that's what was producing the "+" next to the style
+            // name, and why re-clicking the style in the panel reverted text to black (it was
+            // reverting to the style's own, never-baked color). Skipping the redundant write here
+            // is the actual fix. Segmented (mixed font-size) text never routes color through a
+            // style at all (direct per-character writes throughout), and genuinely non-uniform
+            // text still needs its real per-character colors restored -- both keep restoring.
+            if (hasMultiSegments || !isUniformColor) {
+                restoreColors(item, savedColors);
+            }
 
             // --- Step H: Set Middle Eastern composer for complex scripts (Bangla, Arabic, etc.) ---
             applyComposer(item, meta);
@@ -3273,7 +3881,15 @@ function outlineAllStrokes(doc) {
 // deck where many blocks commonly share the same font+size combo (e.g. consistent body copy).
 var STYLE_CACHE = {};
 
-function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
+// explicitColor: the REAL pre-reset color to bake in, when the caller already knows it (Pass 4's
+// single-style path always does -- see savedColors/isUniformColor there). Without this, color
+// baking fell back to reading sampleFrame's LIVE characterAttributes.fillColor -- but by the time
+// this function is ever called from Pass 4, doc.characterStyles[0].applyTo(item.textRange) has
+// ALREADY run and reset that live value to "[Normal Character Style]"'s own color (black by
+// default). So skipColor=false was baking black into every new style regardless of the text's
+// real color -- the actual remaining cause of the "+"-override / turns-black-on-click report:
+// the color-key naming (Step B2) was already correct, but the style's own stored color never was.
+function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor, explicitColor) {
     if (STYLE_CACHE.hasOwnProperty(name)) return STYLE_CACHE[name];
 
     // Return existing style if already defined
@@ -3301,7 +3917,7 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
         if (!appliedFont) {
             try { attr.textFont = sampleAttr.textFont; } catch(e) {}
         }
-        
+
         if (meta && meta.s > 0) {
             try { attr.size = meta.s * GLOBAL_FIGMA_SCALE; } catch(e) {}
         } else {
@@ -3310,11 +3926,17 @@ function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
 
         // Color (skip for MULTICOLOR frames to preserve per-char colors)
         if (!skipColor) {
-            try { attr.fillColor = sampleAttr.fillColor; } catch(e) {}
+            try { attr.fillColor = explicitColor || sampleAttr.fillColor; } catch(e) {}
         }
 
-        // Leading: bake Figma's exact line-height into the style
+        // Leading: bake Figma's exact line-height into the style.
+        // autoLeading MUST be turned off on the style itself -- a new characterStyle otherwise
+        // stays in "Auto" leading mode internally even after .leading is written, so the value
+        // only ever shows up as a per-character override on top of it (the "+" indicator), and
+        // clicking the style to clear that override reverts leading to Auto. Setting autoLeading
+        // here bakes the real value into the style, matching the color fix above.
         if (meta && meta.lh > 0) {
+            try { attr.autoLeading = false; } catch(e) {}
             try { attr.leading = meta.lh * GLOBAL_FIGMA_SCALE; } catch(e) {}
         }
 
@@ -3432,7 +4054,387 @@ function getExactFont(ff, fs) {
 try {
     main();
 } catch(e) {
+    // Without this, an uncaught error partway through main() would leave the progress palette
+    // (shown from STEP 2 onward) stuck open on screen forever after the failure alert closes.
+    try { closeProgressWindow(); } catch(eClose) {}
     try { alert("Script failed: " + e.message + " (line " + e.line + ")"); } catch(eAlert) {}
+}
+</script>
+<!--
+  Affinity native-import script (v1). Runs standalone inside Affinity, via Window > General >
+  Scripts (or dragging the .js file in) -- NOT via any AI assistant/MCP connection at run time.
+  Everything here is patterns validated live against a real Affinity session this development
+  cycle: retry-verified artboard creation, base64->Desktop-file->Bitmap image embedding, real
+  SVG-path-command (M/L/H/V/C/S/Q/T/A/Z) -> native PolyCurveNode translation, and direct-formatted
+  text (no named/reusable character styles exist in Affinity's scripting API as of this version --
+  confirmed absent, not yet implemented here).
+
+  Architecture: this block is a STATIC interpreter. The panel script (ui.html's own <script>,
+  above) parses each frame's already-cleaned SVG into a plain JSON structure at export time and
+  appends it to the FRAMES array below, right before this file is written into the ZIP. Nothing
+  in this block is per-export generated code -- only FRAMES's data changes between exports, which
+  keeps the interpreter itself testable in isolation the way the Illustrator JSX's functions are.
+
+  Known gaps, honest about scope for v1:
+  - No named character styles / swatches -- every color and font is baked per-run (matches what
+    Affinity's own scripting API supports today; not a shortcut we took).
+  - Image position/scale math (placeImage below) was exercised without a script error, but never
+    visually pixel-verified against the source frame in this dev session (Affinity's render tool
+    turned out to reflect the live on-screen viewport, not an auto-fit render, so a visual check
+    wasn't possible mid-session) -- verify the first real run's image placement carefully.
+  - <g transform="..."> support only handles translate(x,y) and matrix(a,b,c,d,e,f); rotation-only
+    or skew-only transforms on groups are not decomposed and will place children at the wrong spot.
+  - Gradients, patterns, filters, and clip-paths on individual elements are not translated --
+    dropped silently (the fill/stroke falls back to a flat color read from the element itself).
+-->
+<script type="text/plain" id="affinity-script-lib">
+'use strict';
+// ============================================================================
+// Affinity native-import interpreter -- runs inside Affinity's own script engine.
+// Requires: Affinity Settings > Model Context Protocol > "Access files on your Desktop" enabled,
+// because image embedding writes a temp PNG to the Desktop before Bitmap.loadFromFile() can read
+// it back (confirmed: there is no from-memory/base64 bitmap constructor in this API version).
+// ============================================================================
+
+const { Document } = require('/document');
+const { app } = require('/application');
+const { File } = require('/fs');
+const { Buffer } = require('/buffer');
+const { Bitmap, RasterFormat } = require('/rasterobject');
+const NodesModule = require('/nodes');
+const { AddChildNodesCommandBuilder, NodeChildType } = require('/commands');
+const { Rectangle, Transform, CurveBuilder, PolyCurve, Curve } = require('/geometry');
+const { Colour, RGBA8 } = require('/colours');
+const { FillDescriptor } = require('/fills');
+const { LineStyleDescriptor } = require('/linestyle');
+const { StoryBuilder } = require('/storybuilder');
+const { Font } = require('/fonts');
+const { Selection } = require('/selections');
+
+// ----------------------------------------------------------------------------
+// FRAMES is appended by the panel script (ui.html) immediately before this file is
+// written into the export ZIP. Left empty here so this block stays syntactically valid
+// (and testable) on its own.
+// Each frame: { name, x, y, width, height, texts:[], images:[], paths:[], rects:[], ellipses:[] }
+// ----------------------------------------------------------------------------
+var FRAMES = [];
+
+// ---- shared helpers ----
+
+function hexToRgb(hex) {
+    if (!hex) return { r: 0, g: 0, b: 0 };
+    if (hex === 'white' || hex === '#fff' || hex === '#ffffff') return { r: 255, g: 255, b: 255 };
+    if (hex === 'black' || hex === '#000' || hex === '#000000') return { r: 0, g: 0, b: 0 };
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+    if (m) return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
+    var m2 = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(hex || '');
+    if (m2) return { r: +m2[1], g: +m2[2], b: +m2[3] };
+    return { r: 0, g: 0, b: 0 };
+}
+
+function solidFill(hex) {
+    var rgb = hexToRgb(hex);
+    var colour = Colour.createRGBA8(new RGBA8(rgb.r, rgb.g, rgb.b, 255));
+    return FillDescriptor.createSolid(colour, 0);
+}
+
+function b64decodeToBytes(str) {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    var bytes = [], buffer = 0, bits = 0;
+    for (var idx = 0; idx < str.length; idx++) {
+        var c = str[idx];
+        if (c === '=') break;
+        var val = chars.indexOf(c);
+        if (val === -1) continue;
+        buffer = (buffer << 6) | val;
+        bits += 6;
+        if (bits >= 8) { bits -= 8; bytes.push((buffer >> bits) & 0xFF); }
+    }
+    return bytes;
+}
+
+var _tempImageCounter = 0;
+
+// Retry-verified: setting artboardEnabled has been observed to silently no-op on a first
+// attempt in this API version (confirmed via repeated live testing) -- confirm via a fresh
+// doc.artboards scan after each attempt rather than trusting the immediate property readback.
+function createArtboardRetry(doc, spread, x, y, w, h, name) {
+    var colour = Colour.createRGBA8(new RGBA8(255, 255, 255, 255));
+    var fill = FillDescriptor.createSolid(colour, 0);
+    var shape = require('/shapes').Shape.create(require('/shapes').ShapeType.Rectangle);
+    var rect = new Rectangle(x, y, w, h);
+    var shapeDef = NodesModule.ShapeNodeDefinition.create(shape, rect, fill, null, null, null);
+    var acn = AddChildNodesCommandBuilder.create();
+    acn.addShapeNode(shapeDef);
+    acn.setInsertionTarget(spread);
+    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
+
+    var node = null;
+    var l = doc.layers.first;
+    while (l) { node = l; l = l.nextSibling; }
+
+    var enabled = false;
+    for (var attempt = 0; attempt < 4 && !enabled; attempt++) {
+        try { node.artboardEnabled = true; } catch (e) {}
+        for (const a of doc.artboards) {
+            try {
+                if (a.baseBox && a.baseBox.x === x && a.baseBox.y === y) { enabled = true; break; }
+            } catch (e2) {}
+        }
+    }
+    try { node.name = name; } catch (e3) {}
+    return { node: node, enabled: enabled };
+}
+
+function moveNode(doc, node, dx, dy, sx, sy) {
+    sx = sx === undefined ? 1 : sx;
+    sy = sy === undefined ? 1 : sy;
+    var sel = Selection.createEmpty(doc);
+    sel.addNode(node);
+    var xf = Transform.createScale(sx, sy).translated(dx, dy);
+    var cmd = require('/commands').DocumentCommand.createTransform(sel, xf, null);
+    doc.executeCommand(cmd);
+}
+
+function placeImage(doc, spread, dataUri, x, y, w, h) {
+    var comma = dataUri.indexOf(',');
+    var b64 = dataUri.slice(comma + 1);
+    var bytes = b64decodeToBytes(b64);
+    var filePath = app.userDesktopPath + '/__affinity_import_tmp_' + (_tempImageCounter++) + '.png';
+
+    var buf = Buffer.create(bytes.length);
+    var arr = buf.array;
+    for (var i = 0; i < bytes.length; i++) arr[i] = bytes[i];
+    var f = new File(filePath, 'wb');
+    f.write(buf, buf.length);
+    f.close();
+
+    var bmp = Bitmap.loadFromFile(filePath, RasterFormat.RGBA8);
+    var imgDef = NodesModule.ImageNodeDefinition.create(RasterFormat.RGBA8);
+    imgDef.setBitmap(bmp);
+    var acn = AddChildNodesCommandBuilder.create();
+    acn.addNode(imgDef);
+    acn.setInsertionTarget(spread);
+    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
+
+    var node = null;
+    var l = doc.layers.first;
+    while (l) { node = l; l = l.nextSibling; }
+
+    var sx = bmp.width > 0 ? (w / bmp.width) : 1;
+    var sy = bmp.height > 0 ? (h / bmp.height) : 1;
+    moveNode(doc, node, x, y, sx, sy);
+    return node;
+}
+
+function placeText(doc, spread, t) {
+    var sb = StoryBuilder.create();
+    sb.setToFrameTextDefaultStyle(72, 0);
+    var ga = sb.glyphAtts;
+    var font = null;
+    try {
+        // Best-effort exact match; falls back to Affinity's own font matcher via createDefault()
+        // if the family isn't resolvable by name. A real v2 should port the Illustrator JSX's
+        // getExactFont() weight/style disambiguation logic here.
+        font = Font.create(t.fontFamily, t.fontWeight ? +t.fontWeight : 400, t.fontStyle === 'italic', 5);
+    } catch (e) {}
+    ga.font = (font && font.isValid) ? font : Font.createDefault();
+    ga.height = t.fontSize || 16;
+    ga.brushFill = solidFill(t.fill);
+    sb.setGlyphAtts(ga);
+    sb.addText(t.text || '');
+
+    var boxW = t.boxWidth || Math.max(100, (t.fontSize || 16) * (t.text || '').length * 0.6);
+    var boxH = t.boxHeight || (t.fontSize || 16) * 3;
+    var box = new Rectangle(t.x, Math.max(0, t.y - (t.fontSize || 16)), boxW, boxH);
+    var def = NodesModule.FrameTextNodeDefinition.createFromStoryBuilder(box, sb);
+    var acn = AddChildNodesCommandBuilder.create();
+    acn.addNode(def);
+    acn.setInsertionTarget(spread);
+    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
+}
+
+// ---- SVG path 'd' -> native PolyCurveNode (validated live this session) ----
+
+function parseSvgPath(d) {
+    var tokens = d.match(/[MLHVCSQTAZmlhvcsqtaz]|-?\d*\.?\d+(?:e-?\d+)?/g) || [];
+    var i = 0;
+    function nextNum() { return parseFloat(tokens[i++]); }
+    var subpaths = [];
+    var cur = null, cx = 0, cy = 0, sx = 0, sy = 0, lastCtrl = null, lastCmd = '';
+    function startSubpath(x, y) { cur = [{ type: 'M', x: x, y: y }]; subpaths.push(cur); sx = x; sy = y; }
+    function lineTo(x, y) { cur.push({ type: 'L', x: x, y: y }); }
+    function cubicTo(x1, y1, x2, y2, x, y) { cur.push({ type: 'C', x1: x1, y1: y1, x2: x2, y2: y2, x: x, y: y }); }
+    function quadToCubic(qx, qy, x, y) {
+        var x1 = cx + (2 / 3) * (qx - cx), y1 = cy + (2 / 3) * (qy - cy);
+        var x2 = x + (2 / 3) * (qx - x), y2 = y + (2 / 3) * (qy - y);
+        cubicTo(x1, y1, x2, y2, x, y);
+    }
+    function arcToCubics(rx, ry, xRot, largeArc, sweep, x, y) {
+        if (rx === 0 || ry === 0) { lineTo(x, y); return; }
+        var rad = xRot * Math.PI / 180;
+        var cosR = Math.cos(rad), sinR = Math.sin(rad);
+        var dx2 = (cx - x) / 2, dy2 = (cy - y) / 2;
+        var x1p = cosR * dx2 + sinR * dy2, y1p = -sinR * dx2 + cosR * dy2;
+        var rxs = rx * rx, rys = ry * ry;
+        var x1ps = x1p * x1p, y1ps = y1p * y1p;
+        var lambda = x1ps / rxs + y1ps / rys;
+        if (lambda > 1) { var s = Math.sqrt(lambda); rx *= s; ry *= s; rxs = rx * rx; rys = ry * ry; }
+        var sign = (largeArc !== sweep) ? 1 : -1;
+        var num = Math.max(0, rxs * rys - rxs * y1ps - rys * x1ps);
+        var co = sign * Math.sqrt(num / (rxs * y1ps + rys * x1ps || 1e-9));
+        var cxp = co * (rx * y1p / ry), cyp = co * -(ry * x1p / rx);
+        var centerX = cosR * cxp - sinR * cyp + (cx + x) / 2;
+        var centerY = sinR * cxp + cosR * cyp + (cy + y) / 2;
+        function angle(ux, uy, vx, vy) {
+            var sign2 = (ux * vy - uy * vx) < 0 ? -1 : 1;
+            var dot = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))));
+            return sign2 * Math.acos(dot);
+        }
+        var startAngle = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+        var deltaAngle = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+        if (!sweep && deltaAngle > 0) deltaAngle -= 2 * Math.PI;
+        if (sweep && deltaAngle < 0) deltaAngle += 2 * Math.PI;
+        var segments = Math.max(1, Math.ceil(Math.abs(deltaAngle) / (Math.PI / 2)));
+        var segAngle = deltaAngle / segments;
+        var alpha = (4 / 3) * Math.tan(segAngle / 4);
+        var ang = startAngle;
+        for (var seg = 0; seg < segments; seg++) {
+            var ang2 = ang + segAngle;
+            var cosA = Math.cos(ang), sinA = Math.sin(ang);
+            var cosA2 = Math.cos(ang2), sinA2 = Math.sin(ang2);
+            var p1x = centerX + rx * cosA * cosR - ry * sinA * sinR;
+            var p1y = centerY + rx * cosA * sinR + ry * sinA * cosR;
+            var p2x = centerX + rx * cosA2 * cosR - ry * sinA2 * sinR;
+            var p2y = centerY + rx * cosA2 * sinR + ry * sinA2 * cosR;
+            var dx1 = -rx * cosA * sinR - ry * sinA * cosR, dy1 = rx * cosA * cosR - ry * sinA * sinR;
+            var dx2b = -rx * cosA2 * sinR - ry * sinA2 * cosR, dy2b = rx * cosA2 * cosR - ry * sinA2 * sinR;
+            cubicTo(p1x + alpha * dx1, p1y + alpha * dy1, p2x - alpha * dx2b, p2y - alpha * dy2b, p2x, p2y);
+            ang = ang2;
+        }
+    }
+
+    while (i < tokens.length) {
+        var tok = tokens[i], cmd;
+        if (/[A-Za-z]/.test(tok)) { cmd = tok; i++; } else { cmd = lastCmd; }
+        var rel = cmd === cmd.toLowerCase();
+        var C = cmd.toUpperCase();
+        lastCmd = cmd;
+        if (C === 'M') { var x = nextNum(), y = nextNum(); if (rel) { x += cx; y += cy; } startSubpath(x, y); cx = x; cy = y; lastCmd = rel ? 'l' : 'L'; }
+        else if (C === 'L') { var x2v = nextNum(), y2v = nextNum(); if (rel) { x2v += cx; y2v += cy; } lineTo(x2v, y2v); cx = x2v; cy = y2v; }
+        else if (C === 'H') { var xh = nextNum(); if (rel) xh += cx; lineTo(xh, cy); cx = xh; }
+        else if (C === 'V') { var yv = nextNum(); if (rel) yv += cy; lineTo(cx, yv); cy = yv; }
+        else if (C === 'C') { var x1 = nextNum(), y1 = nextNum(), x2 = nextNum(), y2 = nextNum(), x3 = nextNum(), y3 = nextNum(); if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x3 += cx; y3 += cy; } cubicTo(x1, y1, x2, y2, x3, y3); lastCtrl = { x: x2, y: y2 }; cx = x3; cy = y3; }
+        else if (C === 'S') { var sx2 = nextNum(), sy2 = nextNum(), sx3 = nextNum(), sy3 = nextNum(); if (rel) { sx2 += cx; sy2 += cy; sx3 += cx; sy3 += cy; } var rc = lastCtrl ? { x: 2 * cx - lastCtrl.x, y: 2 * cy - lastCtrl.y } : { x: cx, y: cy }; cubicTo(rc.x, rc.y, sx2, sy2, sx3, sy3); lastCtrl = { x: sx2, y: sy2 }; cx = sx3; cy = sy3; }
+        else if (C === 'Q') { var qx = nextNum(), qy = nextNum(), qx2 = nextNum(), qy2 = nextNum(); if (rel) { qx += cx; qy += cy; qx2 += cx; qy2 += cy; } quadToCubic(qx, qy, qx2, qy2); lastCtrl = { x: qx, y: qy }; cx = qx2; cy = qy2; }
+        else if (C === 'T') { var tx = nextNum(), ty = nextNum(); if (rel) { tx += cx; ty += cy; } var rc2 = lastCtrl ? { x: 2 * cx - lastCtrl.x, y: 2 * cy - lastCtrl.y } : { x: cx, y: cy }; quadToCubic(rc2.x, rc2.y, tx, ty); lastCtrl = rc2; cx = tx; cy = ty; }
+        else if (C === 'A') { var rx = nextNum(), ry = nextNum(), xRot = nextNum(), largeArc = nextNum() !== 0, sweep = nextNum() !== 0, ax = nextNum(), ay = nextNum(); if (rel) { ax += cx; ay += cy; } arcToCubics(rx, ry, xRot, largeArc, sweep, ax, ay); cx = ax; cy = ay; }
+        else if (C === 'Z') { cur.push({ type: 'Z' }); cx = sx; cy = sy; }
+        else { i++; }
+    }
+    return subpaths;
+}
+
+function buildPolyCurve(subpaths) {
+    var poly = PolyCurve.create();
+    subpaths.forEach(function (seg) {
+        var cb = CurveBuilder.create();
+        var started = false;
+        seg.forEach(function (s) {
+            if (s.type === 'M') { cb.beginXY(s.x, s.y); started = true; }
+            else if (s.type === 'L') { cb.lineToXY(s.x, s.y); }
+            else if (s.type === 'C') { cb.addBezierXY(s.x1, s.y1, s.x2, s.y2, s.x, s.y); }
+            else if (s.type === 'Z') { cb.close(); }
+        });
+        if (started) poly.addCurve(cb.createCurve());
+    });
+    return poly;
+}
+
+function placePath(doc, spread, p, offsetX, offsetY) {
+    var subpaths = parseSvgPath(p.d);
+    var poly = buildPolyCurve(subpaths);
+    var fill = solidFill(p.fill);
+    var lineStyleDesc = LineStyleDescriptor.createDefault();
+    var pcDef = NodesModule.PolyCurveNodeDefinition.create(poly, fill, lineStyleDesc, fill, fill);
+    var acn = AddChildNodesCommandBuilder.create();
+    acn.addNode(pcDef);
+    acn.setInsertionTarget(spread);
+    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
+    if (offsetX || offsetY) {
+        var node = null, l = doc.layers.first;
+        while (l) { node = l; l = l.nextSibling; }
+        moveNode(doc, node, offsetX, offsetY, 1, 1);
+    }
+}
+
+function placeRect(doc, spread, r, offsetX, offsetY) {
+    var colour = solidFill(r.fill);
+    var curve = Curve.createRectangle(new Rectangle(0, 0, r.width, r.height));
+    var poly = PolyCurve.create();
+    poly.addCurve(curve);
+    var lineStyleDesc = LineStyleDescriptor.createDefault();
+    var pcDef = NodesModule.PolyCurveNodeDefinition.create(poly, colour, lineStyleDesc, colour, colour);
+    var acn = AddChildNodesCommandBuilder.create();
+    acn.addNode(pcDef);
+    acn.setInsertionTarget(spread);
+    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
+    var node = null, l = doc.layers.first;
+    while (l) { node = l; l = l.nextSibling; }
+    moveNode(doc, node, offsetX + r.x, offsetY + r.y, 1, 1);
+}
+
+// ---- main ----
+
+function main() {
+    var doc = Document.current;
+    if (!doc) { app.alert('No document open. Open a document in Affinity first, then run this script.', 'Import failed'); return; }
+    var spread = doc.currentSpread;
+
+    var okCount = 0, failCount = 0;
+    var report = [];
+
+    FRAMES.forEach(function (frame, idx) {
+        try {
+            var ab = createArtboardRetry(doc, spread, frame.x, frame.y, frame.width, frame.height, frame.name || ('Frame ' + (idx + 1)));
+            if (!ab.enabled) report.push(frame.name + ': artboard did not persist after retries -- content still placed, may need manual "Convert to Artboard".');
+
+            (frame.images || []).forEach(function (img) {
+                try { placeImage(doc, spread, img.href, frame.x + img.x, frame.y + img.y, img.width, img.height); }
+                catch (e) { report.push(frame.name + ' image error: ' + e.message); }
+            });
+            (frame.rects || []).forEach(function (r) {
+                try { placeRect(doc, spread, r, frame.x, frame.y); }
+                catch (e) { report.push(frame.name + ' rect error: ' + e.message); }
+            });
+            (frame.paths || []).forEach(function (p) {
+                try { placePath(doc, spread, p, frame.x + (p.offsetX || 0), frame.y + (p.offsetY || 0)); }
+                catch (e) { report.push(frame.name + ' path error: ' + e.message); }
+            });
+            (frame.texts || []).forEach(function (t) {
+                try {
+                    var tCopy = {};
+                    for (var k in t) tCopy[k] = t[k];
+                    tCopy.x = frame.x + t.x;
+                    tCopy.y = frame.y + t.y;
+                    placeText(doc, spread, tCopy);
+                }
+                catch (e) { report.push(frame.name + ' text error: ' + e.message); }
+            });
+            okCount++;
+        } catch (eFrame) {
+            failCount++;
+            report.push(frame.name + ' FAILED: ' + eFrame.message);
+        }
+    });
+
+    var summary = 'Affinity import complete.\n\nFrames processed: ' + okCount + '/' + FRAMES.length;
+    if (report.length > 0) summary += '\n\nNotes:\n' + report.slice(0, 20).join('\n');
+    app.alert(summary, 'Import Report');
+}
+
+try { main(); } catch (eTop) {
+    try { require('/application').app.alert('Script failed: ' + eTop.message, 'Import failed'); } catch (e2) {}
 }
 </script>
 </body>
