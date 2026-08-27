@@ -317,12 +317,65 @@ function collectTextNodes(node, results, config) {
   return results;
 }
 
-function getStyleName(id) {
+// getStyleById() is Figma's deprecated SYNCHRONOUS style lookup -- confirmed via a real export
+// (Test_Export/4) to silently fail (return null, no throw) for at least one Team Library style
+// while resolving file-local ones fine. getStyleByIdAsync() is the documented async replacement
+// and is what actually round-trips to fetch remote/library style data when needed. Cached by id
+// for the same reason variable lookups are: the same style is normally reused across a whole deck.
+var STYLE_NAME_CACHE = {};
+async function getStyleName(id) {
   if (!id) return "";
+  if (STYLE_NAME_CACHE.hasOwnProperty(id)) return STYLE_NAME_CACHE[id];
+  var name = "";
   try {
-    var s = figma.getStyleById(id);
-    return s ? s.name.replace(/[^a-zA-Z0-9_-]/g,"_") : "";
+    var s = (figma.getStyleByIdAsync) ? await figma.getStyleByIdAsync(id) : figma.getStyleById(id);
+    if (s) name = s.name.replace(/[^a-zA-Z0-9_-]/g,"_");
+  } catch(e) {}
+  // Fall back to the sync API if the async one exists but came back empty -- belt-and-suspenders,
+  // costs nothing extra since it only runs on an already-failed lookup.
+  if (!name) {
+    try {
+      var s2 = figma.getStyleById(id);
+      if (s2) name = s2.name.replace(/[^a-zA-Z0-9_-]/g,"_");
+    } catch(e2) {}
+  }
+  STYLE_NAME_CACHE[id] = name;
+  return name;
+}
+
+// Figma color VARIABLES (design tokens bound directly to a fill/stroke, as opposed to a local
+// paint STYLE) are a separate API -- a bound variable never sets fillStyleId/strokeStyleId, it
+// lives on the individual Paint object as paint.boundVariables.color. Cached by id since the same
+// token is normally reused across a whole deck and getVariableByIdAsync is an async round-trip.
+var VARIABLE_NAME_CACHE = {};
+async function getVariableName(id) {
+  if (!id) return "";
+  if (VARIABLE_NAME_CACHE.hasOwnProperty(id)) return VARIABLE_NAME_CACHE[id];
+  var name = "";
+  try {
+    var v = await figma.variables.getVariableByIdAsync(id);
+    if (v) name = v.name.replace(/[^a-zA-Z0-9_-]/g,"_");
+  } catch(e) {}
+  VARIABLE_NAME_CACHE[id] = name;
+  return name;
+}
+// Only the first paint (index 0) is checked -- consistent with getStyleName()/fillStyleId, which
+// likewise only names the node from ONE style. A node with multiple fills where a non-first one
+// carries the variable isn't covered; that's the same limitation the existing style path already has.
+async function getBoundColorVariableName(node, prop) {
+  try {
+    var arr = node[prop];
+    if (!Array.isArray(arr) || !arr[0]) return "";
+    var bv = arr[0].boundVariables && arr[0].boundVariables.color;
+    if (!bv || !bv.id) return "";
+    return await getVariableName(bv.id);
   } catch(e) { return ""; }
+}
+function hasBoundColorVariable(node, prop) {
+  try {
+    var arr = node[prop];
+    return !!(Array.isArray(arr) && arr[0] && arr[0].boundVariables && arr[0].boundVariables.color && arr[0].boundVariables.color.id);
+  } catch(e) { return false; }
 }
 
 function escapeRegex(s) { return s.replace(/[.*+?^${}()|\[\]\\-]/g, "\\$&"); }
@@ -340,7 +393,7 @@ function findClosingG(str, startIdx) {
   return -1;
 }
 
-function applyAllTags(svgString, frameNode) {
+async function applyAllTags(svgString, frameNode) {
   var tagMap = {};
 
   function addTag(nodeName, tagStr) {
@@ -363,18 +416,30 @@ function applyAllTags(svgString, frameNode) {
     }
   }
 
-  // 2. Style Metadata
-  var styledNodes = frameNode.findAll ? frameNode.findAll(function(n) {
-    return !!(n.fillStyleId || n.strokeStyleId || (n.type === "TEXT" && n.textStyleId));
-  }) : [];
+  // 2. Style Metadata (local paint/text Styles) + color Variables (design tokens)
+  // A node can carry either a Style (fillStyleId) or a Variable bound directly to the paint
+  // (fills[0].boundVariables.color) -- never reliably both at once for the same swap, so the
+  // Style name wins when present and the Variable is only consulted as a fallback.
+  function isStyledOrVarBound(n) {
+    return !!(n.fillStyleId || n.strokeStyleId || (n.type === "TEXT" && n.textStyleId) ||
+      hasBoundColorVariable(n, "fills") || hasBoundColorVariable(n, "strokes"));
+  }
+  var styledNodes = frameNode.findAll ? frameNode.findAll(isStyledOrVarBound) : [];
+  // findAll() only walks DESCENDANTS, never the node it's called on -- so a Variable/Style bound
+  // to the FRAME's own background fill was never being checked at all. Confirmed via a real
+  // export: Figma renders a frame's own background fill as a bare, unnamed top-level <rect>;
+  // without the frame itself in this list there is nothing to even attempt tagging it with.
+  if (frameNode && isStyledOrVarBound(frameNode)) styledNodes.unshift(frameNode);
   for (var k = 0; k < styledNodes.length; k++) {
     var sn = styledNodes[k];
-    var fillName = getStyleName(sn.fillStyleId);
+    var fillName = await getStyleName(sn.fillStyleId);
+    if (!fillName) fillName = await getBoundColorVariableName(sn, "fills");
     if (fillName) addTag(sn.name, "__SWATCH_" + fillName);
-    var strokeName = getStyleName(sn.strokeStyleId);
+    var strokeName = await getStyleName(sn.strokeStyleId);
+    if (!strokeName) strokeName = await getBoundColorVariableName(sn, "strokes");
     if (strokeName) addTag(sn.name, "__STROKE_" + strokeName);
     if (sn.type === "TEXT") {
-      var styleName = getStyleName(sn.textStyleId);
+      var styleName = await getStyleName(sn.textStyleId);
       if (styleName) addTag(sn.name, "__STYLE_" + styleName);
     }
   }
@@ -669,6 +734,23 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
         }
     }
 
+    // Real fill color + its Figma Style/Variable name (if bound), for consumers that never see
+    // the plain SVG's own fill attribute -- the Affinity IDML path's rich-text branch (buildIdmlPackage
+    // in ui.html) builds real text runs straight from this metadata instead of the flat SVG
+    // text/tspan parse, and that parse is the only place a __SWATCH_ tag (applyAllTags, above)
+    // ever gets read from. Without this, every IDML text run fell back to a hardcoded black fill.
+    var fillColorRgb = null, fillStyleName = null;
+    try {
+      if (Array.isArray(tn.fills) && tn.fills.length > 0 && tn.fills[0].type === "SOLID" && tn.fills[0].visible !== false) {
+        var fc0 = tn.fills[0].color;
+        fillColorRgb = "rgb(" + Math.round(fc0.r * 255) + "," + Math.round(fc0.g * 255) + "," + Math.round(fc0.b * 255) + ")";
+      }
+    } catch (eFc) {}
+    try {
+      fillStyleName = await getStyleName(tn.fillStyleId);
+      if (!fillStyleName) fillStyleName = await getBoundColorVariableName(tn, "fills");
+    } catch (eFcName) {}
+
     metaList.push({
       k: key,
       x: abs.x - frameAbs.x,
@@ -688,7 +770,9 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       ff: ff,
       fs: fs,
       segments: segments,
-      chars: chars
+      chars: chars,
+      fc: fillColorRgb,
+      fcName: fillStyleName
     });
   }
   
@@ -811,6 +895,640 @@ function dumpNodeHierarchy(n) {
   return info;
 }
 
+/* =============================================================================
+   Affinity/IDML native scene walker
+
+   Ported from E:\01-Gdrive\Documents\Antigravity\Figma-to-Indesign-and-print
+   (src/plugin/scene-walker.ts + src/core/utils/svg-path.ts), a sibling plugin's
+   real-world-debugged Figma-node-tree walker. Replaces the lossy SVG-round-trip
+   (svgFrameToJSON in ui.html) that used to feed the Affinity/IDML export path --
+   see CONTEXT in the task that introduced this block for the full rationale.
+
+   Adaptations from the source (this plugin has no PDF-export usage anywhere):
+     - Every node.exportAsync({format:'PDF'}) fallback in the source (masked-group
+       flattening, complex-gradient/image-fill rasterization, generic VECTOR/STAR/
+       POLYGON/BOOLEAN_OPERATION fallback) is replaced with
+       node.exportAsync({format:'PNG', constraint:{type:'SCALE', value:4}}) --
+       4x matches this plugin's own existing raster-export convention elsewhere
+       in this file. Placement uses node.absoluteRenderBounds directly (no
+       PDF-vs-render-bounds override logic needed for a raster export).
+     - Reuses this plugin's OWN getStyleName/getVariableName/getBoundColorVariableName
+       (above) instead of porting resolvePaintStyleName fresh.
+     - Images are base64-encoded (toBase64, above) so they survive the
+       postMessage/JSON round-trip to ui.html -- raw Uint8Array does not
+       serialize cleanly through postMessage.
+     - Dropped: pdfBounds (was PDF-specific reference data, unused downstream),
+       the TEXT-node "also export a reference PNG" branch (vestigial/unused by
+       the IDML consumer), effects extraction (FPEffect -- IDML has no shadow/
+       blur equivalent this exporter emits, so it's dead weight to carry through
+       postMessage for every element).
+     - clipsContent-based clip-region geometry clipping (svg-path.ts's
+       clipPolygonToRect/clipOpenPolylineToRect/rectFullyOutside/intersectClipRect)
+       is intentionally NOT ported -- this is a real, documented gap in the
+       SOURCE project too (its own comments call it out as unapplied), not a new
+       gap introduced here. clipContent is still captured on the element in case
+       a future pass wants it.
+============================================================================= */
+
+// ---- ported from svg-path.ts: parseSimpleSvgPath (SVG path 'd' -> IDML-ready
+// bezier points, single-subpath only; returns null for anything it can't
+// handle exactly -- callers MUST treat null as "fall back to rasterizing",
+// never guess) ----
+function waTokenizeSvgPath(d) {
+  var re = /([MLHVCSQTZmlhvcsqtz])|(-?\d*\.?\d+(?:[eE][-+]?\d+)?)/g;
+  var tokens = [], m;
+  while ((m = re.exec(d))) {
+    if (m[1]) tokens.push(m[1]); else tokens.push(parseFloat(m[2]));
+  }
+  return tokens;
+}
+
+function parseSimpleSvgPath(d) {
+  if (!d || typeof d !== "string") return null;
+  var tokens = waTokenizeSvgPath(d);
+  if (tokens.length === 0) return null;
+  var points = [];
+  var cx = 0, cy = 0, sx = 0, sy = 0, started = false, closed = false;
+  var lastCubicCtrl = null, lastQuadCtrl = null;
+  function setLastRight(x, y) {
+    var prev = points[points.length - 1];
+    if (prev) { prev.rx = x; prev.ry = y; }
+  }
+  var i = 0, cmd = "";
+  while (i < tokens.length) {
+    var tok = tokens[i];
+    if (typeof tok === "string") { cmd = tok; i++; }
+    if (cmd === "") return null;
+    var upper = cmd.toUpperCase();
+    var rel = cmd !== upper;
+    if (upper === "Z") {
+      closed = true; cx = sx; cy = sy; i++;
+      if (i < tokens.length) return null; // trailing data after close = compound/malformed
+      continue;
+    }
+    if (upper === "M") {
+      if (started) return null; // a second moveto = a second subpath = compound path
+      var mx = tokens[i], my = tokens[i + 1];
+      if (typeof mx !== "number" || typeof my !== "number") return null;
+      i += 2;
+      cx = rel ? cx + mx : mx;
+      cy = rel ? cy + my : my;
+      sx = cx; sy = cy;
+      points.push({ ax: cx, ay: cy, lx: cx, ly: cy, rx: cx, ry: cy });
+      started = true;
+      lastCubicCtrl = null; lastQuadCtrl = null;
+      cmd = rel ? "l" : "L"; // implicit lineto for extra coordinate pairs
+      continue;
+    }
+    if (!started) return null;
+    if (upper === "L") {
+      var lx2 = tokens[i], ly2 = tokens[i + 1];
+      if (typeof lx2 !== "number" || typeof ly2 !== "number") return null;
+      i += 2;
+      cx = rel ? cx + lx2 : lx2;
+      cy = rel ? cy + ly2 : ly2;
+      points.push({ ax: cx, ay: cy, lx: cx, ly: cy, rx: cx, ry: cy });
+      lastCubicCtrl = null; lastQuadCtrl = null;
+    } else if (upper === "H") {
+      var hx = tokens[i];
+      if (typeof hx !== "number") return null;
+      i += 1;
+      cx = rel ? cx + hx : hx;
+      points.push({ ax: cx, ay: cy, lx: cx, ly: cy, rx: cx, ry: cy });
+      lastCubicCtrl = null; lastQuadCtrl = null;
+    } else if (upper === "V") {
+      var vy = tokens[i];
+      if (typeof vy !== "number") return null;
+      i += 1;
+      cy = rel ? cy + vy : vy;
+      points.push({ ax: cx, ay: cy, lx: cx, ly: cy, rx: cx, ry: cy });
+      lastCubicCtrl = null; lastQuadCtrl = null;
+    } else if (upper === "C") {
+      var argsC = tokens.slice(i, i + 6);
+      if (argsC.length < 6 || argsC.some(function(v) { return typeof v !== "number"; })) return null;
+      i += 6;
+      var c1x = rel ? cx + argsC[0] : argsC[0], c1y = rel ? cy + argsC[1] : argsC[1];
+      var c2x = rel ? cx + argsC[2] : argsC[2], c2y = rel ? cy + argsC[3] : argsC[3];
+      var exC = rel ? cx + argsC[4] : argsC[4], eyC = rel ? cy + argsC[5] : argsC[5];
+      setLastRight(c1x, c1y);
+      points.push({ ax: exC, ay: eyC, lx: c2x, ly: c2y, rx: exC, ry: eyC });
+      lastCubicCtrl = { x: c2x, y: c2y }; lastQuadCtrl = null;
+      cx = exC; cy = eyC;
+    } else if (upper === "S") {
+      var argsS = tokens.slice(i, i + 4);
+      if (argsS.length < 4 || argsS.some(function(v) { return typeof v !== "number"; })) return null;
+      i += 4;
+      var c2xS = rel ? cx + argsS[0] : argsS[0], c2yS = rel ? cy + argsS[1] : argsS[1];
+      var exS = rel ? cx + argsS[2] : argsS[2], eyS = rel ? cy + argsS[3] : argsS[3];
+      var c1xS = lastCubicCtrl ? 2 * cx - lastCubicCtrl.x : cx;
+      var c1yS = lastCubicCtrl ? 2 * cy - lastCubicCtrl.y : cy;
+      setLastRight(c1xS, c1yS);
+      points.push({ ax: exS, ay: eyS, lx: c2xS, ly: c2yS, rx: exS, ry: eyS });
+      lastCubicCtrl = { x: c2xS, y: c2yS }; lastQuadCtrl = null;
+      cx = exS; cy = eyS;
+    } else if (upper === "Q") {
+      var argsQ = tokens.slice(i, i + 4);
+      if (argsQ.length < 4 || argsQ.some(function(v) { return typeof v !== "number"; })) return null;
+      i += 4;
+      var qcxQ = rel ? cx + argsQ[0] : argsQ[0], qcyQ = rel ? cy + argsQ[1] : argsQ[1];
+      var exQ = rel ? cx + argsQ[2] : argsQ[2], eyQ = rel ? cy + argsQ[3] : argsQ[3];
+      var c1xQ = cx + (2 / 3) * (qcxQ - cx), c1yQ = cy + (2 / 3) * (qcyQ - cy);
+      var c2xQ = exQ + (2 / 3) * (qcxQ - exQ), c2yQ = eyQ + (2 / 3) * (qcyQ - eyQ);
+      setLastRight(c1xQ, c1yQ);
+      points.push({ ax: exQ, ay: eyQ, lx: c2xQ, ly: c2yQ, rx: exQ, ry: eyQ });
+      lastQuadCtrl = { x: qcxQ, y: qcyQ }; lastCubicCtrl = null;
+      cx = exQ; cy = eyQ;
+    } else if (upper === "T") {
+      var argsT = tokens.slice(i, i + 2);
+      if (argsT.length < 2 || argsT.some(function(v) { return typeof v !== "number"; })) return null;
+      i += 2;
+      var exT = rel ? cx + argsT[0] : argsT[0], eyT = rel ? cy + argsT[1] : argsT[1];
+      var qcxT = lastQuadCtrl ? 2 * cx - lastQuadCtrl.x : cx;
+      var qcyT = lastQuadCtrl ? 2 * cy - lastQuadCtrl.y : cy;
+      var c1xT = cx + (2 / 3) * (qcxT - cx), c1yT = cy + (2 / 3) * (qcyT - cy);
+      var c2xT = exT + (2 / 3) * (qcxT - exT), c2yT = eyT + (2 / 3) * (qcyT - eyT);
+      setLastRight(c1xT, c1yT);
+      points.push({ ax: exT, ay: eyT, lx: c2xT, ly: c2yT, rx: exT, ry: eyT });
+      lastQuadCtrl = { x: qcxT, y: qcyT }; lastCubicCtrl = null;
+      cx = exT; cy = eyT;
+    } else {
+      return null; // unsupported command (arcs, etc.)
+    }
+  }
+  if (points.length < 2) return null; // degenerate -- not worth a native polygon
+  return { points: points, closed: closed };
+}
+
+// Applies a Figma absoluteTransform matrix to every anchor/handle coordinate,
+// baking a node's own rotation/scale/flip directly into its path geometry.
+function transformPathPoints(points, m) {
+  function tx(x, y) {
+    return [ m[0][0] * x + m[0][1] * y + m[0][2], m[1][0] * x + m[1][1] * y + m[1][2] ];
+  }
+  return points.map(function(p) {
+    var a = tx(p.ax, p.ay), l = tx(p.lx, p.ly), r = tx(p.rx, p.ry);
+    return { ax: a[0], ay: a[1], lx: l[0], ly: l[1], rx: r[0], ry: r[1] };
+  });
+}
+
+// Same naming convention main.ts's applyPrintGuidesToFrame used in the source project --
+// kept here so a prepress overlay this plugin might draw is never mistaken for real artwork.
+function isGuideOrMarkerNodeWA(name) {
+  return name === "CropMarks" || name === "TrimBox" ||
+    (typeof name === "string" && (name.indexOf("[Bleed") === 0 || name.indexOf("[Margin") === 0));
+}
+
+function waHasMask(node) {
+  if ("isMask" in node && node.isMask) return true;
+  if ("children" in node) {
+    for (var i = 0; i < node.children.length; i++) {
+      if ("isMask" in node.children[i] && node.children[i].isMask) return true;
+    }
+  }
+  return false;
+}
+
+function waHasImageOrGradientFill(node) {
+  if (!("fills" in node) || !Array.isArray(node.fills)) return false;
+  for (var i = 0; i < node.fills.length; i++) {
+    var f = node.fills[i];
+    if (!f || f.visible === false) continue;
+    if (f.type === "IMAGE" || (typeof f.type === "string" && f.type.indexOf("GRADIENT") === 0)) return true;
+  }
+  return false;
+}
+function waHasRealImagePaint(node) {
+  if (!("fills" in node) || !Array.isArray(node.fills)) return false;
+  for (var i = 0; i < node.fills.length; i++) {
+    if (node.fills[i] && node.fills[i].visible !== false && node.fills[i].type === "IMAGE") return true;
+  }
+  return false;
+}
+
+async function waExtractImageFill(node) {
+  if (!("fills" in node) || !Array.isArray(node.fills)) return null;
+  for (var i = 0; i < node.fills.length; i++) {
+    var fill = node.fills[i];
+    if (fill.visible && fill.type === "IMAGE" && fill.imageHash) {
+      try {
+        var image = figma.getImageByHash(fill.imageHash);
+        if (image) {
+          var bytes = await image.getBytesAsync();
+          var format = "png";
+          if (bytes.length > 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) format = "jpg";
+          return { buffer: bytes, format: format };
+        }
+      } catch (err) {}
+    }
+  }
+  return null;
+}
+
+// A paint's color can be named via a bound Variable (per-paint, checked first) or a Color Style
+// (node-level fillStyleId/strokeStyleId) -- reuses THIS plugin's own getVariableName/getStyleName
+// (defined above) instead of porting resolvePaintStyleName fresh, per the port instructions.
+async function waResolvePaintStyleName(paint, node, styleIdField) {
+  try {
+    var varId = paint.boundVariables && paint.boundVariables.color && paint.boundVariables.color.id;
+    if (varId) {
+      var vname = await getVariableName(varId);
+      if (vname) return vname;
+    }
+  } catch (e) {}
+  try {
+    var styleId = node[styleIdField];
+    if (typeof styleId === "string" && styleId) {
+      var sname = await getStyleName(styleId);
+      if (sname) return sname;
+    }
+  } catch (e) {}
+  return undefined;
+}
+
+async function waExtractFills(node) {
+  if (!("fills" in node) || !Array.isArray(node.fills)) return [];
+  var result = [];
+  for (var i = 0; i < node.fills.length; i++) {
+    var fill = node.fills[i];
+    if (!fill.visible) continue;
+    if (fill.type === "SOLID") {
+      result.push({
+        type: "SOLID",
+        color: { r: fill.color.r, g: fill.color.g, b: fill.color.b, a: (fill.opacity == null ? 1 : fill.opacity) },
+        opacity: (fill.opacity == null ? 1 : fill.opacity),
+        styleName: await waResolvePaintStyleName(fill, node, "fillStyleId"),
+        blendMode: fill.blendMode
+      });
+    } else if (fill.type === "GRADIENT_LINEAR" || fill.type === "GRADIENT_RADIAL" || fill.type === "GRADIENT_ANGULAR") {
+      // Gradients are captured (first stop's color survives) but the IDML side flattens every
+      // fill to a single solid color for v1 -- documented limitation, not a new one (the SVG-
+      // round-trip path this replaces had the exact same "gradient -> flat fill" simplification).
+      result.push({
+        type: fill.type,
+        gradient: {
+          stops: fill.gradientStops.map(function(s) {
+            return { position: s.position, color: { r: s.color.r, g: s.color.g, b: s.color.b, a: s.color.a } };
+          })
+        },
+        opacity: (fill.opacity == null ? 1 : fill.opacity),
+        styleName: await waResolvePaintStyleName(fill, node, "fillStyleId"),
+        blendMode: fill.blendMode
+      });
+    }
+  }
+  return result;
+}
+
+async function waExtractStrokes(node) {
+  if (!("strokes" in node) || !Array.isArray(node.strokes) || node.strokes.length === 0) return [];
+  var strokeWeight = ("strokeWeight" in node && typeof node.strokeWeight === "number") ? node.strokeWeight : 1;
+  var result = [];
+  for (var i = 0; i < node.strokes.length; i++) {
+    var stroke = node.strokes[i];
+    if (!stroke.visible || stroke.type !== "SOLID") continue;
+    result.push({
+      color: { r: stroke.color.r, g: stroke.color.g, b: stroke.color.b, a: (stroke.opacity == null ? 1 : stroke.opacity) },
+      weight: strokeWeight,
+      opacity: (stroke.opacity == null ? 1 : stroke.opacity),
+      styleName: await waResolvePaintStyleName(stroke, node, "strokeStyleId")
+    });
+  }
+  return result;
+}
+
+// Ported faithfully from scene-walker.ts's extractTextData: median-line-gap AUTO-leading
+// measurement, per-run everything, font-loading-before-reading fix. Trimmed fields this
+// plugin's IDML consumer doesn't need (paragraphIndent/wrapIndices/opentype) -- documented
+// simplification, not carried through the postMessage payload for every text node. leadingTrim
+// IS carried (re-added): the sibling project's idml-writer.ts uses it to pick IDML's
+// FirstBaselineOffset (CapHeight vs LeadingOffset) on TOP-aligned frames, a real, confirmed
+// contributor to text landing lower/taller than Figma's own box -- dropping it here was a real
+// regression found by mining that file after a live export showed overset/misplaced text.
+async function extractTextDataWA(node, scaleX, scaleY) {
+  // Real, documented fix (scene-walker.ts): load every font a mixed-style node uses BEFORE
+  // reading its text/style data via getRangeAllFontNames (safe to call unloaded) + loadFontAsync.
+  try {
+    var fontNames = node.getRangeAllFontNames(0, node.characters.length);
+    for (var fi = 0; fi < fontNames.length; fi++) {
+      try { await figma.loadFontAsync(fontNames[fi]); } catch (eLoad) {}
+    }
+  } catch (err) {}
+
+  var characters = node.characters;
+  var segments = [];
+  var styledSegments = [];
+  try {
+    styledSegments = node.getStyledTextSegments([
+      "fontName", "fontSize", "lineHeight", "letterSpacing", "textDecoration", "textCase", "fills",
+      "paragraphSpacing"
+    ]);
+  } catch (e) {}
+
+  for (var si = 0; si < styledSegments.length; si++) {
+    var seg = styledSegments[si];
+    var fillColor = { r: 0, g: 0, b: 0, a: 1 };
+    if (Array.isArray(seg.fills) && seg.fills.length > 0) {
+      var f = null;
+      for (var fi2 = 0; fi2 < seg.fills.length; fi2++) {
+        if (seg.fills[fi2].type === "SOLID" && seg.fills[fi2].visible !== false) { f = seg.fills[fi2]; break; }
+      }
+      if (f && f.color) fillColor = { r: f.color.r, g: f.color.g, b: f.color.b, a: (f.opacity == null ? 1 : f.opacity) };
+    }
+    segments.push({
+      start: seg.start, end: seg.end,
+      fontFamily: seg.fontName.family, fontStyle: seg.fontName.style,
+      fontSize: seg.fontSize * scaleX,
+      lineHeight: {
+        value: (typeof seg.lineHeight === "object" && "value" in seg.lineHeight)
+          ? (seg.lineHeight.unit === "PERCENT" ? seg.lineHeight.value : seg.lineHeight.value * scaleY) : 0,
+        unit: (typeof seg.lineHeight === "object" && "unit" in seg.lineHeight) ? String(seg.lineHeight.unit) : "AUTO"
+      },
+      letterSpacing: {
+        value: (typeof seg.letterSpacing === "object" && "value" in seg.letterSpacing)
+          ? (seg.letterSpacing.unit === "PERCENT" ? seg.letterSpacing.value : seg.letterSpacing.value * scaleX) : 0,
+        unit: (typeof seg.letterSpacing === "object" && "unit" in seg.letterSpacing) ? String(seg.letterSpacing.unit) : "PIXELS"
+      },
+      textDecoration: String(seg.textDecoration),
+      textCase: String(seg.textCase),
+      // Real, confirmed gap: Figma's "Paragraph spacing" (space AFTER a paragraph, a genuine
+      // per-paragraph design setting distinct from line-height) was never captured -- every
+      // paragraph range was forced to SpaceAfter=0 (see the ui.html fix for the "Brand[Enter]
+      // Values" heading double-spacing bug), which was correct for a manual-line-break heading
+      // (paragraphSpacing defaults to 0 there) but wrong for real designed multi-paragraph body
+      // copy with an intentional nonzero gap between statements -- confirmed on a real export
+      // where several distinct paragraphs collapsed to zero gap between them.
+      paragraphSpacing: (typeof seg.paragraphSpacing === "number" ? seg.paragraphSpacing * scaleY : 0),
+      color: fillColor
+    });
+  }
+
+  // Median (not mean) vertical gap between rendered lines -- Figma's REAL line pitch, used as
+  // the leading for AUTO-unit segments (which carry no number of their own). Defensive
+  // typeof === 'function' check: getRangeBoundingBoxes is undocumented/not always present.
+  //
+  // lineBreakIndices (new): the SAME per-character Y-position scan also records the character
+  // index where each real Figma-rendered visual line BEGINS (whenever a Y-jump is detected within
+  // one paragraph, i.e. Figma auto-wrapped there, not a real \n). Real, confirmed bug this fixes:
+  // a naturally-wrapping paragraph can wrap at a DIFFERENT point in Affinity than in Figma
+  // (different font metrics -- IDML references fonts by name only, so Affinity resolves "Inter"
+  // to whatever its own installed cut is, not Figma's exact one), visibly moving a word from one
+  // line to the line above/below and no longer matching the source design at all. No width-margin
+  // trick can fix this (that only prevents OVERSET, not wrong wrap POINTS) -- the only reliable
+  // fix is to stop trusting the target app's own word-wrap composer for these lines entirely: bake
+  // Figma's own real wrap points in as explicit soft line breaks (ui.html's buildTextItem inserts
+  // a literal U+2028 LINE SEPARATOR at each one), forcing Affinity to break in exactly the same
+  // places Figma did, regardless of any font-substitution-driven composer disagreement.
+  var lineGaps = [];
+  var lineBreakIndices = [];
+  if (typeof node.getRangeBoundingBoxes === "function") {
+    var lastMidY = -1;
+    for (var ci = 0; ci < characters.length; ci++) {
+      var ch = characters[ci];
+      if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") { lastMidY = -1; continue; }
+      try {
+        var boxes = node.getRangeBoundingBoxes(ci, ci + 1);
+        if (boxes && boxes.length > 0) {
+          var midY = boxes[0].y + boxes[0].height / 2;
+          if (lastMidY !== -1 && (midY - lastMidY > 5)) { lineGaps.push(midY - lastMidY); lineBreakIndices.push(ci); }
+          lastMidY = midY;
+        }
+      } catch (e) {}
+    }
+  }
+  var autoLineHeightPt = 0;
+  if (lineGaps.length > 0) {
+    var sorted = lineGaps.slice().sort(function(a, b) { return a - b; });
+    autoLineHeightPt = sorted[Math.floor(sorted.length / 2)] * scaleY;
+  } else if (node.textAutoResize === "HEIGHT" || node.textAutoResize === "WIDTH_AND_HEIGHT") {
+    autoLineHeightPt = node.height * scaleY;
+  }
+
+  var leadingTrim = "NONE";
+  try { leadingTrim = String(node.leadingTrim); } catch (eTrim) {}
+
+  return {
+    characters: node.characters,
+    segments: segments,
+    alignH: String(node.textAlignHorizontal),
+    alignV: String(node.textAlignVertical),
+    autoResize: String(node.textAutoResize),
+    autoLineHeightPt: autoLineHeightPt,
+    leadingTrim: leadingTrim,
+    lineBreakIndices: lineBreakIndices
+  };
+}
+
+// Walks one Figma node into a plain-JS element tree for the Affinity/IDML export path -- see
+// the module header comment above for what this replaces and why. `pageOrigin` is the top-level
+// frame's own absolute translation (bounds below are page-relative, matching the frame's own
+// local 0,0 origin). `fontMap` is a plain object used as a set of "family-style" keys seen
+// across the whole export (currently unused downstream but kept for parity with the source and
+// future font-manifest use).
+async function walkFrameElement(node, pageOrigin, fontMap) {
+  if (!node.visible) return null;
+
+  var scaleX = 1, scaleY = 1;
+  if ("absoluteTransform" in node) {
+    var mScale = node.absoluteTransform;
+    scaleX = Math.sqrt(mScale[0][0] * mScale[0][0] + mScale[1][0] * mScale[1][0]);
+    scaleY = Math.sqrt(mScale[0][1] * mScale[0][1] + mScale[1][1] * mScale[1][1]);
+  }
+
+  var bounds = {
+    x: node.absoluteTransform[0][2] - pageOrigin.x,
+    y: node.absoluteTransform[1][2] - pageOrigin.y,
+    w: node.width * scaleX,
+    h: node.height * scaleY
+  };
+  var rotation = (Math.atan2(node.absoluteTransform[1][0], node.absoluteTransform[0][0]) * 180) / Math.PI;
+
+  // Determinant check (not just rotation angle) also catches a pure mirror/flip, which can leave
+  // an identity-looking rotation angle but still needs the rasterize-and-bake treatment below --
+  // ported verbatim from scene-walker.ts's own confirmed real bug (a rotated banner rect landing
+  // off-page with zero rotation applied when only the angle was checked).
+  var hasRotationOrFlip = false;
+  if ("absoluteTransform" in node) {
+    var mDet = node.absoluteTransform;
+    var det = mDet[0][0] * mDet[1][1] - mDet[0][1] * mDet[1][0];
+    hasRotationOrFlip = det < 0 || Math.abs(rotation) > 0.05;
+  }
+
+  var opacity = ("opacity" in node) ? node.opacity : 1;
+  var blendMode = ("blendMode" in node) ? String(node.blendMode) : "NORMAL";
+
+  var element = {
+    type: "rect",
+    id: node.id,
+    name: node.name,
+    bounds: bounds,
+    rotation: rotation,
+    opacity: opacity,
+    blendMode: blendMode,
+    fills: await waExtractFills(node),
+    strokes: await waExtractStrokes(node),
+    clipContent: ("clipsContent" in node) ? !!node.clipsContent : false,
+    cornerRadius: ("cornerRadius" in node) ? (typeof node.cornerRadius === "symbol" ? "mixed" : node.cornerRadius) : 0
+  };
+
+  var nodeHasMask = waHasMask(node);
+  var hasMixedBorders = ("strokeWeight" in node && typeof node.strokeWeight === "symbol");
+  var hasCornerRadius = ("cornerRadius" in node) && (node.cornerRadius !== 0 || typeof node.cornerRadius === "symbol");
+
+  if (node.type === "TEXT") {
+    element.type = "text";
+    try {
+      element.textData = await extractTextDataWA(node, scaleX, scaleY);
+    } catch (eText) {
+      element.textData = null;
+    }
+  } else if (node.type === "RECTANGLE" && !hasCornerRadius && !hasRotationOrFlip) {
+    element.type = "rect";
+  } else if (node.type === "ELLIPSE" && !hasRotationOrFlip) {
+    element.type = "ellipse";
+  } else if (nodeHasMask || hasMixedBorders || (node.type === "RECTANGLE" && hasCornerRadius) ||
+             node.type === "STAR" || node.type === "POLYGON" || node.type === "BOOLEAN_OPERATION" ||
+             node.type === "VECTOR" || node.type === "LINE" ||
+             ((node.type === "RECTANGLE" || node.type === "ELLIPSE") && hasRotationOrFlip)) {
+    // Real native IDML vector geometry attempted first (single-subpath VECTOR/LINE/STAR/POLYGON
+    // parseSimpleSvgPath can fully understand) -- this is the single highest-value part of this
+    // whole port: it's what makes the "giant bbox rectangle" bug structurally impossible for real
+    // vector content, instead of only working around it with the 35%-page-area skip heuristic.
+    var usedNativeGeometry = false;
+    if ((node.type === "VECTOR" || node.type === "LINE" || node.type === "STAR" || node.type === "POLYGON") &&
+        "vectorPaths" in node && Array.isArray(node.vectorPaths) && node.vectorPaths.length === 1) {
+      var parsed = parseSimpleSvgPath(node.vectorPaths[0].data);
+      if (parsed) {
+        var transformed = transformPathPoints(parsed.points, node.absoluteTransform).map(function(p) {
+          return {
+            ax: p.ax - pageOrigin.x, ay: p.ay - pageOrigin.y,
+            lx: p.lx - pageOrigin.x, ly: p.ly - pageOrigin.y,
+            rx: p.rx - pageOrigin.x, ry: p.ry - pageOrigin.y
+          };
+        });
+        element.type = "vectorpath";
+        element.vectorGeometry = { points: transformed, closed: parsed.closed };
+        usedNativeGeometry = true;
+      }
+    }
+    if (!usedNativeGeometry) {
+      try {
+        var pngBytes = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 4 } });
+        element.type = "image";
+        if (node.absoluteRenderBounds) {
+          element.bounds = {
+            x: node.absoluteRenderBounds.x - pageOrigin.x,
+            y: node.absoluteRenderBounds.y - pageOrigin.y,
+            w: node.absoluteRenderBounds.width,
+            h: node.absoluteRenderBounds.height
+          };
+        }
+        element.image = { buffer: toBase64(pngBytes), format: "png" };
+      } catch (errRaster) {
+        // Leave element as its plain rect/no-fill fallback rather than throw and abort the whole
+        // frame -- this codebase has near-zero error isolation elsewhere (see
+        // areatext-linebreak-rootcause memory note), so every per-node try/catch here is
+        // deliberate, not incidental.
+      }
+    }
+  } else if (node.type === "FRAME" || node.type === "GROUP" || node.type === "COMPONENT" || node.type === "INSTANCE") {
+    var childrenNodes = node.children;
+    var hasMaskedChild = false;
+    for (var hi = 0; hi < childrenNodes.length; hi++) {
+      if ("isMask" in childrenNodes[hi] && childrenNodes[hi].isMask) { hasMaskedChild = true; break; }
+    }
+    var flattenedAsMask = false;
+    if (hasMaskedChild) {
+      // No native "clip one path to another arbitrary path" IDML primitive exists to reproduce
+      // Figma's "use as mask" clipping precisely -- flatten the WHOLE container to a rasterized
+      // PNG instead (adapted from the source's PDF-flatten fallback), same "let Figma's own
+      // renderer bake the correct pixels" technique used for the vector fallback above.
+      try {
+        var pngBytesM = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 4 } });
+        element.type = "image";
+        if (node.absoluteRenderBounds) {
+          element.bounds = {
+            x: node.absoluteRenderBounds.x - pageOrigin.x,
+            y: node.absoluteRenderBounds.y - pageOrigin.y,
+            w: node.absoluteRenderBounds.width,
+            h: node.absoluteRenderBounds.height
+          };
+        }
+        element.image = { buffer: toBase64(pngBytesM), format: "png" };
+        flattenedAsMask = true;
+      } catch (errMask) {
+        // Falls through to the unclipped per-child walk below (unclipped, but not silently empty).
+      }
+    }
+    if (!flattenedAsMask) {
+      element.type = (node.type === "FRAME") ? "rect" : "group";
+      var childrenElements = [];
+      for (var ci2 = 0; ci2 < childrenNodes.length; ci2++) {
+        var child = childrenNodes[ci2];
+        if (isGuideOrMarkerNodeWA(child.name)) continue;
+        var childEl = null;
+        try { childEl = await walkFrameElement(child, pageOrigin, fontMap); }
+        catch (eChild) { childEl = null; }
+        if (childEl) childrenElements.push(childEl);
+      }
+      element.children = childrenElements;
+    }
+  }
+
+  // Real Affinity Publisher dpi-inflation bug (ported comment from scene-walker.ts): a linked
+  // image placed in a very thin (<15pt) frame makes Affinity's IDML importer inflate the WHOLE
+  // document's internal dpi, scaling every text run's rendered size. When the fill is ONLY a
+  // gradient (no real photographic IMAGE paint) and the frame is this thin, skip rasterizing and
+  // fall through to native rect/ellipse geometry instead -- it was never going to render as a
+  // true gradient anyway (flat-fill simplification above), so nothing further is lost, and this
+  // plugin's OWN separate resizeImageToNative1to1/makeDpiPinPng fix (ui.html) still applies as a
+  // second layer of defense for any real photographic image that can't avoid this the same way.
+  var hasImageFillWA = element.type !== "vectorpath" && waHasImageOrGradientFill(node);
+  var hasRealImagePaint = waHasRealImagePaint(node);
+  var isThinFrameForImageBug = Math.min(bounds.w, bounds.h) < 15;
+  if (hasImageFillWA && !hasRealImagePaint && isThinFrameForImageBug &&
+      (node.type === "RECTANGLE" || node.type === "ELLIPSE") && !hasCornerRadius && !hasRotationOrFlip) {
+    hasImageFillWA = false;
+  }
+
+  if (hasImageFillWA && node.type !== "FRAME" && node.type !== "GROUP" && node.type !== "COMPONENT" &&
+      node.type !== "INSTANCE" && !nodeHasMask && !hasMixedBorders) {
+    try {
+      var pngBytes2 = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 4 } });
+      element.type = "image";
+      if (node.absoluteRenderBounds) {
+        element.bounds = {
+          x: node.absoluteRenderBounds.x - pageOrigin.x,
+          y: node.absoluteRenderBounds.y - pageOrigin.y,
+          w: node.absoluteRenderBounds.width,
+          h: node.absoluteRenderBounds.height
+        };
+      }
+      element.image = { buffer: toBase64(pngBytes2), format: "png" };
+    } catch (errImg) {
+      try {
+        var imageFill = await waExtractImageFill(node);
+        if (imageFill) {
+          element.type = "image";
+          element.image = { buffer: toBase64(imageFill.buffer), format: imageFill.format };
+        }
+      } catch (eFallback) {}
+    }
+  } else if (hasImageFillWA) {
+    // Frames/groups with an image fill: raw-bytes fallback (exporting them as PNG would also
+    // rasterize their children text, which the FRAME/GROUP branch above already handles properly
+    // via native per-child recursion when there's no mask involved).
+    try {
+      var imageFill2 = await waExtractImageFill(node);
+      if (imageFill2) {
+        element.type = "image";
+        element.image = { buffer: toBase64(imageFill2.buffer), format: imageFill2.format };
+      }
+    } catch (eFallback2) {}
+  }
+
+  return element;
+}
+
 async function processNode(node, frameIndex, config) {
   var frameAbs = node.absoluteBoundingBox;
   var maskClipIdx = 0;
@@ -928,7 +1646,7 @@ async function processNode(node, frameIndex, config) {
   var metaResult = await injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
   svgString = metaResult.svgString;
   var textMetaList = metaResult.metaList;
-  svgString = applyAllTags(svgString, node);
+  svgString = await applyAllTags(svgString, node);
   svgString = fixMissingFillNone(svgString);
 
   if (isCloned) {
@@ -1217,6 +1935,7 @@ figma.ui.onmessage = async function(msg) {
 
       var activeFonts = {};
       var missingFonts = [];
+      var affinityFontMap = {}; // walkFrameElement's fontMap param -- plain object, not a Map (postMessage-safe habits)
       var tempPage = figma.createPage();
       tempPage.name = "[Temp] Illustrator Export";
 
@@ -1301,35 +2020,57 @@ figma.ui.onmessage = async function(msg) {
             }
           }
 
-          var processed = await processNode(node, i, {
-            outlineText: msg.outlineText,
-            outlineStrokes: msg.outlineStrokes,
-            stripHidden: msg.stripHidden,
-            imageDpi: msg.imageDpi,
-            frameScaleFactor: frameScaleFactor,
-            tempPage: tempPage
-          });
-          var parts = extractSvgParts(processed.svgString);
           var safeId = "FRAME__" + node.name.replace(/[^a-zA-Z0-9_-]/g,"_");
 
-          figma.ui.postMessage({
-            type:"frame-data", index:i,
-            safeId:safeId,
-            offsetX: Math.round(coords.x), // Clean top-left bound calculation
-            offsetY: Math.round(coords.y), // Clean top-left bound calculation
-            frameW:Math.round(node.width),
-            frameH:Math.round(node.height),
-            defs:parts.defs,
-            content:parts.content,
-            imageFiles:processed.imageFiles,
-            textMeta:processed.textMeta || [],
-            debugInfo:processed.debugInfo,
-            scaleFactor:frameScaleFactor,
-            frameWidth:Math.round(node.width),
-            frameHeight:Math.round(node.height)
-          });
+          // Affinity/IDML path: native scene-walker output (walkFrameElement, above) replaces the
+          // SVG-round-trip entirely -- no processNode()/exportAsync("SVG") call at all for this
+          // frame. Illustrator/JSX mode (the `else` branch) is completely untouched.
+          if (msg.exportTarget === "affinity") {
+            var elementTree = null;
+            try {
+              var pageOrigin = { x: node.absoluteTransform[0][2], y: node.absoluteTransform[1][2] };
+              elementTree = await walkFrameElement(node, pageOrigin, affinityFontMap);
+            } catch (eWalk) {
+              elementTree = null;
+            }
+            figma.ui.postMessage({
+              type: "frame-data", index: i,
+              safeId: safeId,
+              frameW: Math.round(node.width),
+              frameH: Math.round(node.height),
+              elementTree: elementTree,
+              scaleFactor: frameScaleFactor
+            });
+          } else {
+            var processed = await processNode(node, i, {
+              outlineText: msg.outlineText,
+              outlineStrokes: msg.outlineStrokes,
+              stripHidden: msg.stripHidden,
+              imageDpi: msg.imageDpi,
+              frameScaleFactor: frameScaleFactor,
+              tempPage: tempPage
+            });
+            var parts = extractSvgParts(processed.svgString);
 
-          processed = null;
+            figma.ui.postMessage({
+              type:"frame-data", index:i,
+              safeId:safeId,
+              offsetX: Math.round(coords.x), // Clean top-left bound calculation
+              offsetY: Math.round(coords.y), // Clean top-left bound calculation
+              frameW:Math.round(node.width),
+              frameH:Math.round(node.height),
+              defs:parts.defs,
+              content:parts.content,
+              imageFiles:processed.imageFiles,
+              textMeta:processed.textMeta || [],
+              debugInfo:processed.debugInfo,
+              scaleFactor:frameScaleFactor,
+              frameWidth:Math.round(node.width),
+              frameHeight:Math.round(node.height)
+            });
+
+            processed = null;
+          }
           await new Promise(function(r){setTimeout(r, 50);});
         }
         

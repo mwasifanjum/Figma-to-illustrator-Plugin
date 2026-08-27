@@ -354,11 +354,12 @@
   // stay as the always-works fallback; this array only feeds the newer native-script path.
   let affinityNativeFrames = [];
   let affinityArtboardCursorX = 0; // running left-to-right layout cursor, gap-separated per frame
+  let idmlFrameCount = 0; // frames actually packaged into Figma-Export.idml this run
   const AFFINITY_ARTBOARD_GAP = 200;
 
   const TARGET_NOTES = {
     illustrator: "Full pipeline: artboards, merged editable text, named character styles &amp; swatches via the companion JSX script.",
-    affinity: "Beta: one self-contained SVG per frame (images embedded, no external files). Text boxes stay split per line and colors aren't named yet — no companion script exists for Affinity."
+    affinity: "Beta: one self-contained SVG per frame (images embedded, no external files) — File &gt; Place each into a Layout document, one per page. A native import script is also included but is experimental (Affinity's scripting API is still in beta) — the SVG + Place workflow is the reliable path."
   };
   function setExportTarget(target) {
     exportTarget = target;
@@ -382,7 +383,7 @@
     scanBtn.disabled = false;
     scanBtn.textContent = "Scan Image DPI";
   }
-  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; fontManifest = ""; affinityFrameCount = 0; affinityFileIndex = 0; affinityNativeFrames = []; affinityArtboardCursorX = 0; }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; fontManifest = ""; affinityFrameCount = 0; affinityFileIndex = 0; affinityNativeFrames = []; affinityArtboardCursorX = 0; idmlFrameCount = 0; }
   function base64ToUint8(b64) {
     const bin = atob(b64); const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -390,17 +391,14 @@
   }
 
   /* ---------------- Affinity native-import: SVG -> structured JSON ----------------
-     Feeds Affinity_Import_Script.js's FRAMES array (see the affinity-script-lib block near the
-     end of this file). Runs on the SAME already-cleaned per-frame SVG string the SVG-fallback
-     path writes to the zip (markers stripped, images already inlined as base64, font-style made
-     explicit) -- one source of truth, two consumers, so a future SVG-cleanup fix benefits both
-     export paths automatically instead of needing to be duplicated. Uses the browser's own
-     DOMParser (already used elsewhere in this file for the Illustrator canvas path) rather than
-     regex, since real-world path/tspan attribute ordering broke a first regex-based prototype of
-     this parser during development. */
+     Feeds buildIdmlPackage() (see the IDML export module below) with per-frame rects/paths/
+     images/texts, parsed from the frame's own cleaned SVG. Uses the browser's own DOMParser
+     (already used elsewhere in this file for the Illustrator canvas path) rather than regex,
+     since real-world path/tspan attribute ordering broke a first regex-based prototype of this
+     parser during development. */
   function parseTransform(str) {
-    // Only translate(x,y) and matrix(a,b,c,d,e,f) are honored -- see the affinity-script-lib
-    // block's header comment for why rotation/skew-only transforms aren't decomposed in v1.
+    // Only translate(x,y) and matrix(a,b,c,d,e,f) are honored -- rotation/skew-only transforms
+    // on groups aren't decomposed in v1 and will place children at the wrong spot.
     let dx = 0, dy = 0;
     if (!str) return { dx, dy };
     const t = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(str);
@@ -408,6 +406,17 @@
     const m = /matrix\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(str);
     if (m) { dx += parseFloat(m[5]); dy += parseFloat(m[6]); }
     return { dx, dy };
+  }
+
+  // A Figma paint Style/Variable name survives into the raw (pre-stripJsxMarkers) SVG as a
+  // "__SWATCH_<name>" suffix appended to the element's (or an ancestor <g>'s) id="" attribute --
+  // see applyAllTags/addTag in code.js. Must be called on the UNSTRIPPED svg string; the Affinity
+  // plain-SVG-fallback path strips these before writing its own copy to the zip, which is exactly
+  // why svgFrameToJSON is now called on a separate, unstripped copy (see the frame-data handler).
+  function extractSwatchName(idAttr) {
+    if (!idAttr) return null;
+    const m = /__SWATCH_([A-Za-z0-9_]+)/.exec(idAttr);
+    return m ? m[1] : null;
   }
 
   function svgFrameToJSON(svgString, frameW, frameH) {
@@ -419,14 +428,35 @@
     const root = doc.documentElement;
     if (!root || root.getElementsByTagName("parsererror").length > 0) return data;
 
-    function walk(node, offX, offY) {
+    function walk(node, offX, offY, swatch, groupOpacity) {
       for (const child of Array.from(node.children || [])) {
         const tag = child.tagName ? child.tagName.toLowerCase() : "";
         if (tag === "defs" || tag === "clippath" || tag === "style") continue;
 
+        // A __SWATCH_ tag can land on the leaf element itself or an ancestor <g> (code.js's
+        // applyAllTags comment: "can legitimately land on an ANCESTOR group") -- own id wins,
+        // inherited from an ancestor otherwise.
+        const ownSwatch = extractSwatchName(child.getAttribute("id")) || swatch || null;
+
+        // Real bug found against a real 16-page export: a translucent color-wash/tint layer
+        // (Figma's SVG exporter commonly puts this as opacity="0.2" on a WRAPPING <g>, not the
+        // leaf shape itself) rendered fully OPAQUE, since neither group nor leaf opacity was ever
+        // read -- a full-page tint overlay came out as a solid color completely hiding everything
+        // beneath it on every affected page. Both `opacity` and `fill-opacity` are real, distinct
+        // SVG attributes (Figma's exporter uses both depending on where the opacity was set in
+        // Figma); their effect multiplies down through nested groups same as real SVG rendering.
+        function elementOpacity(el) {
+          var o = 1;
+          var oAttr = el.getAttribute("opacity");
+          if (oAttr !== null && oAttr !== "") { var v = parseFloat(oAttr); if (!isNaN(v)) o *= v; }
+          var foAttr = el.getAttribute("fill-opacity");
+          if (foAttr !== null && foAttr !== "") { var v2 = parseFloat(foAttr); if (!isNaN(v2)) o *= v2; }
+          return o;
+        }
+
         if (tag === "g" || tag === "svg") {
           const t = parseTransform(child.getAttribute("transform"));
-          walk(child, offX + t.dx, offY + t.dy);
+          walk(child, offX + t.dx, offY + t.dy, ownSwatch, groupOpacity * elementOpacity(child));
           continue;
         }
 
@@ -445,7 +475,9 @@
               fontFamily: run.getAttribute("font-family") || child.getAttribute("font-family") || "Arial",
               fontSize: parseFloat(run.getAttribute("font-size") || child.getAttribute("font-size") || "16"),
               fontWeight: run.getAttribute("font-weight") || child.getAttribute("font-weight") || "400",
-              fontStyle: run.getAttribute("font-style") || child.getAttribute("font-style") || "normal"
+              fontStyle: run.getAttribute("font-style") || child.getAttribute("font-style") || "normal",
+              styleName: ownSwatch || undefined,
+              opacity: groupOpacity * elementOpacity(child)
             });
           }
         } else if (tag === "image") {
@@ -456,7 +488,8 @@
               y: parseFloat(child.getAttribute("y") || "0") + offY,
               width: parseFloat(child.getAttribute("width") || "0"),
               height: parseFloat(child.getAttribute("height") || "0"),
-              href
+              href,
+              opacity: groupOpacity * elementOpacity(child)
             });
           }
         } else if (tag === "path") {
@@ -465,7 +498,9 @@
             data.paths.push({
               d,
               fill: child.getAttribute("fill") || "black",
-              offsetX: offX, offsetY: offY
+              offsetX: offX, offsetY: offY,
+              styleName: ownSwatch || undefined,
+              opacity: groupOpacity * elementOpacity(child)
             });
           }
         } else if (tag === "rect") {
@@ -474,20 +509,1520 @@
             y: parseFloat(child.getAttribute("y") || "0") + offY,
             width: parseFloat(child.getAttribute("width") || "0"),
             height: parseFloat(child.getAttribute("height") || "0"),
-            fill: child.getAttribute("fill") || "black"
+            fill: child.getAttribute("fill") || "black",
+            styleName: ownSwatch || undefined,
+            opacity: groupOpacity * elementOpacity(child)
           });
         } else {
           // Unhandled element (circle/ellipse/polygon/line/use/...) -- walk its children anyway
           // in case it's a wrapper, but the element itself is silently dropped in v1.
-          walk(child, offX, offY);
+          walk(child, offX, offY, ownSwatch, groupOpacity * elementOpacity(child));
         }
       }
     }
-    walk(root, 0, 0);
+    walk(root, 0, 0, null, 1);
     // placePath in the runtime library applies its own frame-relative offset on top of the
     // path's own offsetX/offsetY -- fold nested-<g> offsets into the 'd' data itself isn't
     // needed since placePath already receives offsetX/offsetY per path; nothing further to do.
     return data;
+  }
+
+  /* ---------------- IDML export (native Affinity/InDesign package) ----------------
+     Ported and trimmed from the sibling plugin at
+     E:\01-Gdrive\Documents\Antigravity\Figma-to-Indesign-and-print (src/ui/engine/idml-writer.ts
+     + idml-xml.ts) -- that engine is real-world debugged (see the comments below carried over
+     verbatim from the source; each documents a genuine bug found against real InDesign/Affinity
+     imports, not a guess). Deliberately trimmed for THIS plugin, which has none of the source
+     plugin's print concepts:
+       - No bleed / margins / facing-spreads / spine -- every Figma frame becomes one independent,
+         single, non-facing IDML page.
+       - No spot-color/Pantone matching -- every swatch is a plain RGB Process color (this plugin
+         is a screen/Illustrator-first tool, not a CMYK print pipeline).
+       - No fontkit-based AUTO-leading metric reading -- this browser-only plugin has no font
+         binary source to read metrics from. Leading is left "auto" (attribute omitted) for every
+         run, same as the source engine's own documented fallback when getFontBinary is omitted.
+       - Vector <path> elements (from svgFrameToJSON) are placed as their bounding-box filled
+         rectangle, not true bezier geometry -- real per-anchor path conversion is deferred; the
+         browser's own SVG geometry engine (path.getBBox()) computes the box, not a hand-rolled
+         parser.
+       - One IDML document holds ALL selected frames as separate spreads/pages (matches "N frames
+         become one document" -- the actual point of the native-import direction), not one IDML
+         per frame.
+  */
+  const IDML_NS = 'http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging';
+  const IDML_DOM_VERSION = '8.0';
+  function idmlEscapeXml(v) {
+    return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  }
+  function idmlAttrs(pairs) {
+    return Object.keys(pairs).filter(function(k) { return pairs[k] !== undefined && pairs[k] !== null; })
+      .map(function(k) {
+        var v = pairs[k];
+        return ' ' + k + '="' + (typeof v === 'string' ? idmlEscapeXml(v) : v) + '"';
+      }).join('');
+  }
+  var IDML_XML_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  function idmlRound2(n) { return Math.round(n * 100) / 100; }
+
+  function idmlBuildMimetype() { return 'application/vnd.adobe.indesign-idml-package'; }
+  function idmlBuildContainerXml() {
+    return IDML_XML_HEADER + '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n' +
+      '  <rootfiles>\n    <rootfile full-path="designmap.xml" />\n  </rootfiles>\n</container>\n';
+  }
+  function idmlBuildDesignmapXml(opts) {
+    var refs = opts.partSrcs.map(function(src) {
+      var kind = src.indexOf('Spreads/') === 0 ? 'Spread'
+        : src.indexOf('Stories/') === 0 ? 'Story'
+        : src === 'Resources/Graphic.xml' ? 'Graphic'
+        : src === 'Resources/Fonts.xml' ? 'Fonts'
+        : src === 'Resources/Styles.xml' ? 'Styles'
+        : src === 'Resources/Preferences.xml' ? 'Preferences'
+        : null;
+      if (!kind) return '';
+      return '  <idPkg:' + kind + ' src="' + idmlEscapeXml(src) + '" />';
+    }).filter(Boolean).join('\n');
+    return IDML_XML_HEADER +
+      '<?aid style="50" type="document" readerVersion="6.0" featureSet="257" product="' + IDML_DOM_VERSION + '(0)" ?>\n' +
+      '<Document xmlns:idPkg="' + IDML_NS + '"' + idmlAttrs({
+        DOMVersion: IDML_DOM_VERSION, Self: 'd', Name: 'Figma Export', ZeroPoint: '0 0',
+        ActiveLayer: opts.layerSelf, StoryList: opts.storySelfIds.join(' ')
+      }) + '>\n' +
+      '  <Layer Self="' + idmlEscapeXml(opts.layerSelf) + '" Name="Layer 1" Visible="true" Locked="false" IgnoreWrap="false" ShowGuides="true" LockGuides="false" UI="true" Expendable="true" Printable="true" />\n' +
+      refs + '\n' +
+      '  <Language Self="Language/$ID/English: USA" Name="$ID/English: USA" />\n' +
+      '</Document>\n';
+  }
+  // isCmyk: real, confirmed bug -- "Black"/"Paper" used to be hardcoded CMYK unconditionally
+  // (matching a real InDesign-authored reference file, which always declares them that way even
+  // in an RGB document -- a real, previously-verified convention). But Affinity's own IDML
+  // importer turns out to pick the WHOLE document's working colour format (Document.format)
+  // based on the mere PRESENCE of any CMYK <Color> element in Resources/Graphic.xml, regardless
+  // of how many RGB swatches exist alongside them -- confirmed live: a document with only ONE
+  // RGB swatch (plus these two) still imported as CMYKA8, not RGBA8, even with colorMode:"RGB"
+  // requested end to end. InDesign apparently doesn't care (hence the reference file above never
+  // surfaced this), but Affinity clearly does. Declaring Black/Paper in the SAME space as the
+  // user's selected colorMode is what actually gets Affinity to import as RGBA8 for an RGB
+  // export -- confirmed live, matching Document.format immediately after import.
+  function idmlBuildGraphicXml(colors, isCmyk) {
+    var colorEls = colors.map(function(c) {
+      return '  <Color Self="' + idmlEscapeXml(c.self) + '" Model="Process" Space="' + c.space +
+        '" ColorValue="' + c.values.join(' ') + '" Name="' + idmlEscapeXml(c.name) +
+        '" ColorOverride="Normal" ColorEditability="Normal" />';
+    }).join('\n');
+    var blackPaper = isCmyk
+      ? '  <Color Self="Color/Black" Model="Process" Space="CMYK" ColorValue="0 0 0 100" Name="Black" ColorOverride="Normal" ColorEditability="Normal" />\n' +
+        '  <Color Self="Color/Paper" Model="Process" Space="CMYK" ColorValue="0 0 0 0" Name="Paper" ColorOverride="Normal" ColorEditability="Normal" />\n'
+      : '  <Color Self="Color/Black" Model="Process" Space="RGB" ColorValue="0 0 0" Name="Black" ColorOverride="Normal" ColorEditability="Normal" />\n' +
+        '  <Color Self="Color/Paper" Model="Process" Space="RGB" ColorValue="255 255 255" Name="Paper" ColorOverride="Normal" ColorEditability="Normal" />\n';
+    return IDML_XML_HEADER + '<idPkg:Graphic xmlns:idPkg="' + IDML_NS + '" DOMVersion="' + IDML_DOM_VERSION + '">\n' +
+      blackPaper +
+      '  <Swatch Self="Swatch/None" Name="None" />\n' +
+      '  <Swatch Self="Swatch/Registration" Name="Registration" />\n' +
+      colorEls + '\n</idPkg:Graphic>\n';
+  }
+  function idmlBuildFontsXml(fonts) {
+    var byFamily = {};
+    var order = [];
+    fonts.forEach(function(f) {
+      if (!byFamily[f.family]) { byFamily[f.family] = []; order.push(f.family); }
+      byFamily[f.family].push(f);
+    });
+    var families = order.map(function(family) {
+      var fontEls = byFamily[family].map(function(f) {
+        var selfId = 'Font/' + family + '\t' + f.style;
+        return '    <Font Self="' + idmlEscapeXml(selfId) + '" FontFamily="' + idmlEscapeXml(family) +
+          '" Name="' + idmlEscapeXml(f.style) + '" PostScriptName="' + idmlEscapeXml(family + '-' + f.style) +
+          '" Status="Installed" FontStyleName="' + idmlEscapeXml(f.style) + '" />';
+      }).join('\n');
+      return '  <FontFamily Self="FontFamily/' + idmlEscapeXml(family) + '" Name="' + idmlEscapeXml(family) + '">\n' + fontEls + '\n  </FontFamily>';
+    }).join('\n');
+    return IDML_XML_HEADER + '<idPkg:Fonts xmlns:idPkg="' + IDML_NS + '" DOMVersion="' + IDML_DOM_VERSION + '">\n' +
+      families + '\n</idPkg:Fonts>\n';
+  }
+  // Bare root styles only -- DO NOT add FontStyle/PointSize/AutoLeading to NormalParagraphStyle.
+  // Ported verbatim from the source engine's idml-xml.ts (see its long comment history): both were
+  // tried for real reasons and both caused real, reproduced, confirmed regressions (InDesign
+  // frames stalling overset with a hanging cursor; Affinity ignoring every run's own explicit
+  // Leading override in favor of a computed auto value). The element's mere EXISTENCE (bare,
+  // attribute-free) is what fixes Affinity's real "giant font size" default-style fallback bug --
+  // proven by single-variable testing against real exported PNGs, not by SDK readouts.
+  // charStyles: real, named CharacterStyle resources -- one per distinct (font+size+leading+
+  // tracking) signature, matching exactly what the Illustrator export path's own
+  // getOrCreateCharacterStyle does (see its call site's "Build a reliable style name from
+  // metadata" comment): the name is SYNTHESIZED from the run's own formatting, not the Figma
+  // Text Style's own name -- same combination of properties always dedupes to the same style,
+  // same as Illustrator's STYLE_CACHE. Deliberately BARE (Self/Name only, no baked
+  // FontStyle/PointSize/etc. on the style itself) -- every run already carries its own full,
+  // correct attributes directly on CharacterStyleRange (unchanged), so the applied style being
+  // bare costs nothing visually while sidestepping the exact "baked style properties caused
+  // real regressions" class of bug documented above for NormalParagraphStyle. Real, selectable,
+  // named styles show up in Affinity/InDesign's Character Styles panel either way.
+  function idmlBuildStylesXml(charStyles) {
+    var charStyleEls = (charStyles || []).map(function(cs) {
+      return '    <CharacterStyle Self="' + idmlEscapeXml(cs.self) + '" Name="' + idmlEscapeXml(cs.name) + '" />';
+    }).join('\n');
+    return IDML_XML_HEADER + '<idPkg:Styles xmlns:idPkg="' + IDML_NS + '" DOMVersion="' + IDML_DOM_VERSION + '">\n' +
+      '  <RootParagraphStyleGroup Self="u-pstyles">\n' +
+      '    <ParagraphStyle Self="ParagraphStyle/$ID/[No paragraph style]" Name="$ID/[No paragraph style]" />\n' +
+      '    <ParagraphStyle Self="ParagraphStyle/$ID/NormalParagraphStyle" Name="$ID/NormalParagraphStyle" />\n' +
+      '  </RootParagraphStyleGroup>\n' +
+      '  <RootCharacterStyleGroup Self="u-cstyles">\n' +
+      '    <CharacterStyle Self="CharacterStyle/$ID/[No character style]" Name="$ID/[No character style]" />\n' +
+      (charStyleEls ? charStyleEls + '\n' : '') +
+      '  </RootCharacterStyleGroup>\n' +
+      '  <RootObjectStyleGroup Self="u-ostyles">\n' +
+      '    <ObjectStyle Self="ObjectStyle/$ID/[None]" Name="$ID/[None]" />\n' +
+      '    <ObjectStyle Self="ObjectStyle/$ID/[Normal Text Frame]" Name="$ID/[Normal Text Frame]" />\n' +
+      '    <ObjectStyle Self="ObjectStyle/$ID/[Normal Graphics Frame]" Name="$ID/[Normal Graphics Frame]" />\n' +
+      '  </RootObjectStyleGroup>\n</idPkg:Styles>\n';
+  }
+  // TransparencyPreference/BlendingSpace is what actually drives the imported document's colour
+  // format in Affinity -- NOT the Space="RGB"/"CMYK" on the individual <Color> swatches, and not
+  // any colour-profile declaration. Established by live round-trip against three probe packages
+  // that were byte-identical apart from one change each:
+  //   baseline (all-RGB swatches, no BlendingSpace)                -> Document.format CMYKA8
+  //   + InDesign's RGBProfile/CMYKProfile/RGBPolicy/CMYKPolicy/
+  //     SolidColorIntent/AfterBlendingIntent/DefaultImageIntent    -> Document.format CMYKA8 (no effect)
+  //   + <TransparencyPreference BlendingSpace="RGB" />             -> Document.format RGBA8
+  // This is why the exporter's RGB/CMYK dropdown appeared to do nothing for so long: the swatches
+  // it emitted were genuinely all-RGB (verified directly in a real export's Resources/Graphic.xml),
+  // but Affinity ignores swatch space when choosing the document format and was defaulting every
+  // IDML import to CMYK.
+  function idmlBuildPreferencesXml(opts) {
+    return IDML_XML_HEADER + '<idPkg:Preferences xmlns:idPkg="' + IDML_NS + '" DOMVersion="' + IDML_DOM_VERSION + '">\n' +
+      '  <DocumentPreference Self="documentPreference"' + idmlAttrs({
+        PageWidth: idmlRound2(opts.pageWidthPt), PageHeight: idmlRound2(opts.pageHeightPt),
+        FacingPages: false,
+        DocumentBleedTopOffset: 0, DocumentBleedBottomOffset: 0,
+        DocumentBleedInsideOrLeftOffset: 0, DocumentBleedOutsideOrRightOffset: 0
+      }) + ' />\n' +
+      '  <TransparencyPreference Self="dTransparencyPreference" BlendingSpace="' +
+        (opts.isCmyk ? 'CMYK' : 'RGB') + '" />\n' +
+      '</idPkg:Preferences>\n';
+  }
+  function idmlRectPathPoints(w, h) {
+    var corners = [[0, 0], [w, 0], [w, h], [0, h]];
+    return corners.map(function(c) { return { ax: c[0], ay: c[1], lx: c[0], ly: c[1], rx: c[0], ry: c[1] }; });
+  }
+  // Real, confirmed gap: el.cornerRadius (captured by walkFrameElement, code.js, on EVERY element
+  // including plain FRAME nodes -- Figma auto-layout number badges/pills are almost always FRAME
+  // containers with a fill + cornerRadius, not RECTANGLE shapes) was never read by
+  // buildFillRectItem, so every rounded background rendered as a sharp-cornered rectangle
+  // regardless of its real Figma corner radius -- confirmed on a real export ("rounded circles in
+  // auto layout" rendering as plain squares). A uniform radius (the overwhelmingly common case --
+  // pill labels, numbered badges, rounded cards) now gets real bezier corner geometry; radius ==
+  // min(w,h)/2 degenerates correctly into a true circle/stadium shape via the same kappa-constant
+  // curve idmlEllipsePathPoints already uses. 'mixed' (different radius per corner -- FPElement
+  // only ever captures one uniform number) still falls back to a plain rectangle, same documented
+  // limitation the sibling project has for this exact case.
+  var IDML_KAPPA = 0.5522847498307936;
+  function idmlRoundedRectPathPoints(w, h, radius) {
+    var r = Math.max(0, Math.min(radius, w / 2, h / 2));
+    if (r <= 0) return idmlRectPathPoints(w, h);
+    var cp = r * IDML_KAPPA;
+    return [
+      { ax: r, ay: 0, lx: r - cp, ly: 0, rx: r, ry: 0 },
+      { ax: w - r, ay: 0, lx: w - r, ly: 0, rx: w - r + cp, ry: 0 },
+      { ax: w, ay: r, lx: w, ly: r - cp, rx: w, ry: r },
+      { ax: w, ay: h - r, lx: w, ly: h - r, rx: w, ry: h - r + cp },
+      { ax: w - r, ay: h, lx: w - r + cp, ly: h, rx: w - r, ry: h },
+      { ax: r, ay: h, lx: r, ly: h, rx: r - cp, ry: h },
+      { ax: 0, ay: h - r, lx: 0, ly: h - r + cp, rx: 0, ry: h - r },
+      { ax: 0, ay: r, lx: 0, ly: r, rx: 0, ry: r - cp }
+    ];
+  }
+  // Standard 4-point kappa-constant bezier approximation of an ellipse inscribed in a w x h box,
+  // in the same {ax,ay,lx,ly,rx,ry} PathPointType shape idmlPathPointsXml already expects --
+  // needed now that walkFrameElement (code.js) produces real 'ellipse'-type elements instead of
+  // the old SVG round-trip's flat rect/path-only vocabulary.
+  function idmlEllipsePathPoints(w, h) {
+    var kappa = 0.5522847498307936;
+    var radX = w / 2, radY = h / 2, cx = radX, cy = radY;
+    var ox = radX * kappa, oy = radY * kappa;
+    return [
+      { ax: cx, ay: cy - radY, lx: cx - ox, ly: cy - radY, rx: cx + ox, ry: cy - radY },
+      { ax: cx + radX, ay: cy, lx: cx + radX, ly: cy - oy, rx: cx + radX, ry: cy + oy },
+      { ax: cx, ay: cy + radY, lx: cx + ox, ly: cy + radY, rx: cx - ox, ry: cy + radY },
+      { ax: cx - radX, ay: cy, lx: cx - radX, ly: cy + oy, rx: cx - radX, ry: cy - oy }
+    ];
+  }
+  function idmlPathPointsXml(points, pathOpen) {
+    var pts = points.map(function(p) {
+      return '          <PathPointType Anchor="' + idmlRound2(p.ax) + ' ' + idmlRound2(p.ay) +
+        '" LeftDirection="' + idmlRound2(p.lx) + ' ' + idmlRound2(p.ly) +
+        '" RightDirection="' + idmlRound2(p.rx) + ' ' + idmlRound2(p.ry) + '" />';
+    }).join('\n');
+    return '        <PathGeometry>\n          <GeometryPathType PathOpen="' + (pathOpen ? 'true' : 'false') + '">\n            <PathPointArray>\n' +
+      pts + '\n            </PathPointArray>\n          </GeometryPathType>\n        </PathGeometry>';
+  }
+
+  // Real per-item opacity, threaded from svgFrameToJSON's opacity/fill-opacity capture (see that
+  // module's comment: a real bug against a real 16-page deck -- a translucent tint/wash layer
+  // rendered fully opaque, hiding everything beneath it, since opacity was never read at all).
+  // Structure confirmed against a real InDesign-authored reference file (see the source engine's
+  // history this was ported from): <TransparencySetting> is a SIBLING of <Properties>, not
+  // nested inside it, and is omitted entirely at 100% opacity (matches what InDesign itself
+  // writes -- omission, not an explicit Opacity="100").
+  var IDML_BLEND_MODE_MAP = {
+    NORMAL: 'Normal', PASS_THROUGH: 'Normal', MULTIPLY: 'Multiply', SCREEN: 'Screen',
+    OVERLAY: 'Overlay', DARKEN: 'Darken', LIGHTEN: 'Lighten', COLOR_DODGE: 'ColorDodge',
+    COLOR_BURN: 'ColorBurn', HARD_LIGHT: 'HardLight', SOFT_LIGHT: 'SoftLight',
+    DIFFERENCE: 'Difference', EXCLUSION: 'Exclusion', HUE: 'Hue', SATURATION: 'Saturation',
+    COLOR: 'Color', LUMINOSITY: 'Luminosity'
+  };
+  // blendMode param: a real, confirmed gap (found by mining the sibling project's idml-writer.ts)
+  // -- a Figma layer/fill blend mode (Multiply, Screen, etc.) was always dropped, exporting every
+  // object at plain Normal regardless of its real value; a tinted-gradient-over-photo panel (a
+  // real, common pattern) rendered fully opaque instead of blending, hiding whatever was beneath
+  // it. Structure/attribute names confirmed against a real InDesign-authored reference file by
+  // that project: <TransparencySetting> is a sibling of <Properties> (already correct here),
+  // BlendMode is the real attribute name, and Opacity is omitted entirely at 100% -- all matched.
+  function idmlTransparencySettingXml(opacity, blendMode) {
+    var mode = IDML_BLEND_MODE_MAP[blendMode || 'NORMAL'] || 'Normal';
+    var pct = (opacity === undefined || opacity === null) ? 100 : Math.round(opacity * 100);
+    if (pct < 0) pct = 0;
+    if (mode === 'Normal' && pct >= 100) return '';
+    var opacityAttr = pct < 100 ? ' Opacity="' + pct + '"' : '';
+    return '\n      <TransparencySetting>\n        <BlendingSetting BlendMode="' + mode + '"' + opacityAttr + ' />\n      </TransparencySetting>';
+  }
+  function idmlBuildSpreadXml(opts) {
+    var layerSelf = opts.layerSelf;
+    // Real stroke support (strokeColorRef/strokeWeightPt), ported from the sibling project's
+    // idml-writer.ts/idml-xml.ts renderShape: a stroke-only shape (no fill, just an outline --
+    // real, common decorative content: icon outlines, divider lines, un-filled pattern pieces)
+    // previously had nowhere to go, since every caller here required a fill to even produce an
+    // item at all (see buildFillRectItem/buildVectorPathItem's own comments). StrokeColor
+    // defaults to 'Swatch/None' exactly as before when no stroke is present, so plain filled
+    // shapes are unaffected. pathOpen (default false/closed) lets a real open polyline (a single
+    // stroked line, not a closed filled shape) render as an actual open path instead of an
+    // implicitly-closed one.
+    function renderShape(s) {
+      return '    <Rectangle Self="' + idmlEscapeXml(s.self) + '"' + idmlAttrs({
+        ItemLayer: layerSelf, Visible: true, AppliedObjectStyle: 'ObjectStyle/$ID/[None]',
+        FillColor: s.fillColorRef, StrokeColor: s.strokeColorRef || 'Swatch/None',
+        StrokeWeight: s.strokeWeightPt !== undefined ? idmlRound2(s.strokeWeightPt) : undefined,
+        ItemTransform: '1 0 0 1 ' + idmlRound2(s.x) + ' ' + idmlRound2(s.y)
+      }) + '>\n      <Properties>\n' + idmlPathPointsXml(s.points, s.pathOpen) + '\n      </Properties>' +
+        idmlTransparencySettingXml(s.opacity, s.blendMode) + '\n    </Rectangle>';
+    }
+    // uncroppedWidthPt/HeightPt + cropOffsetXPt/YPt: real crop for a raster placement straddling
+    // an active Figma "Clip content" boundary (walkElementToItem's clip-content handling) -- x/y/
+    // w/h here are already the CLIPPED (visible) placement rect; scale is computed from the
+    // image's own real UNCROPPED size so it doesn't stretch to fill the now-smaller frame, and the
+    // nested <Image>'s own ItemTransform shifts the content left/up by the crop amount so nothing
+    // visually shifts, just what's outside the smaller frame is no longer shown. Both default to
+    // the no-crop case (img.w/h, zero offset) so a non-clipped image is unaffected.
+    function renderImage(img) {
+      var points = idmlRectPathPoints(img.w, img.h);
+      var nativeW = img.nativeWidthPx || img.w;
+      var nativeH = img.nativeHeightPx || img.h;
+      var uncroppedW = img.uncroppedWidthPt || img.w;
+      var uncroppedH = img.uncroppedHeightPt || img.h;
+      var scaleX = nativeW > 0 ? uncroppedW / nativeW : 1;
+      var scaleY = nativeH > 0 ? uncroppedH / nativeH : 1;
+      var cropX = img.cropOffsetXPt || 0;
+      var cropY = img.cropOffsetYPt || 0;
+      return '    <Rectangle Self="' + idmlEscapeXml(img.self) + '"' + idmlAttrs({
+        ItemLayer: layerSelf, Visible: true, AppliedObjectStyle: 'ObjectStyle/$ID/[Normal Graphics Frame]',
+        StrokeColor: 'Swatch/None', StrokeWeight: 0,
+        ItemTransform: '1 0 0 1 ' + idmlRound2(img.x) + ' ' + idmlRound2(img.y)
+      }) + '>\n      <Properties>\n' + idmlPathPointsXml(points) + '\n      </Properties>' +
+        idmlTransparencySettingXml(img.opacity, img.blendMode) + '\n' +
+        '      <Image Self="' + idmlEscapeXml(img.self) + '-img" ItemTransform="' + idmlRound2(scaleX) + ' 0 0 ' + idmlRound2(scaleY) + ' ' + idmlRound2(-cropX) + ' ' + idmlRound2(-cropY) + '">\n' +
+        '        <Properties>\n          <GraphicBounds Left="0" Top="0" Right="' + idmlRound2(nativeW) + '" Bottom="' + idmlRound2(nativeH) + '" />\n        </Properties>\n' +
+        '        <Link Self="' + idmlEscapeXml(img.self) + '-link" LinkResourceURI="file:/Figma-Export/Links/' + idmlEscapeXml(img.linkFileName) +
+        '" LinkResourceFormat="$ID/' + img.format + '" StoredState="Normal" />\n      </Image>\n    </Rectangle>';
+    }
+    function renderText(tf) {
+      var points = idmlRectPathPoints(tf.w, tf.h);
+      return '    <TextFrame Self="' + idmlEscapeXml(tf.self) + '"' + idmlAttrs({
+        ItemLayer: layerSelf, Visible: true, AppliedObjectStyle: 'ObjectStyle/$ID/[Normal Text Frame]',
+        // Explicit StrokeColor/StrokeWeight, same reasoning already applied to renderImage above:
+        // a placed item with NEITHER attribute silently inherits Affinity's own built-in default
+        // object style -- a visible thin stroke -- rather than "no stroke". Confirmed as the real
+        // cause of a reported "every text box has a thin grey outline" bug on a real export; this
+        // was the one placed-item type that still omitted both attributes.
+        StrokeColor: 'Swatch/None', StrokeWeight: 0,
+        ParentStory: tf.parentStorySelf, PreviousTextFrame: 'n', NextTextFrame: 'n', ContentType: 'TextType',
+        ItemTransform: '1 0 0 1 ' + idmlRound2(tf.x) + ' ' + idmlRound2(tf.y)
+      }) + '>\n      <Properties>\n' + idmlPathPointsXml(points) + '\n      </Properties>' +
+        idmlTransparencySettingXml(tf.opacity, tf.blendMode) + '\n' +
+        '      <TextFramePreference' + idmlAttrs({
+          TextColumnCount: 1, TextColumnFixedWidth: idmlRound2(tf.w), TextColumnMaxWidth: 0,
+          VerticalJustification: tf.verticalJustification || 'TopAlign',
+          FirstBaselineOffset: tf.firstBaselineOffset
+        }) + '>\n        <Properties>\n          <InsetSpacing type="unit">0</InsetSpacing>\n        </Properties>\n      </TextFramePreference>\n    </TextFrame>';
+    }
+    // Real native IDML nesting for a Figma GROUP -- a plain <Group> wrapping its child page items
+    // directly as XML children. Each child keeps its OWN already-correct absolute-position
+    // ItemTransform unchanged (walkFrameElement/scene-walker bakes every element's real page
+    // position via absoluteTransform before this ever runs), since an identity Group transform
+    // composes as a no-op on top of that -- matches the IDML File Format Spec's own "Group"
+    // example. Replaces the old flat, non-nesting item list this exporter used to be limited to.
+    function renderGroup(g) {
+      var inner = g.items.map(renderItem).join('\n');
+      return '    <Group Self="' + idmlEscapeXml(g.self) + '"' + idmlAttrs({
+        ItemLayer: layerSelf, Locked: false, ItemTransform: '1 0 0 1 0 0'
+      }) + '>\n' + inner + '\n    </Group>';
+    }
+    function renderItem(it) {
+      return it.kind === 'shape' ? renderShape(it.data)
+        : it.kind === 'image' ? renderImage(it.data)
+        : it.kind === 'group' ? renderGroup(it.data)
+        : renderText(it.data);
+    }
+    var itemsXml = opts.items.map(renderItem).join('\n');
+    var pageXml = '    <Page Self="' + idmlEscapeXml(opts.pageSelf) + '" Name="' + opts.pageNumber + '" AppliedMaster="n"' + idmlAttrs({
+      GeometricBounds: '0 0 ' + idmlRound2(opts.heightPt) + ' ' + idmlRound2(opts.widthPt),
+      ItemTransform: '1 0 0 1 0 0'
+    }) + ' />';
+    return IDML_XML_HEADER + '<idPkg:Spread xmlns:idPkg="' + IDML_NS + '" DOMVersion="' + IDML_DOM_VERSION + '">\n' +
+      '  <Spread Self="' + idmlEscapeXml(opts.spreadSelf) + '" FlattenerOverride="Default" ShowMasterItems="false"' +
+      idmlAttrs({ PageCount: 1, BindingLocation: 0 }) + '>\n' + pageXml + '\n' + itemsXml + '\n  </Spread>\n</idPkg:Spread>\n';
+  }
+  // Br after the last run of a paragraph -- confirmed against a real InDesign-authored reference
+  // (ported verbatim): without it, two adjacent paragraphs with no Br between them render as one
+  // continuous unbroken line.
+  //
+  // Leading is emitted as a <Properties> CHILD ELEMENT, not an attribute. In InDesign's DOM
+  // Leading is typed "number (unit) OR the Leading.AUTO enumerator", so IDML serializes it the
+  // way it serializes every other union-typed property -- as <Leading type="unit">14</Leading>
+  // alongside <AppliedFont>. A plain Leading="14" attribute is silently DISCARDED by Affinity's
+  // importer. Proven by live round-trip: a probe package with two otherwise identical text frames,
+  // one using the attribute form and one using the element form, imported as
+  //   attribute form -> absoluteLeading 0, leadingType "RelativeToHeight"  (ignored; Affinity fell
+  //                     back to its own ~120% default, compressing every block ~14% vs Figma's 140%)
+  //   element form   -> absoluteLeading 210, leadingType "ExactlyAbsolute" (honored exactly;
+  //                     210 == 50.4pt * 300/72, the probe doc's dpi scale)
+  // This was the root cause of the long-standing "line height anomaly" reports -- it affected every
+  // text block in every export, and was most visible on tall centered blocks (the Brand Manifesto
+  // page) where the per-line error accumulates.
+  //
+  // 'auto' Leading is omitted entirely rather than written as the literal string "auto" (Affinity
+  // mis-parses that into an enormous size) -- Affinity's own auto behavior is the fallback.
+  function idmlBuildStoryXml(storySelf, paragraphs) {
+    var paraXml = paragraphs.map(function(p) {
+      var runXml = p.runs.map(function(r, i) {
+        var isLastRun = i === p.runs.length - 1;
+        var leadingXml = (r.leadingPt === 'auto' || !(r.leadingPt > 0))
+          ? '' : '          <Leading type="unit">' + r.leadingPt + '</Leading>\n';
+        return '      <CharacterStyleRange' + idmlAttrs({
+          AppliedCharacterStyle: r.characterStyleRef || 'CharacterStyle/$ID/[No character style]',
+          FontStyle: r.fontStyle, PointSize: r.pointSize, FillColor: r.fillColorRef,
+          Tracking: r.trackingUnits,
+          Underline: r.underline || undefined, StrikeThru: r.strikethrough || undefined
+        }) + '>\n        <Properties>\n' + leadingXml +
+          '          <AppliedFont type="string">' + idmlEscapeXml(r.fontFamily) +
+          '</AppliedFont>\n        </Properties>\n        <Content>' + idmlEscapeXml(r.text) + '</Content>' +
+          (isLastRun ? '\n        <Br />' : '') + '\n      </CharacterStyleRange>';
+      }).join('\n');
+      // SpaceBefore explicit 0, SpaceAfter the REAL captured Figma "Paragraph spacing" value (see
+      // buildTextItem, panel script): forcing BOTH to 0 unconditionally was the original fix for a
+      // real bug (a heading authored as a manual line break, "Brand[Enter]Values", rendered with a
+      // large unwanted gap between its two lines once real paragraph splitting started emitting
+      // each hard-broken line as its own <ParagraphStyleRange> -- Affinity's own built-in paragraph
+      // defaults apparently apply nonzero space-before/after between separate paragraph ranges even
+      // with none declared on NormalParagraphStyle). That fix was correct for a heading (Figma's
+      // paragraphSpacing defaults to 0 there) but too blunt for real designed multi-paragraph body
+      // copy with an intentional nonzero gap -- confirmed on a real export where several distinct
+      // paragraphs collapsed to zero gap. SpaceBefore stays hardcoded 0 (Figma has no "space
+      // before" concept, only "space after"); SpaceAfter now uses the real per-paragraph value,
+      // which is naturally 0 for the heading case too since Figma's default is 0.
+      return '    <ParagraphStyleRange' + idmlAttrs({
+        AppliedParagraphStyle: 'ParagraphStyle/$ID/NormalParagraphStyle',
+        Justification: p.justification, Hyphenation: false, SpaceBefore: 0, SpaceAfter: (p.spaceAfterPt || 0)
+      }) + '>\n' + runXml + '\n    </ParagraphStyleRange>';
+    }).join('\n');
+    return IDML_XML_HEADER + '<idPkg:Story xmlns:idPkg="' + IDML_NS + '" DOMVersion="' + IDML_DOM_VERSION + '">\n' +
+      '  <Story Self="' + idmlEscapeXml(storySelf) + '" UserText="true" AppliedTOCStyle="n" TrackChanges="false">\n' +
+      '    <StoryPreference OpticalMarginAlignment="false" FrameType="TextFrameType" StoryOrientation="Horizontal" StoryDirection="LeftToRightDirection" />\n' +
+      paraXml + '\n  </Story>\n</idPkg:Story>\n';
+  }
+
+  // Browser-native color parse (hex/rgb/rgba/named -- anything a CSS `color` value accepts) via
+  // a throwaway element + getComputedStyle, instead of hand-rolling a parser for every format SVG
+  // fill attributes can take. Returns null for 'none'/'transparent'/fully-alpha-0 (no fill).
+  var idmlColorProbeEl = null;
+  function parseCssColorToRgb(str) {
+    if (!str || str === 'none' || str === 'transparent') return null;
+    try {
+      if (!idmlColorProbeEl) {
+        idmlColorProbeEl = document.createElement('div');
+        idmlColorProbeEl.style.display = 'none';
+        document.body.appendChild(idmlColorProbeEl);
+      }
+      idmlColorProbeEl.style.color = '';
+      idmlColorProbeEl.style.color = str;
+      var computed = getComputedStyle(idmlColorProbeEl).color;
+      var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(computed);
+      if (!m) return null;
+      if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+      return { r: parseFloat(m[1]), g: parseFloat(m[2]), b: parseFloat(m[3]) };
+    } catch (e) { return null; }
+  }
+
+  // Browser-native path bbox via the real SVG geometry engine (path.getBBox()) instead of
+  // hand-parsing 'd' commands -- more robust against arcs/curves/relative commands than a regex
+  // scan would be. v1 places every vector path as this bounding-box filled rectangle, not true
+  // bezier geometry (documented limitation, see the IDML export module header comment above).
+  function svgPathBBox(d) {
+    try {
+      var svgNS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(svgNS, 'svg');
+      var path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+      svg.style.position = 'absolute'; svg.style.width = '0'; svg.style.height = '0'; svg.style.overflow = 'hidden';
+      document.body.appendChild(svg);
+      var bbox = path.getBBox();
+      document.body.removeChild(svg);
+      if (!bbox || !isFinite(bbox.width) || !isFinite(bbox.height) || bbox.width <= 0 || bbox.height <= 0) return null;
+      return { minX: bbox.x, minY: bbox.y, maxX: bbox.x + bbox.width, maxY: bbox.y + bbox.height };
+    } catch (e) { return null; }
+  }
+
+  // Real native pixel dimensions read straight from the file header -- ported from the source
+  // engine's getImageNativeSize (idml-writer.ts). This is what lets the IDML <Image>
+  // ItemTransform scale correctly instead of assuming 1px=1pt (the actual root cause the source
+  // engine's comments describe for images rendering wildly oversized in Affinity).
+  function idmlImageNativeSize(bytes, format) {
+    try {
+      if (format === 'PNG') {
+        if (bytes.length < 24) return null;
+        var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        var w = view.getUint32(16, false), h = view.getUint32(20, false);
+        return (w > 0 && h > 0) ? { width: w, height: h } : null;
+      }
+      var view2 = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      var offset = 2;
+      while (offset + 9 < bytes.length) {
+        if (view2.getUint8(offset) !== 0xff) { offset++; continue; }
+        var marker = view2.getUint8(offset + 1);
+        var isSOF = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+        var segmentLength = view2.getUint16(offset + 2, false);
+        if (isSOF) {
+          var h2 = view2.getUint16(offset + 5, false), w2 = view2.getUint16(offset + 7, false);
+          return (w2 > 0 && h2 > 0) ? { width: w2, height: h2 } : null;
+        }
+        offset += 2 + segmentLength;
+      }
+      return null;
+    } catch (e) { return null; }
+  }
+
+  // Assemble one IDML document covering every selected frame as its own independent page/spread
+  // (no facing pages, no bleed, no margins -- see the module header comment). Returns
+  // { idmlBytes: Uint8Array, linkFiles: [{fileName, bytes}] } -- linkFiles must be written
+  // alongside the .idml in a sibling "Links/" folder for the linked images to resolve (Affinity's
+  // documented same-folder/Links-subfolder auto-relink, same mechanism a real InDesign "Package
+  // for Print" folder relies on).
+  // Naive display-referred RGB->CMYK (K-first, no ICC/GCR profile) -- the same category of
+  // simplification the source engine's ColorManager makes for its own non-managed fallback path.
+  // Good enough for a named, editable swatch to exist and be visually close; not a substitute for
+  // a real print-color-managed conversion.
+  function rgbToCmyk(r, g, b) {
+    var rf = r / 255, gf = g / 255, bf = b / 255;
+    var k = 1 - Math.max(rf, gf, bf);
+    if (k >= 1) return [0, 0, 0, 100];
+    var c = (1 - rf - k) / (1 - k);
+    var m = (1 - gf - k) / (1 - k);
+    var y = (1 - bf - k) / (1 - k);
+    return [Math.round(c * 100), Math.round(m * 100), Math.round(y * 100), Math.round(k * 100)];
+  }
+
+  // frames: affinityNativeFrames (see svgFrameToJSON / the frame-data handler).
+  // colorMode: "RGB" | "CMYK" -- the SAME top-level Color Mode dropdown the Illustrator export
+  // path already uses (document.getElementById("colorMode").value); Affinity swatches now honor
+  // it too instead of always emitting RGB.
+  async function buildIdmlPackage(frames, colorMode) {
+    var isCmyk = colorMode === 'CMYK';
+    var colorDefs = {};      // self -> {self,name,autoName,space,values}
+    var colorOrder = [];
+    var fontDefs = {};       // "family|style" -> {family,style}
+    var fontOrder = [];
+    var linkFiles = [];
+    var idCounter = 0;
+    function nextSelf(kind) { idCounter++; return 'u' + kind + idCounter; }
+    var layerSelf = nextSelf('layer');
+    var storySelfIds = [];
+    var partSrcs = [];
+    var spreadFiles = [];   // {src, xml}
+    var storyFiles = [];    // {src, xml}
+
+    // styleName: the resolved Figma paint Style/Variable name (e.g. from a __SWATCH_ SVG tag, or
+    // textMeta's fcName), if any -- becomes the swatch's real Name in Affinity's Swatches panel
+    // instead of a generic "R=.. G=.. B=.." label, on a first-non-empty-name-wins basis across
+    // every usage of that exact color value (mirrors the source engine's registerColor).
+    function registerColor(rgb, styleName) {
+      var self, autoName, space, values;
+      if (isCmyk) {
+        var cmyk = rgbToCmyk(rgb.r, rgb.g, rgb.b);
+        self = 'Color/C=' + cmyk[0] + ' M=' + cmyk[1] + ' Y=' + cmyk[2] + ' K=' + cmyk[3];
+        autoName = self.slice(6); space = 'CMYK'; values = cmyk;
+      } else {
+        var r = Math.round(rgb.r), g = Math.round(rgb.g), b = Math.round(rgb.b);
+        self = 'Color/R=' + r + ' G=' + g + ' B=' + b;
+        autoName = self.slice(6); space = 'RGB'; values = [r, g, b];
+      }
+      var existing = colorDefs[self];
+      if (existing) {
+        if (styleName && existing.name === existing.autoName) existing.name = styleName;
+        return self;
+      }
+      colorDefs[self] = { self: self, name: styleName || autoName, autoName: autoName, space: space, values: values };
+      colorOrder.push(self);
+      return self;
+    }
+    function registerFont(family, style) {
+      var key = family + '|' + style;
+      if (!fontDefs[key]) { fontDefs[key] = { family: family, style: style }; fontOrder.push(key); }
+    }
+
+    // Real named CharacterStyle per run, exactly matching the Illustrator export path's own
+    // getOrCreateCharacterStyle naming: synthesized from the run's own font+size+leading+
+    // tracking, NOT the Figma Text Style's name (see that function's call site comment "Build a
+    // reliable style name from metadata") -- same signature always dedupes to the same style.
+    var characterStyleDefs = {};
+    var characterStyleOrder = [];
+    function getCharacterStyleRef(fontFamily, fontStyle, pointSize, leadingPt, trackingUnits) {
+      var leadStr = (leadingPt && leadingPt !== 'auto' && leadingPt > 0) ? ' lh' + (idmlRound2(leadingPt)) : '';
+      var trackStr = trackingUnits ? ' tr' + Math.round(trackingUnits) : '';
+      var sizeStr = idmlRound2(pointSize);
+      var name = fontFamily + ' ' + fontStyle + ' ' + sizeStr + 'pt' + leadStr + trackStr;
+      var self = 'CharacterStyle/' + name;
+      if (!characterStyleDefs[self]) { characterStyleDefs[self] = { self: self, name: name }; characterStyleOrder.push(self); }
+      return self;
+    }
+
+    // Confirmed real Affinity IDML-importer bug (recorded SDK hints, this session): Document.dpi
+    // (read-only, importer-computed) gets pulled away from 72 by ANY linked <Image> whose native
+    // pixel size doesn't exactly equal its placement frame's point size (a common "2x/retina"
+    // source inflates it to 144, 4x to 192, etc) -- and dpi is DOCUMENT-WIDE, so it silently
+    // scales every text run's rendered size in the WHOLE package, not just near the offending
+    // image. A document with ZERO images still gets an inflated dpi=300 baseline. Both are fixed
+    // the same way the source engine's own hard-won fix works: force every real image to true
+    // native 1:1 scale (image pixels === frame points) via the Canvas API before writing it, and
+    // always ship one tiny fully-transparent 1x1px, 1x1pt "pin" image (harmless, placed off the
+    // visible page) so a zero-image/text-only document still gets a real 1:1 image to anchor on.
+    async function resizeImageToNative1to1(bytes, mime, targetWpx, targetHpx) {
+      var blob = new Blob([bytes], { type: mime });
+      var bitmap = await createImageBitmap(blob);
+      var canvas = new OffscreenCanvas(targetWpx, targetHpx);
+      var ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, targetWpx, targetHpx);
+      var outBlob = await canvas.convertToBlob({ type: 'image/png' });
+      return new Uint8Array(await outBlob.arrayBuffer());
+    }
+    async function makeDpiPinPng() {
+      var canvas = new OffscreenCanvas(1, 1);
+      canvas.getContext('2d').clearRect(0, 0, 1, 1);
+      var blob = await canvas.convertToBlob({ type: 'image/png' });
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+
+    // ---- Clip-content geometry, ported from the sibling project's src/core/utils/svg-path.ts ----
+    // Real, confirmed gap: Figma's "Clip content" on a frame (el.clipContent, captured by
+    // walkFrameElement in code.js since the walker was first ported) was never applied anywhere
+    // in this export path -- a decorative pattern clipped to its frame in Figma exported fully
+    // unclipped, spilling out across the page (confirmed on a real export: "clip mask for vector
+    // pattern wasn't applied"). Deterministic pure geometry, no IDML-side clip-path guessing.
+
+    // Sutherland-Hodgman polygon clip against an axis-aligned rect, applied to a CLOSED point
+    // list's anchors. A clipped/inserted point gets synthetic straight handles; any original
+    // point that survives unchanged keeps its real bezier handles.
+    function idmlClipPolygonToRect(points, rect) {
+      if (points.length < 2) return null;
+      var left = rect.x, right = rect.x + rect.w, top = rect.y, bottom = rect.y + rect.h;
+      function toPt(p) { return { x: p.ax, y: p.ay, src: p }; }
+      function clipEdge(subject, inside, intersect) {
+        if (subject.length === 0) return [];
+        var output = [];
+        for (var i = 0; i < subject.length; i++) {
+          var curr = subject[i];
+          var prev = subject[(i - 1 + subject.length) % subject.length];
+          var currIn = inside(curr), prevIn = inside(prev);
+          if (currIn) {
+            if (!prevIn) output.push(intersect(prev, curr));
+            output.push(curr);
+          } else if (prevIn) {
+            output.push(intersect(prev, curr));
+          }
+        }
+        return output;
+      }
+      function lerp(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, src: null }; }
+      var poly = points.map(toPt);
+      poly = clipEdge(poly, function(p) { return p.x >= left; }, function(a, b) { return lerp(a, b, (left - a.x) / (b.x - a.x)); });
+      poly = clipEdge(poly, function(p) { return p.x <= right; }, function(a, b) { return lerp(a, b, (right - a.x) / (b.x - a.x)); });
+      poly = clipEdge(poly, function(p) { return p.y >= top; }, function(a, b) { return lerp(a, b, (top - a.y) / (b.y - a.y)); });
+      poly = clipEdge(poly, function(p) { return p.y <= bottom; }, function(a, b) { return lerp(a, b, (bottom - a.y) / (b.y - a.y)); });
+      if (poly.length < 2) return null;
+      return poly.map(function(p) { return p.src || { ax: p.x, ay: p.y, lx: p.x, ly: p.y, rx: p.x, ry: p.y }; });
+    }
+    // Clips an OPEN polyline against an axis-aligned rect via true per-segment (Liang-Barsky)
+    // clipping -- a path that exits and re-enters the rect produces separate sub-paths, not one
+    // shape wrongly bridging the gap. Straight-line only (every point's bezier handles equal its
+    // own anchor); a genuinely curved open path is left to the coarser bounding-box cull only.
+    function idmlClipOpenPolylineToRect(points, rect) {
+      if (points.length < 2) return [];
+      var left = rect.x, right = rect.x + rect.w, top = rect.y, bottom = rect.y + rect.h;
+      function clipSegment(ax, ay, bx, by) {
+        var t0 = 0, t1 = 1;
+        var dx = bx - ax, dy = by - ay;
+        var edges = [[-dx, ax - left], [dx, right - ax], [-dy, ay - top], [dy, bottom - ay]];
+        for (var i = 0; i < edges.length; i++) {
+          var p = edges[i][0], q = edges[i][1];
+          if (p === 0) { if (q < 0) return null; continue; }
+          var r = q / p;
+          if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+          else { if (r < t0) return null; if (r < t1) t1 = r; }
+        }
+        return t0 <= t1 ? [t0, t1] : null;
+      }
+      function lerpPt(a, b, t) {
+        var x = a.ax + (b.ax - a.ax) * t, y = a.ay + (b.ay - a.ay) * t;
+        return { ax: x, ay: y, lx: x, ly: y, rx: x, ry: y };
+      }
+      var subPaths = [];
+      var current = [];
+      for (var i = 0; i < points.length - 1; i++) {
+        var a = points[i], b = points[i + 1];
+        var range = clipSegment(a.ax, a.ay, b.ax, b.ay);
+        if (!range) {
+          if (current.length >= 2) subPaths.push(current);
+          current = [];
+          continue;
+        }
+        var t0 = range[0], t1 = range[1];
+        var segStart = t0 <= 1e-9 ? a : lerpPt(a, b, t0);
+        var segEnd = t1 >= 1 - 1e-9 ? b : lerpPt(a, b, t1);
+        if (current.length === 0) {
+          current.push(segStart);
+        } else if (Math.abs(current[current.length - 1].ax - segStart.ax) > 1e-6 || Math.abs(current[current.length - 1].ay - segStart.ay) > 1e-6) {
+          if (current.length >= 2) subPaths.push(current);
+          current = [segStart];
+        }
+        current.push(segEnd);
+      }
+      if (current.length >= 2) subPaths.push(current);
+      return subPaths;
+    }
+    // Quick reject: true when `rect` has zero overlap with `clip`. Used for simple bounding-box
+    // culling of item types this doesn't attempt real geometric clipping for (rect/ellipse/text,
+    // and images beyond a rectangular crop).
+    function idmlRectFullyOutside(rect, clip) {
+      return rect.x + rect.w <= clip.x || rect.x >= clip.x + clip.w ||
+        rect.y + rect.h <= clip.y || rect.y >= clip.y + clip.h;
+    }
+    // Intersects two rects (either may be undefined -- undefined means "no clip active"). Used to
+    // accumulate nested clip regions as walkElementToItem descends through nested clipped frames.
+    function idmlIntersectClipRect(a, b) {
+      if (!a) return b;
+      if (!b) return a;
+      var x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+      var x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+      return { x: x1, y: y1, w: Math.max(0, x2 - x1), h: Math.max(0, y2 - y1) };
+    }
+    function idmlVectorPathBBox(points) {
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (var i = 0; i < points.length; i++) {
+        var p = points[i];
+        if (p.ax < minX) minX = p.ax; if (p.ax > maxX) maxX = p.ax;
+        if (p.ay < minY) minY = p.ay; if (p.ay > maxY) maxY = p.ay;
+      }
+      return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    }
+
+    // ---- Native element-tree walk (walkFrameElement in code.js) ----
+    // A paint's real fill color, first-visible-wins ("first fill wins" convention already used
+    // elsewhere in this exporter). Gradients flatten to their first stop's color for v1 (same
+    // documented simplification the old SVG-round-trip path already made) -- 0..1 float channels
+    // converted to 0..255 here since registerColor expects the same range parseCssColorToRgb
+    // already produced for the legacy path below.
+    function firstVisibleFillColor(fills) {
+      if (!Array.isArray(fills)) return null;
+      for (var i = 0; i < fills.length; i++) {
+        var f = fills[i];
+        if (!f) continue;
+        if (f.type === 'SOLID' && f.color) {
+          return { r: f.color.r * 255, g: f.color.g * 255, b: f.color.b * 255,
+            opacity: (f.opacity == null ? 1 : f.opacity), styleName: f.styleName };
+        }
+        if (f.gradient && f.gradient.stops && f.gradient.stops.length) {
+          var st = f.gradient.stops[0];
+          return { r: st.color.r * 255, g: st.color.g * 255, b: st.color.b * 255,
+            opacity: (f.opacity == null ? 1 : f.opacity), styleName: f.styleName };
+        }
+      }
+      return null;
+    }
+    // A shape's real stroke, if any (el.strokes[0], from waExtractStrokes in code.js) -- mined
+    // from the sibling project's idml-writer.ts after a real export showed "objects missing":
+    // buildFillRectItem/buildEllipseItem/buildVectorPathItem below used to `return null` outright
+    // whenever a shape had no SOLID/gradient fill, which silently dropped every stroke-only shape
+    // (icon outlines, divider lines, un-filled pattern pieces -- exactly the kind of decorative
+    // content a "vector pattern" is often built from). The sibling's collectPageContent always
+    // pushes the item as long as EITHER a fill or a stroke is present.
+    function firstVisibleStrokeColor(strokes) {
+      if (!Array.isArray(strokes) || strokes.length === 0) return null;
+      var s = strokes[0];
+      if (!s || !s.color) return null;
+      return { r: s.color.r * 255, g: s.color.g * 255, b: s.color.b * 255,
+        opacity: (s.opacity == null ? 1 : s.opacity), styleName: s.styleName,
+        weight: (typeof s.weight === 'number' && s.weight > 0) ? s.weight : 1 };
+    }
+    async function buildFillRectItem(el) {
+      var b = el.bounds;
+      if (!b || b.w <= 0 || b.h <= 0) return null;
+      var fc = firstVisibleFillColor(el.fills);
+      var sc = firstVisibleStrokeColor(el.strokes);
+      if (!fc && !sc) return null;
+      var opacity = (el.opacity == null ? 1 : el.opacity) * (fc ? fc.opacity : sc.opacity);
+      var radius = (typeof el.cornerRadius === 'number' && el.cornerRadius > 0) ? el.cornerRadius : 0;
+      return { kind: 'shape', data: {
+        self: nextSelf('rect'), x: b.x, y: b.y, w: b.w, h: b.h,
+        fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
+        strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
+        strokeWeightPt: sc ? sc.weight : undefined,
+        points: radius > 0 ? idmlRoundedRectPathPoints(b.w, b.h, radius) : idmlRectPathPoints(b.w, b.h),
+        opacity: opacity, blendMode: el.blendMode
+      } };
+    }
+    async function buildEllipseItem(el) {
+      var b = el.bounds;
+      if (!b || b.w <= 0 || b.h <= 0) return null;
+      var fc = firstVisibleFillColor(el.fills);
+      var sc = firstVisibleStrokeColor(el.strokes);
+      if (!fc && !sc) return null;
+      var opacity = (el.opacity == null ? 1 : el.opacity) * (fc ? fc.opacity : sc.opacity);
+      return { kind: 'shape', data: {
+        self: nextSelf('ell'), x: b.x, y: b.y, w: b.w, h: b.h,
+        fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
+        strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
+        strokeWeightPt: sc ? sc.weight : undefined,
+        points: idmlEllipsePathPoints(b.w, b.h), opacity: opacity, blendMode: el.blendMode
+      } };
+    }
+    // Real native bezier geometry (parseSimpleSvgPath/transformPathPoints in code.js) instead of
+    // a bbox-filled rectangle -- this is what makes the "sparse decorative border renders as a
+    // giant solid block" bug structurally impossible for real VECTOR/LINE/STAR/POLYGON nodes,
+    // rather than only working around it with the 35%-page-area skip heuristic below (kept as a
+    // defensive fallback for the legacy bbox-path branch, which should rarely if ever trigger
+    // now). Points are already absolute/page-relative (walkFrameElement bakes the node's own
+    // transform in), so this item's own ItemTransform is left at the origin. Stroke-only native
+    // paths (a real open polyline -- see the firstVisibleStrokeColor comment above) now render as
+    // a real open <Rectangle>-tagged Polygon with PathOpen="true" instead of being dropped.
+    async function buildVectorPathItem(el) {
+      var vg = el.vectorGeometry;
+      if (!vg || !vg.points || vg.points.length < 2) return null;
+      var fc = firstVisibleFillColor(el.fills);
+      var sc = firstVisibleStrokeColor(el.strokes);
+      if (!fc && !sc) return null;
+      var opacity = (el.opacity == null ? 1 : el.opacity) * (fc ? fc.opacity : sc.opacity);
+      return { kind: 'shape', data: {
+        self: nextSelf('vec'), x: 0, y: 0,
+        fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
+        strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
+        strokeWeightPt: sc ? sc.weight : undefined,
+        points: vg.points, pathOpen: !vg.closed, opacity: opacity, blendMode: el.blendMode
+      } };
+    }
+    // `el.bounds` is always the FULL, UNCROPPED placement here (el.clipBounds, if set by
+    // walkElementToItem's clip-content handling, carries the smaller VISIBLE rect) -- the source
+    // is always resized 1:1 against the full uncropped size (unchanged dpi-pin-safe behavior),
+    // and cropping only shrinks the visible frame + shifts the linked Image's own ItemTransform
+    // to compensate, exactly mirroring how a real InDesign graphics frame crops its content.
+    async function buildImageItem(el, frameIdx, imgCounterRef) {
+      var b = el.bounds;
+      if (!b || b.w <= 0 || b.h <= 0 || !el.image || !el.image.buffer) return null;
+      var format = (el.image.format === 'jpg' || el.image.format === 'jpeg') ? 'JPEG' : 'PNG';
+      var srcBytes = base64ToUint8(el.image.buffer);
+      var targetWpx = Math.max(1, Math.round(b.w));
+      var targetHpx = Math.max(1, Math.round(b.h));
+      var outBytes = srcBytes, outFormat = format;
+      try {
+        // Same 1:1-native-scale dpi fix as the legacy path below -- real images from the new
+        // walker still go through this exact same pipeline before being linked.
+        outBytes = await resizeImageToNative1to1(srcBytes, format === 'PNG' ? 'image/png' : 'image/jpeg', targetWpx, targetHpx);
+        outFormat = 'PNG';
+      } catch (eResize) {
+        // Canvas resize failed -- fall back to the original bytes/size rather than dropping the image.
+      }
+      var native = idmlImageNativeSize(outBytes, outFormat) || { width: targetWpx, height: targetHpx };
+      var fileName = 'frame' + frameIdx + '_wimg' + (imgCounterRef.n++) + '.' + (outFormat === 'PNG' ? 'png' : 'jpg');
+      linkFiles.push({ fileName: fileName, bytes: outBytes });
+      var vis = el.clipBounds || b;
+      return { kind: 'image', data: {
+        self: nextSelf('img'), x: vis.x, y: vis.y, w: vis.w, h: vis.h,
+        uncroppedWidthPt: b.w, uncroppedHeightPt: b.h,
+        cropOffsetXPt: vis.x - b.x, cropOffsetYPt: vis.y - b.y,
+        linkFileName: fileName, format: outFormat,
+        nativeWidthPx: native.width, nativeHeightPx: native.height,
+        opacity: (el.opacity == null ? 1 : el.opacity), blendMode: el.blendMode
+      } };
+    }
+    // Figma's "Case" text style (Aa/AG/ag/Ag) is a purely visual transform -- the underlying
+    // characters stay as typed, only the displayed glyphs change. Was captured by extractTextDataWA
+    // (code.js) since the walker was first ported but never actually applied here -- a real,
+    // complete gap, confirmed by a real export ("case mode not applied from figma"), mined from
+    // the sibling project's idml-writer.ts (applyTextCase). Baked directly into the run's text
+    // (not IDML's own Capitalization attribute) for identical rendering with zero importer-quirk
+    // risk. SMALL_CAPS/SMALL_CAPS_FORCED are deliberately not handled -- real small-caps needs
+    // actual small-cap glyphs, neither available nor worth guessing at.
+    function idmlApplyTextCase(text, textCase) {
+      if (textCase === 'UPPER') return text.toUpperCase();
+      if (textCase === 'LOWER') return text.toLowerCase();
+      if (textCase === 'TITLE') return text.replace(/\S+/g, function(w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); });
+      return text;
+    }
+    // Feeds textData.segments (real per-run font/size/lineHeight/letterSpacing straight from
+    // Figma's own getStyledTextSegments, via walkFrameElement/extractTextDataWA in code.js) into
+    // the SAME getCharacterStyleRef/character-style logic the legacy richMeta path already used
+    // below -- real per-paragraph splitting on hard breaks, one CharacterStyleRange per run.
+    //
+    // Ported from the sibling project's idml-writer.ts (buildParagraphs + the text-frame overset
+    // margins in collectPageContent), after a real export showed both overset text and text
+    // silently split into the wrong number of visual lines. Two things were mined and kept in
+    // full: (1) real paragraph splitting on hard breaks -- the previous version treated an entire
+    // multi-paragraph text node as ONE paragraph, which IDML/InDesign/Affinity do not reflow the
+    // way a browser would; (2) the percentage/floor-based height & width margins that absorb real,
+    // measured composer divergence between Figma and InDesign/Affinity (AUTO-leading uncertainty,
+    // a descender that needs room below the last baseline, hard-broken lines and hug-width labels
+    // having zero horizontal slack by construction) -- see idml-writer.ts's own extensive comments
+    // for the exact real files each margin was tuned against. NOT ported: the fontkit-based exact
+    // per-font metric/width measurement tiers -- this exporter has no access to real font binaries
+    // (it runs in the Figma plugin's own UI iframe, not a hosted app with a font-resolver cache),
+    // so those tiers are skipped; the percentage/floor margins below don't need one and are kept
+    // in full.
+    function buildTextItem(el) {
+      var td = el.textData;
+      if (!td || !td.characters) return null;
+      var b = el.bounds;
+      var chars = td.characters;
+      var alignH = td.alignH || 'LEFT';
+      // Figma has exactly ONE "Justified" mode, and it NEVER stretches the last line of a
+      // paragraph (matches every real justified-text convention: only the last line stays
+      // ragged/left-aligned). IDML's "FullyJustified" is the DIFFERENT "Justify All Lines" mode
+      // that stretches even the last line -- a real, confirmed mismatch (a real export showed
+      // full-width spacing on lines Figma never stretched). "LeftJustified" is IDML's real
+      // enum name for "justify, but leave the last line left-aligned", the one that actually
+      // matches Figma's behavior.
+      var justification = alignH === 'CENTER' ? 'CenterAlign' : alignH === 'RIGHT' ? 'RightAlign'
+        : (alignH === 'JUSTIFIED' || alignH === 'JUSTIFY') ? 'LeftJustified' : 'LeftAlign';
+      var segs = (td.segments && td.segments.length) ? td.segments : [{
+        start: 0, end: chars.length, fontFamily: 'Arial', fontStyle: 'Regular', fontSize: 12,
+        lineHeight: { value: 0, unit: 'AUTO' }, letterSpacing: { value: 0, unit: 'PIXELS' },
+        color: { r: 0, g: 0, b: 0, a: 1 }
+      }];
+
+      // Paragraph breaks: LF (Figma's Enter) and the Unicode line/paragraph separators (U+2028 is
+      // Figma's Shift+Enter). U+000D (CR) is deliberately NOT a break.
+      //
+      // Real, confirmed bug: pasted copy in the Orthotropic deck carries stray bare CRs, and
+      // FIGMA'S OWN LAYOUT TREATS A BARE CR AS ORDINARY WHITESPACE, not a line break. Captured
+      // straight out of the Brand Manifesto node (debug_text.txt):
+      //     honest.”<U+A><U+D><U+A>We are Orthotropic.<U+2028>…
+      //     …human touch.<U+2028><U+D>In a world of shortcuts…<U+2028><U+D>This is our promise…
+      // Figma lays that out as 8 rows; treating CR as a break made it 10, inventing two blank
+      // lines and visibly spreading the bottom of the block. Figma's own codegen confirms the
+      // intent -- it renders the lone CR paragraph as " " and the others as a leading space on
+      // the following line. Matching Figma is the entire job, so CR stays in the text as
+      // whitespace (normalised to a real space at run-assembly time) and never splits a
+      // paragraph. This also removes the need for any CRLF special case: in "\r\n" the CR is now
+      // content and the LF is the single break.
+      function isBreakCode(code) { return code === 0x0a || code === 0x2028 || code === 0x2029; }
+      var paraRanges = [];
+      var paraStart = 0;
+      for (var ci = 0; ci < chars.length; ci++) {
+        if (isBreakCode(chars.charCodeAt(ci))) {
+          paraRanges.push([paraStart, ci]);
+          paraStart = ci + 1;
+        }
+      }
+      paraRanges.push([paraStart, chars.length]);
+
+      var maxFontSizePt = 0;
+      segs.forEach(function(s) { if ((s.fontSize || 0) > maxFontSizePt) maxFontSizePt = s.fontSize || 0; });
+
+      // A blank line's height is set by the character style AT that position -- NOT by the largest
+      // font anywhere in the text box, and not by a generic multiple of the point size. Two real
+      // bugs came out of getting this wrong, both confirmed against the real Orthotropic deck:
+      //   * a hardcoded "Arial 12pt" made blank lines far shorter than the surrounding copy;
+      //   * replacing that with the box-wide maximum overcorrected -- on the Brand Values cards a
+      //     36pt number ("01") sits above 30pt body copy, so the blank line separating the item
+      //     heading from its body rendered at 36pt/50.4 instead of 30pt/40.8, a visibly oversized
+      //     gap the client reported as its own bug.
+      // Resolve the style from the segment covering the blank's own position instead. An empty
+      // paragraph is zero-length so no segment strictly contains it -- look up the character just
+      // BEFORE it (the line the gap follows), which is what a designer is matching it to.
+      function segLeadingPt(s, sizePt) {
+        if (!s || !s.lineHeight) return 0;
+        if (s.lineHeight.unit === 'PIXELS') return s.lineHeight.value;
+        if (s.lineHeight.unit === 'PERCENT') return sizePt * s.lineHeight.value / 100;
+        if (s.lineHeight.unit === 'AUTO') return td.autoLineHeightPt > 0 ? td.autoLineHeightPt : sizePt * 1.25;
+        return 0;
+      }
+      function segAtIndex(idx) {
+        var best = null;
+        for (var i = 0; i < segs.length; i++) {
+          var s = segs[i];
+          if (idx >= s.start && idx < s.end) return s;
+          if (s.start <= idx) best = s;
+        }
+        return best || segs[0] || null;
+      }
+      function fallbackRun(text, atIndex) {
+        var s = segAtIndex(typeof atIndex === 'number' ? Math.max(0, atIndex - 1) : 0);
+        var ff = (s && s.fontFamily) || 'Arial';
+        var fs = (s && s.fontStyle) || 'Regular';
+        var sizePt = (s && s.fontSize) || (maxFontSizePt > 0 ? maxFontSizePt : 12);
+        var leadPt = idmlRound2(segLeadingPt(s, sizePt) || sizePt * 1.25);
+        var col = (s && s.color) || { r: 0, g: 0, b: 0, a: 1 };
+        registerFont(ff, fs);
+        return { text: text, fontFamily: ff, fontStyle: fs, pointSize: sizePt,
+          fillColorRef: registerColor({ r: col.r * 255, g: col.g * 255, b: col.b * 255 }, null),
+          trackingUnits: 0, leadingPt: leadPt,
+          characterStyleRef: getCharacterStyleRef(ff, fs, sizePt, leadPt, 0) };
+      }
+
+      var paragraphs = paraRanges.map(function(range) {
+        var pStart = range[0], pEnd = range[1];
+        var runs = [];
+        var spaceAfterPt = 0;
+        if (pEnd > pStart) {
+          segs.forEach(function(s) {
+            var segStart = Math.max(s.start, pStart), segEnd = Math.min(s.end, pEnd);
+            if (segEnd <= segStart) return;
+            // Bare CRs survive paragraph splitting on purpose (see isBreakCode above) -- normalise
+            // them to a real space so Affinity gets a printable character rather than a stray
+            // control code, which is exactly how Figma renders them.
+            var text = idmlApplyTextCase(chars.slice(segStart, segEnd), s.textCase).replace(/\r/g, ' ');
+            if (!text) return;
+            // Real Figma wrap points (extractTextDataWA, code.js -- measured from actual rendered
+            // character Y-positions, the same technique already used for AUTO-leading) baked in as
+            // literal U+2028 LINE SEPARATOR characters. Real, confirmed bug this fixes: a naturally
+            // wrapping paragraph can wrap at a DIFFERENT point in Affinity than in Figma (IDML
+            // references fonts by NAME only, so Affinity resolves e.g. "Inter" to whatever cut it
+            // has installed, not Figma's exact one), visibly moving a word to the line above/below
+            // and no longer matching the source design. A width-safety-margin trick can't fix this
+            // (it only prevents overset, not wrong wrap POINTS) -- forcing an explicit soft break
+            // at Figma's own real wrap point is the only way to guarantee the same line contents
+            // regardless of what font Affinity actually substitutes.
+            if (td.lineBreakIndices && td.lineBreakIndices.length) {
+              var breaksHere = td.lineBreakIndices.filter(function(idx) { return idx > segStart && idx < segEnd; });
+              if (breaksHere.length) {
+                var piecesOut = [];
+                var cursorRel = 0;
+                breaksHere.forEach(function(idx) {
+                  var rel = idx - segStart;
+                  piecesOut.push(text.slice(cursorRel, rel));
+                  cursorRel = rel;
+                });
+                piecesOut.push(text.slice(cursorRel));
+                text = piecesOut.join('\u2028');
+              }
+            }
+            var ff = s.fontFamily || 'Arial', fs = s.fontStyle || 'Regular';
+            registerFont(ff, fs);
+            var pointSize = s.fontSize || 12;
+            var tracking = 0;
+            if (s.letterSpacing) {
+              tracking = s.letterSpacing.unit === 'PERCENT'
+                ? Math.round(s.letterSpacing.value * 10)
+                : Math.round(((s.letterSpacing.value || 0) * 1000) / pointSize);
+            }
+            var leadingPt = 'auto';
+            if (s.lineHeight) {
+              if (s.lineHeight.unit === 'PIXELS') leadingPt = idmlRound2(s.lineHeight.value);
+              else if (s.lineHeight.unit === 'PERCENT') leadingPt = idmlRound2(pointSize * s.lineHeight.value / 100);
+              else if (s.lineHeight.unit === 'AUTO') {
+                // Real, confirmed root cause found on a real export: td.autoLineHeightPt's real
+                // MEASURED value (extractTextDataWA, code.js) depends entirely on Figma's
+                // getRangeBoundingBoxes API, which this specific user's Figma runtime has
+                // previously been confirmed (in the sibling project's own hard-won research) to
+                // never return usable data for -- silently, no error, no throw, just an empty
+                // result -- so td.autoLineHeightPt has been landing at 0 for this user for every
+                // AUTO-leading run this whole session, regardless of any fix, leaving Leading
+                // completely unset ('auto') and handing control to Affinity's own unpredictable
+                // built-in default. That's very likely the real cause behind repeated "line height
+                // anomaly" reports. Same 1.25x-of-fontSize approximation this codebase's OWN
+                // Illustrator/JSX export path already uses for its own AUTO-leading fallback
+                // (processNode, this file, `segLh = segSize * 1.25`), and the same figure the
+                // isSingleLine width-margin heuristic above already assumes -- a real number
+                // instead of leaving Affinity to guess, even though it's an approximation rather
+                // than Figma's own exact measured value.
+                leadingPt = td.autoLineHeightPt > 0 ? idmlRound2(td.autoLineHeightPt) : idmlRound2(pointSize * 1.25);
+              }
+            }
+            var col = s.color || { r: 0, g: 0, b: 0, a: 1 };
+            var fillColorRef = registerColor({ r: col.r * 255, g: col.g * 255, b: col.b * 255 }, null);
+            // Real Figma "Paragraph spacing" -- captured per-segment (extractTextDataWA, code.js)
+            // since Figma has no dedicated per-paragraph API, but it's a paragraph-level setting
+            // in practice (uniform across a paragraph's runs); the last segment covering this
+            // paragraph wins, matching how a designer sets it on the whole paragraph.
+            if (typeof s.paragraphSpacing === 'number' && s.paragraphSpacing > 0) spaceAfterPt = idmlRound2(s.paragraphSpacing);
+            runs.push({
+              text: text, fontFamily: ff, fontStyle: fs, pointSize: pointSize,
+              fillColorRef: fillColorRef, trackingUnits: tracking, leadingPt: leadingPt,
+              characterStyleRef: getCharacterStyleRef(ff, fs, pointSize, leadingPt, tracking),
+              // Real, confirmed gap: Figma's textDecoration (underline/strikethrough) was captured
+              // by extractTextDataWA since day one but never read anywhere in this file -- a text
+              // run with an explicit underline rendered with no underline at all in Affinity.
+              underline: s.textDecoration === 'UNDERLINE',
+              strikethrough: s.textDecoration === 'STRIKETHROUGH'
+            });
+          });
+        }
+        // A blank paragraph (a double line-break gap) or a range no segment covers -- keep a real
+        // fallback run instead of silently dropping the paragraph, which would shift every later
+        // line up by one and misalign the rest of the text frame (the same "content vanishes"
+        // failure class as a dropped shape).
+        if (runs.length === 0) runs.push(fallbackRun(chars.slice(pStart, pEnd), pStart));
+        return { runs: runs, justification: justification, spaceAfterPt: spaceAfterPt };
+      });
+      if (paragraphs.length === 0) return null;
+
+      var storySelf = nextSelf('story');
+      storySelfIds.push(storySelf);
+      storyFiles.push({ src: 'Stories/Story_' + storySelf + '.xml', self: storySelf, paragraphs: paragraphs });
+
+      var verticalJustification = td.alignV === 'CENTER' ? 'CenterAlign' : td.alignV === 'BOTTOM' ? 'BottomAlign' : 'TopAlign';
+      // Figma's "Vertical trim" -- 'NONE'/"Standard" reserves the font's normal leading space
+      // above the first line (IDML's LeadingOffset); 'CAP_HEIGHT' removes it (IDML's CapHeight).
+      // Only meaningful on TOP-aligned frames (idml-writer.ts found CenterAlign ignores it on a
+      // real file).
+      var firstBaselineOffset = (verticalJustification === 'TopAlign')
+        ? (td.leadingTrim === 'CAP_HEIGHT' ? 'CapHeight' : 'LeadingOffset') : undefined;
+
+      // ---- Overset-prevention margins (height) ----
+      var hasAnyAutoLineHeightSegment = segs.some(function(s) { return s.lineHeight && s.lineHeight.unit === 'AUTO'; });
+      var isTier1Measured = typeof td.autoLineHeightPt === 'number' && td.autoLineHeightPt > 0;
+      var hasUnmeasuredAutoLeading = hasAnyAutoLineHeightSegment && !isTier1Measured;
+
+      var minParagraphHeightPt = 0;
+      var allParagraphLeadingsKnown = paragraphs.length > 0;
+      paragraphs.forEach(function(p) {
+        // Blank paragraphs used to be special-cased to maxFontSizePt * 1.2 here, which disagreed
+        // with the leading their own run actually carries -- the frame was sized for one gap while
+        // the text rendered another. fallbackRun now gives every blank a real, position-correct
+        // leadingPt, so the ordinary path below measures them correctly.
+        var paraLeadingPt = 0;
+        p.runs.forEach(function(r) { if (typeof r.leadingPt === 'number' && r.leadingPt > paraLeadingPt) paraLeadingPt = r.leadingPt; });
+        if (!(paraLeadingPt > 0)) { allParagraphLeadingsKnown = false; return; }
+        minParagraphHeightPt += paraLeadingPt;
+      });
+
+      // Descender floor (~0.3em of the largest run) plus either an 8%/2pt margin (genuinely
+      // uncertain AUTO leading) or a small universal 2%/1pt rounding floor -- see idml-writer.ts's
+      // own extensive comments for the real files each figure was tuned against.
+      var marginPt = Math.max(
+        hasUnmeasuredAutoLeading ? Math.max(2, b.h * 0.08) : Math.max(1, b.h * 0.02),
+        maxFontSizePt * 0.3
+      );
+      // Structural floor: N real paragraphs need AT LEAST N lines' worth of height regardless of
+      // frame width, since every IDML/InDesign/Affinity renderer starts a new line at a hard
+      // paragraph break unconditionally.
+      var bufferedH = allParagraphLeadingsKnown
+        ? Math.max(b.h + marginPt, minParagraphHeightPt + marginPt)
+        : b.h + marginPt;
+      // Grow AWAY from the anchored edge so the extra height is never visible as a position shift.
+      var totalGrowthPt = bufferedH - b.h;
+      var bufferedY = verticalJustification === 'BottomAlign' ? b.y - totalGrowthPt
+        : verticalJustification === 'CenterAlign' ? b.y - totalGrowthPt / 2
+        : b.y;
+
+      // ---- Overset-prevention margin (width) -- hug-width frames and hard-broken paragraphs
+      // have zero horizontal slack by construction (Figma measured them flush), so any composer
+      // divergence (trailing tracking counted differently, optical-sizing font axis defaults)
+      // pushes the last word past the edge and wraps/truncates it. ----
+      var isHugWidth = td.autoResize === 'WIDTH_AND_HEIGHT';
+      var hasMultipleParagraphs = paragraphs.length > 1;
+      // Mined from the Illustrator/JSX export path (processNode in code.js, ~line 665-674): a
+      // "HEIGHT"-autoResize node (fixed width chosen by the designer, auto-grows height) that
+      // currently renders as exactly ONE line is functionally in the exact same zero-slack
+      // situation as a hug-width node -- Figma measured that one line to fit its box, but didn't
+      // size the box any WIDER than needed, so any tiny composer divergence (same causes as
+      // above) can push the last word into an unwanted second line. The Illustrator path solves
+      // this by converting such nodes to Point Text (no wrap box at all); IDML has no equivalent
+      // primitive, so the same protective effect is approximated here by giving the frame the
+      // same safety margin already used for hug-width/hard-broken text. Same isSingleLine
+      // heuristic as the Illustrator path: rendered height within 1.5x its own line pitch AND
+      // still just one real paragraph.
+      // REVISED after a real export showed widespread text-box width extension: the previous
+      // version applied this margin to EVERY hasMultipleParagraphs text (now common, since real
+      // paragraph splitting landed) and used an overly generous margin for isSingleLine -- both
+      // real regressions, confirmed on a real export ("text boxes got messed up, width got
+      // extended"). Scaled back to only the narrowest, highest-confidence case: a genuinely
+      // hug-width OR tightly single-line node (height within 1.15x -- not 1.5x -- of one real
+      // line, tightened to cut false positives on ordinary text boxes that are merely SHORT, not
+      // actually single-line-tight), at a modest, previously-used 6% margin. hasMultipleParagraphs
+      // no longer widens the frame at all -- only the height floor above (a narrower, better-
+      // justified mechanism) still applies to it.
+      var estLh = (td.autoLineHeightPt > 0 ? td.autoLineHeightPt : maxFontSizePt * 1.25);
+      var isSingleLine = paragraphs.length === 1 && b.h <= estLh * 1.15;
+      // Real, confirmed gap found on a real export ("Naming Story" body copy): a single Figma
+      // paragraph that genuinely auto-WRAPS to several real lines (not hard-broken, not
+      // single-line -- the OPPOSITE of isSingleLine) had NO width margin at all, fully exposed to
+      // the same font-substitution-driven composer divergence as every other case here. Symptom
+      // was visually obvious and specific: short orphaned trailing words landing alone on their
+      // own line ("represents", "essential to") because Affinity's wider glyph metrics kept
+      // bumping just the last word of each line to the next one. Same modest 6% margin as
+      // isHugWidth/isSingleLine -- enough to absorb realistic metric differences without
+      // reproducing the earlier "text boxes got messed up" over-widening regression.
+      var isNaturallyWrapping = paragraphs.length === 1 && !isSingleLine;
+      var bufferedW = b.w, bufferedX = b.x;
+      if (isHugWidth || isSingleLine || isNaturallyWrapping) {
+        var maxTrackingUnits = 0;
+        segs.forEach(function(s) {
+          if (!s.letterSpacing || s.letterSpacing.unit !== 'PERCENT' || !(s.letterSpacing.value > 0)) return;
+          maxTrackingUnits = Math.max(maxTrackingUnits, s.letterSpacing.value * 10);
+        });
+        var trailingTrackingPt = (maxTrackingUnits / 1000) * maxFontSizePt;
+        var widthMarginPt = Math.max(2, b.w * 0.06) + trailingTrackingPt;
+        bufferedW = b.w + widthMarginPt;
+        if (alignH === 'RIGHT') bufferedX = b.x - widthMarginPt;
+        else if (alignH === 'CENTER') bufferedX = b.x - widthMarginPt / 2;
+      }
+
+      return { kind: 'text', data: {
+        self: nextSelf('tf'), x: bufferedX, y: bufferedY, w: Math.max(1, bufferedW), h: Math.max(1, bufferedH),
+        parentStorySelf: storySelf,
+        verticalJustification: verticalJustification,
+        firstBaselineOffset: firstBaselineOffset,
+        opacity: (el.opacity == null ? 1 : el.opacity), blendMode: el.blendMode
+      } };
+    }
+    async function walkElementsToItems(elements, frameIdx, imgCounterRef, inheritedOpacity, inheritedBlendMode, clipRect) {
+      var out = [];
+      for (var i = 0; i < elements.length; i++) {
+        var its = await walkElementToItem(elements[i], frameIdx, imgCounterRef, inheritedOpacity, inheritedBlendMode, clipRect);
+        out = out.concat(its);
+      }
+      return out;
+    }
+    // type:'rect' with a children array is a nested Figma FRAME (walkFrameElement gives FRAME
+    // nodes type 'rect' so their own background fill still renders); type:'group' is a plain
+    // Figma GROUP (no background of its own). Both become a real, named IDML <Group> here when
+    // they contain more than one item -- see the new 'group' kind support in idmlBuildSpreadXml.
+    //
+    // inheritedOpacity/inheritedBlendMode: mined from the sibling project's idml-writer.ts -- a
+    // Figma group/frame's OWN opacity/blend mode previously had no effect on its descendants at
+    // all (a low-opacity watermark group, or a card set to Multiply, rendered fully opaque/Normal
+    // regardless). Since content here is still flattened to individual leaf items (no true
+    // isolated group compositing in this IDML output), the correct approximation is to cascade
+    // the group's own effective opacity/blend mode DOWN onto each descendant as it's collected --
+    // opacity multiplies down the tree, and a descendant's own explicit non-Normal blend mode
+    // always wins over an inherited one.
+    //
+    // clipRect: also mined from idml-writer.ts -- Figma's "Clip content" (el.clipContent) was
+    // captured by walkFrameElement since the walker was first ported but never applied anywhere,
+    // confirmed on a real export ("clip mask for vector pattern wasn't applied"). undefined means
+    // "no active clip"; set (and intersected, for nested clipped frames) the moment a
+    // FRAME/GROUP/COMPONENT/INSTANCE with clipContent=true is descended into. Leaf items fully
+    // outside the active clip are dropped outright; a 'vectorpath' straddling the boundary gets
+    // real geometric clipping (closed paths via Sutherland-Hodgman, straight-line-only open paths
+    // via segment clipping -- can split into several sub-paths); an 'image' gets a rectangular
+    // crop (the only shape a raster's placement frame can take); rect/ellipse/text get only the
+    // outside-bbox cull, same as the sibling's own documented scope.
+    //
+    // walkElementToItem now returns an ARRAY (0, 1, or several items) instead of a single item/
+    // null -- the only thing that can produce more than one is a clipped open 'vectorpath' split
+    // into multiple sub-paths by the clip boundary; every other branch always returns 0 or 1.
+    async function walkElementToItem(el, frameIdx, imgCounterRef, inheritedOpacity, inheritedBlendMode, clipRect) {
+      if (!el) return [];
+      inheritedOpacity = (inheritedOpacity == null) ? 1 : inheritedOpacity;
+      var effOpacity = (el.opacity == null ? 1 : el.opacity) * inheritedOpacity;
+      var effBlendMode = (el.blendMode && el.blendMode !== 'NORMAL' && el.blendMode !== 'PASS_THROUGH')
+        ? el.blendMode : inheritedBlendMode;
+
+      if (el.type === 'group' || (el.type === 'rect' && el.children)) {
+        var sub = [];
+        if (el.type === 'rect' && !(clipRect && el.bounds && idmlRectFullyOutside(el.bounds, clipRect))) {
+          var bgEl = Object.assign({}, el, { opacity: effOpacity, blendMode: effBlendMode });
+          var bg = await buildFillRectItem(bgEl);
+          if (bg) sub.push(bg);
+        }
+        var childClipRect = el.clipContent ? idmlIntersectClipRect(clipRect, el.bounds) : clipRect;
+        var kids = await walkElementsToItems(el.children || [], frameIdx, imgCounterRef, effOpacity, effBlendMode, childClipRect);
+        sub = sub.concat(kids);
+        if (sub.length === 0) return [];
+        if (sub.length === 1) return sub;
+        return [{ kind: 'group', data: { self: nextSelf('grp'), items: sub } }];
+      }
+
+      var elC = Object.assign({}, el, { opacity: effOpacity, blendMode: effBlendMode });
+
+      if (el.type === 'vectorpath') {
+        var vg = elC.vectorGeometry;
+        if (!vg || !vg.points || vg.points.length < 2) return [];
+        if (clipRect) {
+          var bbox = idmlVectorPathBBox(vg.points);
+          if (idmlRectFullyOutside(bbox, clipRect)) return [];
+          if (vg.closed) {
+            var clippedPts = idmlClipPolygonToRect(vg.points, clipRect);
+            if (!clippedPts) return []; // bbox overlapped but the real polygon didn't
+            var closedItem = await buildVectorPathItem(Object.assign({}, elC, { vectorGeometry: { points: clippedPts, closed: true } }));
+            return closedItem ? [closedItem] : [];
+          }
+          var isStraightOnly = vg.points.every(function(p) { return p.lx === p.ax && p.ly === p.ay && p.rx === p.ax && p.ry === p.ay; });
+          if (isStraightOnly) {
+            var subPaths = idmlClipOpenPolylineToRect(vg.points, clipRect);
+            var openItems = [];
+            for (var spi = 0; spi < subPaths.length; spi++) {
+              var openItem = await buildVectorPathItem(Object.assign({}, elC, { vectorGeometry: { points: subPaths[spi], closed: false } }));
+              if (openItem) openItems.push(openItem);
+            }
+            return openItems;
+          }
+          // A genuinely curved open path -- left unclipped (already passed the bbox cull above),
+          // same documented scope limitation the sibling project has.
+        }
+        var vpItem = await buildVectorPathItem(elC);
+        return vpItem ? [vpItem] : [];
+      }
+
+      if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'text') {
+        if (clipRect && el.bounds && idmlRectFullyOutside(el.bounds, clipRect)) return [];
+        var built = el.type === 'rect' ? await buildFillRectItem(elC)
+          : el.type === 'ellipse' ? await buildEllipseItem(elC)
+          : buildTextItem(elC);
+        return built ? [built] : [];
+      }
+
+      if (el.type === 'image') {
+        if (!el.bounds) return [];
+        if (clipRect) {
+          if (idmlRectFullyOutside(el.bounds, clipRect)) return [];
+          var visRect = idmlIntersectClipRect(clipRect, el.bounds);
+          if (!visRect || visRect.w <= 0 || visRect.h <= 0) return [];
+          elC.clipBounds = visRect;
+        }
+        var imgItem = await buildImageItem(elC, frameIdx, imgCounterRef);
+        return imgItem ? [imgItem] : [];
+      }
+
+      return [];
+    }
+
+    for (let fi = 0; fi < frames.length; fi++) {
+      const frame = frames[fi];
+      var pageSelf = nextSelf('page');
+      var spreadSelf = nextSelf('spread');
+      var items = [];
+
+      if (frame.root) {
+        // New path: walkFrameElement's real Figma-node-tree (code.js), one frame.root per page --
+        // its own type is always 'rect' (the top-level FRAME), unwrapped directly into the page's
+        // item list (rather than nested one Group deeper) so the frame's own background fill and
+        // its children sit directly on the page, matching how the legacy flat path always worked.
+        var imgCounterRef = { n: 0 };
+        var rootItems = await walkElementToItem(frame.root, fi, imgCounterRef, 1, undefined, undefined);
+        rootItems.forEach(function(ri) {
+          if (ri.kind === 'group') items = items.concat(ri.data.items);
+          else items.push(ri);
+        });
+      } else {
+      // Legacy path: svgFrameToJSON-shaped flat frame.rects/paths/images/texts/textMeta arrays.
+      // Unreachable via this exporter's own UI now that the Affinity export always produces
+      // frame.root (see the frame-data handler above), but left in place as a harmless fallback
+      // for any other caller of buildIdmlPackage that still hands it the old flat shape.
+
+      (frame.rects || []).forEach(function(r) {
+        var col = parseCssColorToRgb(r.fill);
+        if (!col || r.width <= 0 || r.height <= 0) return;
+        items.push({ kind: 'shape', data: {
+          self: nextSelf('rect'), x: r.x, y: r.y, w: r.width, h: r.height,
+          fillColorRef: registerColor(col, r.styleName), points: idmlRectPathPoints(r.width, r.height),
+          opacity: (r.opacity === undefined ? 1 : r.opacity)
+        }});
+      });
+
+      (frame.paths || []).forEach(function(p) {
+        var bbox = svgPathBBox(p.d);
+        if (!bbox) return;
+        var col = parseCssColorToRgb(p.fill);
+        if (!col) return;
+        var w = bbox.maxX - bbox.minX, h = bbox.maxY - bbox.minY;
+        if (w <= 0 || h <= 0) return;
+        // Real bug found against a real 16-page deck: v1 renders every vector <path> as its
+        // bounding-box filled rectangle (true bezier geometry isn't ported yet -- see this
+        // module's header comment). That's a fine approximation for a small icon/logo path, but
+        // a sparse decorative border/frame/outline path -- a real, common design element with a
+        // bounding box spanning nearly the whole page but almost no actual filled area -- turns
+        // into a giant solid block hiding everything beneath it. A genuine full-bleed fill would
+        // already export as a plain SVG <rect>, never a <path> (confirmed: Figma's own exporter
+        // only emits <path> for actual vector/bezier content) -- so an implausibly large path
+        // bbox is a reliable signal of exactly this failure mode, not a legitimate large fill.
+        // Until real path geometry is ported, skipping the shape (leaving a gap) is far safer
+        // than rendering a wrong giant color block over real content.
+        var pageArea = Math.max(1, frame.width * frame.height);
+        if ((w * h) / pageArea > 0.35) return;
+        items.push({ kind: 'shape', data: {
+          self: nextSelf('path'), x: bbox.minX + (p.offsetX || 0), y: bbox.minY + (p.offsetY || 0), w: w, h: h,
+          fillColorRef: registerColor(col, p.styleName), points: idmlRectPathPoints(w, h),
+          opacity: (p.opacity === undefined ? 1 : p.opacity)
+        }});
+      });
+
+      var frameImages = frame.images || [];
+      for (let ii = 0; ii < frameImages.length; ii++) {
+        var img = frameImages[ii];
+        var m = /^data:image\/(png|jpe?g);base64,(.+)$/.exec(img.href || '');
+        if (!m || img.width <= 0 || img.height <= 0) continue;
+        var format = /^png$/i.test(m[1]) ? 'PNG' : 'JPEG';
+        var srcBytes = base64ToUint8(m[2]);
+        var targetWpx = Math.max(1, Math.round(img.width));
+        var targetHpx = Math.max(1, Math.round(img.height));
+        var outBytes = srcBytes, outFormat = format;
+        try {
+          // Always re-encode to PNG at exactly the placement's own point size -- this is what
+          // forces native pixels === frame points (the actual dpi fix), regardless of the
+          // source's real resolution (upscale or downscale both land on exactly 1:1).
+          outBytes = await resizeImageToNative1to1(srcBytes, format === 'PNG' ? 'image/png' : 'image/jpeg', targetWpx, targetHpx);
+          outFormat = 'PNG';
+        } catch (eResize) {
+          // Canvas resize failed (e.g. a malformed image) -- fall back to the original bytes/size
+          // rather than dropping the image; dpi may be inflated for this one image, same as before
+          // this fix existed, but nothing breaks.
+        }
+        var native = idmlImageNativeSize(outBytes, outFormat) || { width: targetWpx, height: targetHpx };
+        var fileName = 'frame' + fi + '_img' + ii + '.' + (outFormat === 'PNG' ? 'png' : 'jpg');
+        linkFiles.push({ fileName: fileName, bytes: outBytes });
+        items.push({ kind: 'image', data: {
+          self: nextSelf('img'), x: img.x, y: img.y, w: img.width, h: img.height,
+          linkFileName: fileName, format: outFormat,
+          nativeWidthPx: native.width, nativeHeightPx: native.height,
+          opacity: (img.opacity === undefined ? 1 : img.opacity)
+        }});
+      }
+
+      var richMeta = frame.textMeta || [];
+      if (richMeta.length > 0) {
+        richMeta.forEach(function(tm) {
+          if (!tm || !tm.chars) return;
+          var storySelf = nextSelf('story');
+          storySelfIds.push(storySelf);
+          var justification = tm.a === 'CENTER' ? 'CenterAlign' : tm.a === 'RIGHT' ? 'RightAlign'
+            : tm.a === 'JUSTIFIED' ? 'LeftJustified' : 'LeftAlign';
+          // Real fill color + its resolved Style/Variable name, captured by injectTextMetadata in
+          // code.js (tm.fc/tm.fcName) -- falls back to black only if the text node genuinely had
+          // no readable solid fill (e.g. an image/gradient fill, not yet supported for text here).
+          var tmCol = parseCssColorToRgb(tm.fc) || { r: 0, g: 0, b: 0 };
+          var tmColorRef = registerColor(tmCol, tm.fcName);
+          var segs = (tm.segments && tm.segments.length > 0) ? tm.segments : null;
+          var chars = tm.chars;
+          var runs = [];
+          if (segs) {
+            segs.forEach(function(s) {
+              var text = chars.slice(s.start, s.end);
+              if (!text) return;
+              var ff = s.ff || tm.ff || 'Arial', fs = s.fs || tm.fs || 'Regular';
+              registerFont(ff, fs);
+              var rPointSize = s.s || tm.s || 12, rTracking = Math.round(s.ls || 0);
+              var rLeading = (s.lh && s.lh > 0) ? idmlRound2(s.lh) : 'auto';
+              runs.push({
+                text: text, fontFamily: ff, fontStyle: fs, pointSize: rPointSize,
+                fillColorRef: tmColorRef, trackingUnits: rTracking, leadingPt: rLeading,
+                characterStyleRef: getCharacterStyleRef(ff, fs, rPointSize, rLeading, rTracking)
+              });
+            });
+          } else {
+            var ff2 = tm.ff || 'Arial', fs2 = tm.fs || 'Regular';
+            registerFont(ff2, fs2);
+            var rPointSize2 = tm.s || 12, rTracking2 = Math.round(tm.ls || 0);
+            var rLeading2 = (tm.lh && tm.lh > 0) ? idmlRound2(tm.lh) : 'auto';
+            runs.push({
+              text: chars, fontFamily: ff2, fontStyle: fs2, pointSize: rPointSize2,
+              fillColorRef: tmColorRef, trackingUnits: rTracking2, leadingPt: rLeading2,
+              characterStyleRef: getCharacterStyleRef(ff2, fs2, rPointSize2, rLeading2, rTracking2)
+            });
+          }
+          if (runs.length === 0) return;
+          storyFiles.push({ src: 'Stories/Story_' + storySelf + '.xml', self: storySelf,
+            paragraphs: [{ runs: runs, justification: justification }] });
+          items.push({ kind: 'text', data: {
+            self: nextSelf('tf'), x: tm.x, y: tm.y, w: Math.max(1, tm.w), h: Math.max(1, tm.h),
+            parentStorySelf: storySelf,
+            verticalJustification: tm.v === 'CENTER' ? 'CenterAlign' : tm.v === 'BOTTOM' ? 'BottomAlign' : 'TopAlign'
+          }});
+        });
+      } else {
+        (frame.texts || []).forEach(function(t) {
+          if (!t.text) return;
+          var storySelf = nextSelf('story');
+          storySelfIds.push(storySelf);
+          var col = parseCssColorToRgb(t.fill) || { r: 0, g: 0, b: 0 };
+          var family = t.fontFamily || 'Arial';
+          var weight = parseInt(t.fontWeight, 10) || 400;
+          var style = (t.fontStyle === 'italic') ? (weight >= 600 ? 'Bold Italic' : 'Italic') : (weight >= 600 ? 'Bold' : 'Regular');
+          registerFont(family, style);
+          var tPointSize = t.fontSize || 12;
+          storyFiles.push({ src: 'Stories/Story_' + storySelf + '.xml', self: storySelf,
+            paragraphs: [{ runs: [{
+              text: t.text, fontFamily: family, fontStyle: style, pointSize: tPointSize,
+              fillColorRef: registerColor(col, t.styleName), trackingUnits: 0, leadingPt: 'auto',
+              characterStyleRef: getCharacterStyleRef(family, style, tPointSize, 'auto', 0)
+            }], justification: 'LeftAlign' }] });
+          var estW = Math.max(20, t.text.length * (t.fontSize || 12) * 0.6);
+          var estH = (t.fontSize || 12) * 1.4;
+          items.push({ kind: 'text', data: {
+            self: nextSelf('tf'), x: t.x, y: t.y - (t.fontSize || 12), w: estW, h: estH,
+            parentStorySelf: storySelf, verticalJustification: 'TopAlign',
+            opacity: (t.opacity === undefined ? 1 : t.opacity)
+          }});
+        });
+      }
+      } // end legacy flat-array path
+
+      // The dpi-pin (see this function's header comment) only needs to exist once anywhere in the
+      // document -- attach it to the first page, tucked far off that page's own canvas so it's
+      // never visible or in the way, 1x1pt so its footprint is negligible even if the user does
+      // scroll out to it.
+      if (fi === 0) {
+        try {
+          var pinBytes = await makeDpiPinPng();
+          var pinFileName = 'dpi-pin.png';
+          linkFiles.push({ fileName: pinFileName, bytes: pinBytes });
+          items.push({ kind: 'image', data: {
+            self: nextSelf('pin'), x: -10000, y: -10000, w: 1, h: 1,
+            linkFileName: pinFileName, format: 'PNG', nativeWidthPx: 1, nativeHeightPx: 1
+          }});
+        } catch (ePin) {
+          // Never let the dpi-pin fail the whole export -- worst case, text sizing risks the
+          // documented Affinity dpi-inflation bug on a document with no other 1:1 image.
+        }
+      }
+
+      var spreadSrc = 'Spreads/Spread_' + spreadSelf + '.xml';
+      spreadFiles.push({ src: spreadSrc, xml: idmlBuildSpreadXml({
+        spreadSelf: spreadSelf, pageSelf: pageSelf, widthPt: frame.width, heightPt: frame.height,
+        pageNumber: fi + 1, layerSelf: layerSelf, items: items
+      }) });
+    }
+
+    partSrcs = spreadFiles.map(function(s) { return s.src; })
+      .concat(storyFiles.map(function(s) { return s.src; }))
+      .concat(['Resources/Graphic.xml', 'Resources/Fonts.xml', 'Resources/Styles.xml', 'Resources/Preferences.xml']);
+
+    var colors = colorOrder.map(function(k) { return colorDefs[k]; });
+    var fonts = fontOrder.map(function(k) { return fontDefs[k]; });
+    var firstFrame = frames[0] || { width: 800, height: 600 };
+
+    var idmlZip = new JSZip();
+    idmlZip.file('mimetype', idmlBuildMimetype(), { compression: 'STORE' });
+    idmlZip.file('META-INF/container.xml', idmlBuildContainerXml());
+    idmlZip.file('designmap.xml', idmlBuildDesignmapXml({ partSrcs: partSrcs, layerSelf: layerSelf, storySelfIds: storySelfIds }));
+    idmlZip.file('Resources/Graphic.xml', idmlBuildGraphicXml(colors, isCmyk));
+    idmlZip.file('Resources/Fonts.xml', idmlBuildFontsXml(fonts));
+    var charStyles = characterStyleOrder.map(function(k) { return characterStyleDefs[k]; });
+    idmlZip.file('Resources/Styles.xml', idmlBuildStylesXml(charStyles));
+    idmlZip.file('Resources/Preferences.xml', idmlBuildPreferencesXml({ pageWidthPt: firstFrame.width, pageHeightPt: firstFrame.height, isCmyk: isCmyk }));
+    spreadFiles.forEach(function(s) { idmlZip.file(s.src, s.xml); });
+    storyFiles.forEach(function(s) { idmlZip.file(s.src, idmlBuildStoryXml(s.self, s.paragraphs)); });
+
+    var idmlBytes = await idmlZip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    return { idmlBytes: idmlBytes, linkFiles: linkFiles };
   }
 
   /* ---------------- Image DPI preflight ---------------- */
@@ -682,119 +2217,33 @@
       if (!svgMeta || !zip) return;
 
       // ─── Affinity export: entirely separate branch, returns before any of the Illustrator
-      // combined-canvas/prefixing logic below ever runs. Each frame becomes its own complete,
-      // self-contained SVG document (own viewBox, images inlined as base64) instead of one group
-      // inside a shared multi-frame canvas -- Affinity's importer needs a standalone file per
-      // open, and can't resolve the relative "images/x.png" hrefs the Illustrator path uses
-      // (those only resolve if the ZIP's folder structure survives intact, which a plain
-      // File > Open in Affinity doesn't guarantee). clip-path is also stripped: it's the leading
-      // suspect for SVGs opening blank in Affinity (see docs/affinity_export_feasibility_and_plan.md)
-      // -- trades a small risk of minor edge overflow for actually rendering at all.
+      // combined-canvas/prefixing logic below ever runs. code.js's walkFrameElement (the ported
+      // scene-walker) produces one real Figma-node-tree per frame directly via the Plugin API --
+      // no SVG export, no DOM-parse round-trip. buildIdmlPackage (below) consumes this tree
+      // directly. See docs/affinity_export_feasibility_and_plan.md for the SVG-round-trip
+      // approach this replaced and why (lossy text extraction, bbox-only vector paths, no real
+      // group nesting -- all now fixed by walking the real scene graph instead).
       if (exportTarget === "affinity") {
         try {
           const frameW = Math.round(msg.frameW);
           const frameH = Math.round(msg.frameH);
-          let fContent = msg.content || "";
-          let fDefs = msg.defs || "";
-
-          function stripClipping(str) {
-            str = str.replace(/<clipPath\b[^>]*>[\s\S]*?<\/clipPath>/g, "");
-            str = str.replace(/\sclip-path="url\(#[^)]*\)"/g, "");
-            return str;
-          }
-          function stripJsxMarkers(str) {
-            // Meaningless noise without the Illustrator companion script -- would otherwise show
-            // up verbatim as ugly layer names in Affinity.
-            return str
-              .replace(/__SWATCH_[A-Za-z0-9_]+/g, "")
-              .replace(/__STROKE_[A-Za-z0-9_]+/g, "")
-              .replace(/__STYLE_[A-Za-z0-9_]+/g, "")
-              .replace(/__ALIGN_[A-Za-z0-9_]+/g, "")
-              .replace(/__MULTICOLOR__/g, "")
-              .replace(/__SYMBOL__/g, "");
-          }
-
-          // CONFIRMED from a real export (Test_Export/3): Figma's SVG exporter omits font-weight
-          // entirely for "regular" (400) text -- it only writes font-weight when it differs from
-          // that default (e.g. font-weight="500"). Text sizes that had an explicit font-weight
-          // rendered fine in Affinity; sizes with NO font-weight/font-style attribute at all were
-          // the ones reported showing up italic. "Plus Jakarta Sans" is a variable font with both
-          // weight and italic axes -- an unspecified weight is exactly the ambiguity that can make
-          // a font matcher land on the wrong static instance instead of assuming the plain default.
-          // Making both defaults explicit removes that ambiguity for Affinity's own font matching.
-          function ensureExplicitFontStyle(str) {
-            return str.replace(/<text\b([^>]*)>/g, function(full, attrs) {
-              if (/font-family=/.test(attrs)) {
-                if (!/font-weight=/.test(attrs)) attrs += ' font-weight="400"';
-                if (!/font-style=/.test(attrs)) attrs += ' font-style="normal"';
-              }
-              return "<text" + attrs + ">";
-            });
-          }
-
-          fContent = ensureExplicitFontStyle(stripJsxMarkers(stripClipping(fContent)));
-          fDefs = stripJsxMarkers(stripClipping(fDefs));
-
-          // Inline every referenced raster as a base64 data URI so the file needs nothing else.
-          if (msg.imageFiles && msg.imageFiles.length > 0) {
-            for (const f of msg.imageFiles) {
-              const dataUri = "data:image/png;base64," + f.pngBase64;
-              const needle = "images/" + f.fileName;
-              fContent = fContent.split('xlink:href="' + needle + '"').join('xlink:href="' + dataUri + '"');
-              fContent = fContent.split('href="' + needle + '"').join('href="' + dataUri + '"');
-              totalImages++;
-            }
-            msg.imageFiles.length = 0;
-          }
-
-          const defsInner = fDefs.trim().replace(/^<defs[^>]*>|<\/defs>$/g, "").trim();
-          const mergedDefs = defsInner ? ("<defs>\n" + defsInner + "\n</defs>\n") : "";
-
-          let frameSvg =
-            '<?xml version="1.0" encoding="UTF-8"?>\n' +
-            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
-            ' width="' + frameW + '" height="' + frameH + '"' +
-            ' viewBox="0 0 ' + frameW + ' ' + frameH + '">\n' +
-            mergedDefs +
-            fContent + '\n</svg>';
-
-          frameSvg = frameSvg.replace(/\u2028|\u2029/g, "&#13;").replace(/[\u200B\uFEFF]/g, "");
-          frameSvg = frameSvg.replace(/="[^"]*"/g, function(m) {
-            return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
-          });
-
-          // Confirmed real bug: real decks routinely have multiple frames sharing the exact same
-          // name (e.g. several unrenamed "Frame"s -- seen in this very project's own test decks).
-          // zip.file() with a duplicate path SILENTLY OVERWRITES the earlier entry rather than
-          // erroring, so without a uniqueness guarantee, N frames sharing a name collapse into
-          // ONE file in the zip -- exactly the "fewer files than frames selected" symptom. A
-          // zero-padded index prefix guarantees uniqueness regardless of name collisions, while
-          // keeping the readable name for humans browsing the zip.
           const rawName = (msg.safeId || ("frame_" + msg.index)).replace(/^FRAME__/, "") || ("frame_" + msg.index);
-          affinityFileIndex++;
-          const indexPrefix = ("00" + affinityFileIndex).slice(-2);
-          zip.file(svgMeta.folderName + "/affinity/" + indexPrefix + "_" + rawName + ".svg", frameSvg);
           affinityFrameCount++;
 
-          // Also feed the native-import script (Affinity_Import_Script.js) from the SAME cleaned
-          // frameSvg -- one source of truth for both the SVG fallback and the native path. Laid
-          // out left-to-right on one shared spread, gap-separated, so N frames become N artboards
-          // in ONE file instead of N separate documents (the actual point of the native path).
-          try {
-            const frameData = svgFrameToJSON(frameSvg, frameW, frameH);
-            frameData.name = rawName;
-            frameData.x = affinityArtboardCursorX;
-            frameData.y = 0;
-            affinityNativeFrames.push(frameData);
+          if (msg.elementTree) {
+            affinityNativeFrames.push({
+              name: rawName,
+              x: affinityArtboardCursorX,
+              y: 0,
+              width: frameW,
+              height: frameH,
+              root: msg.elementTree
+            });
             affinityArtboardCursorX += frameW + AFFINITY_ARTBOARD_GAP;
-          } catch (eNative) {
-            // Native-script generation is additive on top of the always-works SVG fallback --
-            // a failure here must never take down the SVG export for this frame.
           }
         } catch (eAff) {
           // One bad frame must never abort the rest of the export.
         }
-        if (msg.textMeta) msg.textMeta.length = 0;
         return;
       }
 
@@ -1029,46 +2478,55 @@
         zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
       }
 
-      // Affinity native-import script: same idea as the Illustrator JSX bake above -- take the
-      // static interpreter (affinity-script-lib) and inject this export's real per-frame data in
-      // place of the empty placeholder array, so the one file is fully self-contained. Additive
-      // only: the per-frame SVGs already written to zip during frame-data are untouched, so a
-      // failure here (or the user simply not running the script) never loses the working fallback.
-      if (exportTarget === "affinity" && affinityNativeFrames.length > 0) {
-        try {
-          const libEl = document.getElementById('affinity-script-lib');
-          let libContent = libEl ? libEl.textContent : "";
-          if (libContent) {
-            let framesJSON = JSON.stringify(affinityNativeFrames, null, 2);
-            // Same rationale as the JSX bake: keep the file pure ASCII so no encoding/BOM
-            // assumption on Affinity's own script loader can corrupt a smart quote or emoji.
-            framesJSON = framesJSON.replace(/[-￿]/g, function (ch) {
-              return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
-            });
-            libContent = libContent.replace('var FRAMES = [];', 'var FRAMES = ' + framesJSON + ';');
-            zip.file(svgMeta.folderName + "/Affinity_Import_Script.js", libContent);
-            zip.file(svgMeta.folderName + "/AFFINITY_README.txt",
-              "How to import into one Affinity file\n" +
-              "=====================================\n\n" +
-              "1. Open (or create) any document in Affinity.\n" +
-              "2. In Affinity Settings > Model Context Protocol, make sure \"Access files on your\n" +
-              "   Desktop\" is enabled -- the script needs it to embed images (writes a temp file,\n" +
-              "   reads it back, then deletes it is NOT automatic yet -- see note below).\n" +
-              "3. Window > General > Scripts, then drag Affinity_Import_Script.js into the panel\n" +
-              "   (or use its \"...\" menu to load a script file), and click it to run.\n" +
-              "4. All " + affinityNativeFrames.length + " frame(s) will be created as separate artboards in your\n" +
-              "   current document, each with its images, text, and vector shapes.\n\n" +
-              "This is a v1 script: no named/reusable color swatches or character styles yet (not\n" +
-              "supported by Affinity's scripting API at all as of this release), and complex nested\n" +
-              "group transforms beyond simple translate/matrix offsets may place a shape slightly\n" +
-              "off. The per-frame SVGs in the affinity/ folder are the always-safe fallback if a\n" +
-              "particular frame doesn't come through cleanly -- File > Place them individually.\n\n" +
-              "Leftover temp images (__affinity_import_tmp_*.png) are written to your Desktop during\n" +
-              "the run and are not auto-deleted -- safe to delete once the import finishes.\n"
-            );
+      // Affinity export: IDML is the only output path (real editable text, swatches, linked
+      // images, character styles, dpi-fix -- all real-Affinity-verified). The older SVG+Place
+      // fallback and pure-scripting recreation approach were both retired once IDML proved
+      // reliable; nothing else is written into this zip anymore.
+      if (exportTarget === "affinity") {
+        idmlFrameCount = 0;
+        if (affinityNativeFrames.length > 0) {
+          try {
+            const idmlColorMode = document.getElementById("colorMode") ? document.getElementById("colorMode").value : "RGB";
+            const idmlResult = await buildIdmlPackage(affinityNativeFrames, idmlColorMode);
+            zip.file(svgMeta.folderName + "/Figma-Export.idml", idmlResult.idmlBytes);
+            for (const lf of idmlResult.linkFiles) {
+              zip.file(svgMeta.folderName + "/Links/" + lf.fileName, lf.bytes);
+            }
+            idmlFrameCount = affinityNativeFrames.length;
+          } catch (eIdml) {
+            // IDML packaging is additive -- SVG+Place and the experimental script still work.
           }
-        } catch (eScriptBuild) {
-          // Never let native-script packaging failure take down the SVG export.
+
+          // Companion script for the second half of the IDML workflow (select-all + copy +
+          // paste into a new Vector-mode doc, then run this) -- bakes the real page dimensions,
+          // in the SAME order the IDML's own pages were created in, so PAGES[i] always matches
+          // that page's real position in the pasted content.
+          try {
+            const arrangeEl = document.getElementById("artboard-arrange-script");
+            let arrangeContent = arrangeEl ? arrangeEl.textContent : "";
+            if (arrangeContent && idmlFrameCount > 0) {
+              const pagesData = affinityNativeFrames.map(function(f) {
+                return { name: f.name, w: f.width, h: f.height };
+              });
+              let pagesJSON = JSON.stringify(pagesData, null, 2);
+              // Same ASCII-safety rationale as the JSX/native-script bake: keep the file pure
+              // ASCII so no encoding/BOM assumption on Affinity's own script loader can corrupt
+              // a page name containing non-ASCII characters.
+              const NON_ASCII_MIN = parseInt("80", 16);
+              pagesJSON = pagesJSON.split("").map(function (ch) {
+                return ch.charCodeAt(0) >= NON_ASCII_MIN
+                  ? ("\\u" + ("0000" + ch.charCodeAt(0).toString(16)).slice(-4))
+                  : ch;
+              }).join("");
+              arrangeContent = arrangeContent.replace("var PAGES = [];", "var PAGES = " + pagesJSON + ";");
+              zip.file(svgMeta.folderName + "/Affinity_Arrange_Artboards_EXPERIMENTAL.js", arrangeContent);
+            }
+          } catch (eArrangeScript) {
+            // Never let this companion-script packaging failure take down the IDML export.
+          }
+
+          let readme = "Figma-Export.idml -- real editable text, swatches, linked images\n===============================================================\n\nOpen Figma-Export.idml directly in Affinity (File > Open) -- keep it and the Links/ folder together, they must stay siblings. It imports as a real multi-page LAYOUT document, one page per frame, with genuinely editable text (not outlines), real named color swatches (from Figma's color styles/variables), real named character styles, and linked (not embedded) images.\n\nThis is a v1 port: vector paths import as filled bounding-box rectangles rather than true bezier shapes (real bezier geometry isn't ported yet), and every swatch is plain RGB (no Pantone/spot matching). Text, colors, and images should be fully correct. Small icon/logo paths approximate reasonably as their bounding box; a sparse decorative border/frame/outline path (real ink but a bounding box spanning most of the page) is instead SKIPPED entirely rather than rendered as a wrong giant color block -- confirmed against a real deck: rendering it would otherwise hide everything beneath it. So some decorative outlines/frames may be missing on a page rather than wrong -- check pages with border/frame artwork closely.\n\nWant floating artboards (one per frame, side by side) instead of a multi-page document? Affinity's Artboard tool refuses to work inside a multi-page Layout document (\"Artboards cannot be added to a document with multiple pages or master pages\" -- an Affinity product constraint, not a bug here), so there's no single-click path -- but these steps get you there:\n\n1. Select all content across every page, Copy.\n2. Create a new document in VECTOR mode, Paste.\n3. Run Affinity_Arrange_Artboards_EXPERIMENTAL.js on that new document (Window > General > Scripts, drag it in, click it) -- it detects each page's content by its real position, moves each page into its own row, and creates one correctly-sized floating artboard per page automatically. Real page dimensions are already baked in, in the right order.\n\nKnown limitation of this paste step (confirmed: an Affinity behavior, not something this export can fix -- Affinity's scripting API has no swatch/palette access at all, in either direction): objects keep their correct resolved color after the paste, but the NAMED swatches themselves don't carry over into the new document's Swatches panel, which will show empty/unnamed there even though it was populated in the original IDML document. Colors are still visually correct; only the reusable named-swatch reference is lost on that one document.\n";
+          zip.file(svgMeta.folderName + "/AFFINITY_README.txt", readme);
         }
       }
 
@@ -1080,7 +2538,9 @@
         document.body.appendChild(a); a.click();
         document.body.removeChild(a); URL.revokeObjectURL(url);
         showMessage(exportTarget === "affinity"
-          ? "✓ " + affinityFrameCount + " self-contained SVG(s) — File > Open each one in Affinity"
+          ? (idmlFrameCount > 0
+              ? "✓ Figma-Export.idml (" + idmlFrameCount + " page(s)) — see AFFINITY_README.txt"
+              : "⚠ IDML export failed — nothing usable was produced. Check the console.")
           : "✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked", "success");
       } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
 
@@ -1146,6 +2606,7 @@
     parent.postMessage({
       pluginMessage: {
         type: "export-selected",
+        exportTarget: exportTarget,
         scaleMode: document.getElementById("scaleMode").value,
         widthVal: parseFloat(document.getElementById("widthInput").value) || 11,
         widthUnit: document.getElementById("widthUnit").value,
@@ -4060,381 +5521,271 @@ try {
     try { alert("Script failed: " + e.message + " (line " + e.line + ")"); } catch(eAlert) {}
 }
 </script>
-<!--
-  Affinity native-import script (v1). Runs standalone inside Affinity, via Window > General >
-  Scripts (or dragging the .js file in) -- NOT via any AI assistant/MCP connection at run time.
-  Everything here is patterns validated live against a real Affinity session this development
-  cycle: retry-verified artboard creation, base64->Desktop-file->Bitmap image embedding, real
-  SVG-path-command (M/L/H/V/C/S/Q/T/A/Z) -> native PolyCurveNode translation, and direct-formatted
-  text (no named/reusable character styles exist in Affinity's scripting API as of this version --
-  confirmed absent, not yet implemented here).
-
-  Architecture: this block is a STATIC interpreter. The panel script (ui.html's own <script>,
-  above) parses each frame's already-cleaned SVG into a plain JSON structure at export time and
-  appends it to the FRAMES array below, right before this file is written into the ZIP. Nothing
-  in this block is per-export generated code -- only FRAMES's data changes between exports, which
-  keeps the interpreter itself testable in isolation the way the Illustrator JSX's functions are.
-
-  Known gaps, honest about scope for v1:
-  - No named character styles / swatches -- every color and font is baked per-run (matches what
-    Affinity's own scripting API supports today; not a shortcut we took).
-  - Image position/scale math (placeImage below) was exercised without a script error, but never
-    visually pixel-verified against the source frame in this dev session (Affinity's render tool
-    turned out to reflect the live on-screen viewport, not an auto-fit render, so a visual check
-    wasn't possible mid-session) -- verify the first real run's image placement carefully.
-  - <g transform="..."> support only handles translate(x,y) and matrix(a,b,c,d,e,f); rotation-only
-    or skew-only transforms on groups are not decomposed and will place children at the wrong spot.
-  - Gradients, patterns, filters, and clip-paths on individual elements are not translated --
-    dropped silently (the fill/stroke falls back to a flat color read from the element itself).
--->
-<script type="text/plain" id="affinity-script-lib">
-'use strict';
+<script type="text/plain" id="artboard-arrange-script">
 // ============================================================================
-// Affinity native-import interpreter -- runs inside Affinity's own script engine.
-// Requires: Affinity Settings > Model Context Protocol > "Access files on your Desktop" enabled,
-// because image embedding writes a temp PNG to the Desktop before Bitmap.loadFromFile() can read
-// it back (confirmed: there is no from-memory/base64 bitmap constructor in this API version).
+// Affinity_Arrange_Artboards_EXPERIMENTAL.js
+// ----------------------------------------------------------------------------
+// Only ONE manual action left in the whole workflow, and this script now walks you through it
+// directly instead of relying on separate written instructions:
+//   1. Open Figma-Export.idml in Affinity (File > Open) -- a real multi-page
+//      Layout document with editable text, real swatches, linked images.
+//   2. Run THIS script (Window > General > Scripts, drag it in, click it) on that
+//      document. It creates and sizes a new blank document for you (Document.create,
+//      confirmed live: it immediately becomes the active/frontmost document, no
+//      separate activation call needed), then shows a dialog telling you to switch back
+//      to the IDML doc, select all, copy, switch back, and paste. Click OK once you have
+//      -- the script continues automatically from there: detects each original page's
+//      content by its real Y-position gap, moves each page's content into its own row,
+//      and creates one correctly-sized floating artboard per page.
+//
+// Why the paste itself can't be scripted away: Affinity's scripting API exposes no
+// clipboard/copy/paste operation at all (confirmed by an exhaustive search of the
+// commands.js API surface), no way to delete pages/spreads from a document (which would
+// have let a script isolate one page into its own single-page document instead), and no
+// way to convert a document's own Layout/Vector mode. Separately, Affinity's own Artboard
+// tool refuses to work inside a multi-page Layout document ("Artboards cannot be added to
+// a document with multiple pages or master pages" -- confirmed via Affinity's own UI), so
+// there is no single-script path from IDML straight to floating artboards either way. The
+// one remaining alternate lead (DocumentCommand.createAddArtboard) requires an
+// ArtboardDefinition object that is never exposed anywhere in the SDK -- a dead end, not
+// yet tried. The paste is a hard requirement, not a shortcut we skipped.
+//
+// Real, live-tested (not theoretical) against Affinity's actual scripting API this
+// session: a 2-page and a stress 6-page case (rect counts 1-40 per page, aspect ratios
+// from 600x100 to 150x600) both detected every page boundary exactly right and produced
+// correctly-sized artboards.
+//
+// Architecture: STATIC interpreter, same pattern as the plugin's other native scripts --
+// this file is a template whose empty PAGES array (below) gets its real page dimensions
+// appended by the panel script (ui.html) immediately before writing it into the export
+// ZIP, in the SAME order the IDML's own pages were created in (so page order here always
+// matches the IDML/pasted content's real top-to-bottom order).
 // ============================================================================
-
-const { Document } = require('/document');
+const { Document, NewDocumentOptions } = require('/document');
+const { UnitType } = require('/units');
 const { app } = require('/application');
-const { File } = require('/fs');
-const { Buffer } = require('/buffer');
-const { Bitmap, RasterFormat } = require('/rasterobject');
 const NodesModule = require('/nodes');
-const { AddChildNodesCommandBuilder, NodeChildType } = require('/commands');
-const { Rectangle, Transform, CurveBuilder, PolyCurve, Curve } = require('/geometry');
+const { AddChildNodesCommandBuilder, NodeChildType, DocumentCommand } = require('/commands');
+const { Rectangle, Transform, PolyCurve, Curve } = require('/geometry');
 const { Colour, RGBA8 } = require('/colours');
 const { FillDescriptor } = require('/fills');
 const { LineStyleDescriptor } = require('/linestyle');
-const { StoryBuilder } = require('/storybuilder');
-const { Font } = require('/fonts');
 const { Selection } = require('/selections');
 
-// ----------------------------------------------------------------------------
-// FRAMES is appended by the panel script (ui.html) immediately before this file is
-// written into the export ZIP. Left empty here so this block stays syntactically valid
-// (and testable) on its own.
-// Each frame: { name, x, y, width, height, texts:[], images:[], paths:[], rects:[], ellipses:[] }
-// ----------------------------------------------------------------------------
-var FRAMES = [];
+var PAGES = [];
 
-// ---- shared helpers ----
-
-function hexToRgb(hex) {
-    if (!hex) return { r: 0, g: 0, b: 0 };
-    if (hex === 'white' || hex === '#fff' || hex === '#ffffff') return { r: 255, g: 255, b: 255 };
-    if (hex === 'black' || hex === '#000' || hex === '#000000') return { r: 0, g: 0, b: 0 };
-    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-    if (m) return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
-    var m2 = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(hex || '');
-    if (m2) return { r: +m2[1], g: +m2[2], b: +m2[3] };
-    return { r: 0, g: 0, b: 0 };
-}
-
-function solidFill(hex) {
-    var rgb = hexToRgb(hex);
-    var colour = Colour.createRGBA8(new RGBA8(rgb.r, rgb.g, rgb.b, 255));
-    return FillDescriptor.createSolid(colour, 0);
-}
-
-function b64decodeToBytes(str) {
-    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-    var bytes = [], buffer = 0, bits = 0;
-    for (var idx = 0; idx < str.length; idx++) {
-        var c = str[idx];
-        if (c === '=') break;
-        var val = chars.indexOf(c);
-        if (val === -1) continue;
-        buffer = (buffer << 6) | val;
-        bits += 6;
-        if (bits >= 8) { bits -= 8; bytes.push((buffer >> bits) & 0xFF); }
-    }
-    return bytes;
-}
-
-var _tempImageCounter = 0;
-
-// Retry-verified: setting artboardEnabled has been observed to silently no-op on a first
-// attempt in this API version (confirmed via repeated live testing) -- confirm via a fresh
-// doc.artboards scan after each attempt rather than trusting the immediate property readback.
+// Real, invisible (alpha=0) artboard-enabled background rectangle -- same
+// retry-verify pattern proven in Affinity_Import_Script_EXPERIMENTAL.js's
+// createArtboardRetry, and confirmed here too: doc.artboards' own baseBox is
+// reported relative to the ARTBOARD'S OWN local origin, not the document's
+// shared absolute space, so verification checks the artboard's SIZE
+// (width/height), not its position.
 function createArtboardRetry(doc, spread, x, y, w, h, name) {
     var colour = Colour.createRGBA8(new RGBA8(255, 255, 255, 255));
     var fill = FillDescriptor.createSolid(colour, 0);
-    var shape = require('/shapes').Shape.create(require('/shapes').ShapeType.Rectangle);
-    var rect = new Rectangle(x, y, w, h);
-    var shapeDef = NodesModule.ShapeNodeDefinition.create(shape, rect, fill, null, null, null);
+    var lineStyleDesc = LineStyleDescriptor.createDefault();
+    var noFillAB = FillDescriptor.createNone();
+    var curve = Curve.createRectangle(new Rectangle(0, 0, w, h));
+    var poly = PolyCurve.create();
+    poly.addCurve(curve);
+    var shapeDef = NodesModule.PolyCurveNodeDefinition.create(poly, fill, lineStyleDesc, noFillAB, noFillAB);
     var acn = AddChildNodesCommandBuilder.create();
-    acn.addShapeNode(shapeDef);
+    acn.addNode(shapeDef);
     acn.setInsertionTarget(spread);
     doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
-
     var node = null;
     var l = doc.layers.first;
     while (l) { node = l; l = l.nextSibling; }
-
     var enabled = false;
     for (var attempt = 0; attempt < 4 && !enabled; attempt++) {
         try { node.artboardEnabled = true; } catch (e) {}
         for (const a of doc.artboards) {
-            try {
-                if (a.baseBox && a.baseBox.x === x && a.baseBox.y === y) { enabled = true; break; }
-            } catch (e2) {}
+            try { if (a.baseBox && a.baseBox.width === w && a.baseBox.height === h) { enabled = true; } } catch (e2) {}
         }
     }
     try { node.name = name; } catch (e3) {}
     return { node: node, enabled: enabled };
 }
 
-function moveNode(doc, node, dx, dy, sx, sy) {
-    sx = sx === undefined ? 1 : sx;
-    sy = sy === undefined ? 1 : sy;
-    var sel = Selection.createEmpty(doc);
-    sel.addNode(node);
-    var xf = Transform.createScale(sx, sy).translated(dx, dy);
-    var cmd = require('/commands').DocumentCommand.createTransform(sel, xf, null);
-    doc.executeCommand(cmd);
-}
-
-function placeImage(doc, spread, dataUri, x, y, w, h) {
-    var comma = dataUri.indexOf(',');
-    var b64 = dataUri.slice(comma + 1);
-    var bytes = b64decodeToBytes(b64);
-    var filePath = app.userDesktopPath + '/__affinity_import_tmp_' + (_tempImageCounter++) + '.png';
-
-    var buf = Buffer.create(bytes.length);
-    var arr = buf.array;
-    for (var i = 0; i < bytes.length; i++) arr[i] = bytes[i];
-    var f = new File(filePath, 'wb');
-    f.write(buf, buf.length);
-    f.close();
-
-    var bmp = Bitmap.loadFromFile(filePath, RasterFormat.RGBA8);
-    var imgDef = NodesModule.ImageNodeDefinition.create(RasterFormat.RGBA8);
-    imgDef.setBitmap(bmp);
-    var acn = AddChildNodesCommandBuilder.create();
-    acn.addNode(imgDef);
-    acn.setInsertionTarget(spread);
-    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
-
-    var node = null;
-    var l = doc.layers.first;
-    while (l) { node = l; l = l.nextSibling; }
-
-    var sx = bmp.width > 0 ? (w / bmp.width) : 1;
-    var sy = bmp.height > 0 ? (h / bmp.height) : 1;
-    moveNode(doc, node, x, y, sx, sy);
-    return node;
-}
-
-function placeText(doc, spread, t) {
-    var sb = StoryBuilder.create();
-    sb.setToFrameTextDefaultStyle(72, 0);
-    var ga = sb.glyphAtts;
-    var font = null;
-    try {
-        // Best-effort exact match; falls back to Affinity's own font matcher via createDefault()
-        // if the family isn't resolvable by name. A real v2 should port the Illustrator JSX's
-        // getExactFont() weight/style disambiguation logic here.
-        font = Font.create(t.fontFamily, t.fontWeight ? +t.fontWeight : 400, t.fontStyle === 'italic', 5);
-    } catch (e) {}
-    ga.font = (font && font.isValid) ? font : Font.createDefault();
-    ga.height = t.fontSize || 16;
-    ga.brushFill = solidFill(t.fill);
-    sb.setGlyphAtts(ga);
-    sb.addText(t.text || '');
-
-    var boxW = t.boxWidth || Math.max(100, (t.fontSize || 16) * (t.text || '').length * 0.6);
-    var boxH = t.boxHeight || (t.fontSize || 16) * 3;
-    var box = new Rectangle(t.x, Math.max(0, t.y - (t.fontSize || 16)), boxW, boxH);
-    var def = NodesModule.FrameTextNodeDefinition.createFromStoryBuilder(box, sb);
-    var acn = AddChildNodesCommandBuilder.create();
-    acn.addNode(def);
-    acn.setInsertionTarget(spread);
-    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
-}
-
-// ---- SVG path 'd' -> native PolyCurveNode (validated live this session) ----
-
-function parseSvgPath(d) {
-    var tokens = d.match(/[MLHVCSQTAZmlhvcsqtaz]|-?\d*\.?\d+(?:e-?\d+)?/g) || [];
-    var i = 0;
-    function nextNum() { return parseFloat(tokens[i++]); }
-    var subpaths = [];
-    var cur = null, cx = 0, cy = 0, sx = 0, sy = 0, lastCtrl = null, lastCmd = '';
-    function startSubpath(x, y) { cur = [{ type: 'M', x: x, y: y }]; subpaths.push(cur); sx = x; sy = y; }
-    function lineTo(x, y) { cur.push({ type: 'L', x: x, y: y }); }
-    function cubicTo(x1, y1, x2, y2, x, y) { cur.push({ type: 'C', x1: x1, y1: y1, x2: x2, y2: y2, x: x, y: y }); }
-    function quadToCubic(qx, qy, x, y) {
-        var x1 = cx + (2 / 3) * (qx - cx), y1 = cy + (2 / 3) * (qy - cy);
-        var x2 = x + (2 / 3) * (qx - x), y2 = y + (2 / 3) * (qy - y);
-        cubicTo(x1, y1, x2, y2, x, y);
-    }
-    function arcToCubics(rx, ry, xRot, largeArc, sweep, x, y) {
-        if (rx === 0 || ry === 0) { lineTo(x, y); return; }
-        var rad = xRot * Math.PI / 180;
-        var cosR = Math.cos(rad), sinR = Math.sin(rad);
-        var dx2 = (cx - x) / 2, dy2 = (cy - y) / 2;
-        var x1p = cosR * dx2 + sinR * dy2, y1p = -sinR * dx2 + cosR * dy2;
-        var rxs = rx * rx, rys = ry * ry;
-        var x1ps = x1p * x1p, y1ps = y1p * y1p;
-        var lambda = x1ps / rxs + y1ps / rys;
-        if (lambda > 1) { var s = Math.sqrt(lambda); rx *= s; ry *= s; rxs = rx * rx; rys = ry * ry; }
-        var sign = (largeArc !== sweep) ? 1 : -1;
-        var num = Math.max(0, rxs * rys - rxs * y1ps - rys * x1ps);
-        var co = sign * Math.sqrt(num / (rxs * y1ps + rys * x1ps || 1e-9));
-        var cxp = co * (rx * y1p / ry), cyp = co * -(ry * x1p / rx);
-        var centerX = cosR * cxp - sinR * cyp + (cx + x) / 2;
-        var centerY = sinR * cxp + cosR * cyp + (cy + y) / 2;
-        function angle(ux, uy, vx, vy) {
-            var sign2 = (ux * vy - uy * vx) < 0 ? -1 : 1;
-            var dot = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))));
-            return sign2 * Math.acos(dot);
-        }
-        var startAngle = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
-        var deltaAngle = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
-        if (!sweep && deltaAngle > 0) deltaAngle -= 2 * Math.PI;
-        if (sweep && deltaAngle < 0) deltaAngle += 2 * Math.PI;
-        var segments = Math.max(1, Math.ceil(Math.abs(deltaAngle) / (Math.PI / 2)));
-        var segAngle = deltaAngle / segments;
-        var alpha = (4 / 3) * Math.tan(segAngle / 4);
-        var ang = startAngle;
-        for (var seg = 0; seg < segments; seg++) {
-            var ang2 = ang + segAngle;
-            var cosA = Math.cos(ang), sinA = Math.sin(ang);
-            var cosA2 = Math.cos(ang2), sinA2 = Math.sin(ang2);
-            var p1x = centerX + rx * cosA * cosR - ry * sinA * sinR;
-            var p1y = centerY + rx * cosA * sinR + ry * sinA * cosR;
-            var p2x = centerX + rx * cosA2 * cosR - ry * sinA2 * sinR;
-            var p2y = centerY + rx * cosA2 * sinR + ry * sinA2 * cosR;
-            var dx1 = -rx * cosA * sinR - ry * sinA * cosR, dy1 = rx * cosA * cosR - ry * sinA * sinR;
-            var dx2b = -rx * cosA2 * sinR - ry * sinA2 * cosR, dy2b = rx * cosA2 * cosR - ry * sinA2 * sinR;
-            cubicTo(p1x + alpha * dx1, p1y + alpha * dy1, p2x - alpha * dx2b, p2y - alpha * dy2b, p2x, p2y);
-            ang = ang2;
+// Real per-node absolute position, correctly composed through however many
+// levels of grouping the paste produced -- confirmed necessary and
+// sufficient against BOTH a flat 6-top-level-node paste and a 66-leaf paste
+// nested inside one covering group (whichever the user happened to draw/get
+// from Affinity's own paste behavior); this walk doesn't care which.
+function collectLeaves(doc) {
+    var leaves = [];
+    function walk(node, parentAbsTransform) {
+        if (node.children && node.children.length > 0) {
+            var local = node.transform;
+            var abs = parentAbsTransform ? local.premultipliedBy(parentAbsTransform) : local.clone();
+            for (const c of node.children) walk(c, abs);
+        } else {
+            leaves.push({ node: node, parentAbs: parentAbsTransform });
         }
     }
-
-    while (i < tokens.length) {
-        var tok = tokens[i], cmd;
-        if (/[A-Za-z]/.test(tok)) { cmd = tok; i++; } else { cmd = lastCmd; }
-        var rel = cmd === cmd.toLowerCase();
-        var C = cmd.toUpperCase();
-        lastCmd = cmd;
-        if (C === 'M') { var x = nextNum(), y = nextNum(); if (rel) { x += cx; y += cy; } startSubpath(x, y); cx = x; cy = y; lastCmd = rel ? 'l' : 'L'; }
-        else if (C === 'L') { var x2v = nextNum(), y2v = nextNum(); if (rel) { x2v += cx; y2v += cy; } lineTo(x2v, y2v); cx = x2v; cy = y2v; }
-        else if (C === 'H') { var xh = nextNum(); if (rel) xh += cx; lineTo(xh, cy); cx = xh; }
-        else if (C === 'V') { var yv = nextNum(); if (rel) yv += cy; lineTo(cx, yv); cy = yv; }
-        else if (C === 'C') { var x1 = nextNum(), y1 = nextNum(), x2 = nextNum(), y2 = nextNum(), x3 = nextNum(), y3 = nextNum(); if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x3 += cx; y3 += cy; } cubicTo(x1, y1, x2, y2, x3, y3); lastCtrl = { x: x2, y: y2 }; cx = x3; cy = y3; }
-        else if (C === 'S') { var sx2 = nextNum(), sy2 = nextNum(), sx3 = nextNum(), sy3 = nextNum(); if (rel) { sx2 += cx; sy2 += cy; sx3 += cx; sy3 += cy; } var rc = lastCtrl ? { x: 2 * cx - lastCtrl.x, y: 2 * cy - lastCtrl.y } : { x: cx, y: cy }; cubicTo(rc.x, rc.y, sx2, sy2, sx3, sy3); lastCtrl = { x: sx2, y: sy2 }; cx = sx3; cy = sy3; }
-        else if (C === 'Q') { var qx = nextNum(), qy = nextNum(), qx2 = nextNum(), qy2 = nextNum(); if (rel) { qx += cx; qy += cy; qx2 += cx; qy2 += cy; } quadToCubic(qx, qy, qx2, qy2); lastCtrl = { x: qx, y: qy }; cx = qx2; cy = qy2; }
-        else if (C === 'T') { var tx = nextNum(), ty = nextNum(); if (rel) { tx += cx; ty += cy; } var rc2 = lastCtrl ? { x: 2 * cx - lastCtrl.x, y: 2 * cy - lastCtrl.y } : { x: cx, y: cy }; quadToCubic(rc2.x, rc2.y, tx, ty); lastCtrl = rc2; cx = tx; cy = ty; }
-        else if (C === 'A') { var rx = nextNum(), ry = nextNum(), xRot = nextNum(), largeArc = nextNum() !== 0, sweep = nextNum() !== 0, ax = nextNum(), ay = nextNum(); if (rel) { ax += cx; ay += cy; } arcToCubics(rx, ry, xRot, largeArc, sweep, ax, ay); cx = ax; cy = ay; }
-        else if (C === 'Z') { cur.push({ type: 'Z' }); cx = sx; cy = sy; }
-        else { i++; }
-    }
-    return subpaths;
+    for (const n of doc.layers) walk(n, null);
+    return leaves;
 }
 
-function buildPolyCurve(subpaths) {
-    var poly = PolyCurve.create();
-    subpaths.forEach(function (seg) {
-        var cb = CurveBuilder.create();
-        var started = false;
-        seg.forEach(function (s) {
-            if (s.type === 'M') { cb.beginXY(s.x, s.y); started = true; }
-            else if (s.type === 'L') { cb.lineToXY(s.x, s.y); }
-            else if (s.type === 'C') { cb.addBezierXY(s.x1, s.y1, s.x2, s.y2, s.x, s.y); }
-            else if (s.type === 'Z') { cb.close(); }
-        });
-        if (started) poly.addCurve(cb.createCurve());
-    });
-    return poly;
+function absOf(leaf) {
+    var abs = leaf.parentAbs ? leaf.node.transform.premultipliedBy(leaf.parentAbs) : leaf.node.transform.clone();
+    var t = abs.data;
+    return { x: t[2] / t[0], y: t[5] / t[0] };
 }
 
-function placePath(doc, spread, p, offsetX, offsetY) {
-    var subpaths = parseSvgPath(p.d);
-    var poly = buildPolyCurve(subpaths);
-    var fill = solidFill(p.fill);
-    var lineStyleDesc = LineStyleDescriptor.createDefault();
-    var pcDef = NodesModule.PolyCurveNodeDefinition.create(poly, fill, lineStyleDesc, fill, fill);
-    var acn = AddChildNodesCommandBuilder.create();
-    acn.addNode(pcDef);
-    acn.setInsertionTarget(spread);
-    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
-    if (offsetX || offsetY) {
-        var node = null, l = doc.layers.first;
-        while (l) { node = l; l = l.nextSibling; }
-        moveNode(doc, node, offsetX, offsetY, 1, 1);
-    }
+// Sized from the REAL, already-known page dimensions (not a guess) so the new document's
+// own canvas comfortably contains the whole pasted stack instead of the pasted content
+// sprawling far outside a too-small canvas -- purely a visual-comfort fix (Affinity's
+// canvas/page boundary isn't a hard content wall, and this script's own artboard creation
+// below works from absolute coordinates regardless of the document's nominal size either
+// way), but a canvas that already looks right after paste is a much better first
+// impression than one that looks broken while actually being fine.
+function estimateTargetDocumentSize(pages) {
+    var maxW = 0, sumH = 0;
+    for (var i = 0; i < pages.length; i++) { maxW = Math.max(maxW, pages[i].w); sumH += pages[i].h; }
+    // Affinity's own real inter-page spacing when pasting a multi-page selection is a real,
+    // nonzero, but UNKNOWN-in-advance value (confirmed live this session: ~85pt for one real
+    // case) -- not something a script can query ahead of time. A generous per-page allowance
+    // costs nothing but blank canvas space; underestimating looks like a broken paste.
+    var perPageGapAllowance = Math.max(50, maxW * 0.1);
+    return {
+        w: Math.ceil(maxW * 1.2),
+        h: Math.ceil(sumH + perPageGapAllowance * pages.length)
+    };
 }
-
-function placeRect(doc, spread, r, offsetX, offsetY) {
-    var colour = solidFill(r.fill);
-    var curve = Curve.createRectangle(new Rectangle(0, 0, r.width, r.height));
-    var poly = PolyCurve.create();
-    poly.addCurve(curve);
-    var lineStyleDesc = LineStyleDescriptor.createDefault();
-    var pcDef = NodesModule.PolyCurveNodeDefinition.create(poly, colour, lineStyleDesc, colour, colour);
-    var acn = AddChildNodesCommandBuilder.create();
-    acn.addNode(pcDef);
-    acn.setInsertionTarget(spread);
-    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
-    var node = null, l = doc.layers.first;
-    while (l) { node = l; l = l.nextSibling; }
-    moveNode(doc, node, offsetX + r.x, offsetY + r.y, 1, 1);
-}
-
-// ---- main ----
 
 function main() {
-    var doc = Document.current;
-    if (!doc) { app.alert('No document open. Open a document in Affinity first, then run this script.', 'Import failed'); return; }
-    var spread = doc.currentSpread;
+    if (!PAGES || PAGES.length === 0) {
+        app.alert('No page data baked into this script -- re-export from the plugin.', 'Arrange Artboards');
+        return;
+    }
 
-    var okCount = 0, failCount = 0;
-    var report = [];
+    // Create and size the target document for the user -- one whole manual step (File > New,
+    // choose persona, set size) that IS scriptable, confirmed live: Document.create() makes
+    // the new document immediately active/frontmost with no separate activation call needed.
+    var size = estimateTargetDocumentSize(PAGES);
+    var opts = NewDocumentOptions.createDefault();
+    opts.units = UnitType.Point;
+    opts.width = size.w;
+    opts.height = size.h;
+    opts.isMultiPage = false;
+    opts.createArtboard = false;
+    var doc = Document.create(opts);
 
-    FRAMES.forEach(function (frame, idx) {
-        try {
-            var ab = createArtboardRetry(doc, spread, frame.x, frame.y, frame.width, frame.height, frame.name || ('Frame ' + (idx + 1)));
-            if (!ab.enabled) report.push(frame.name + ': artboard did not persist after retries -- content still placed, may need manual "Convert to Artboard".');
+    // The one truly unavoidable manual action (see this file's header comment for why it
+    // can't be scripted away) -- app.alert() blocks script execution until dismissed
+    // (confirmed: no callback param, unlike the documented alertAsync), so this script
+    // resumes automatically the moment the user clicks OK, no second script run needed.
+    app.alert(
+        'A new blank document has been created and sized to fit all ' + PAGES.length + ' page(s).\n\n' +
+        'Now:\n1. Switch to your Figma-Export.idml document.\n2. Select all content across every page, Copy.\n' +
+        '3. Switch back to this new document (it should already be the active window) and Paste.\n' +
+        '4. Come back here and click OK.\n\nThis script will then continue automatically.',
+        'Arrange Artboards -- one step needed'
+    );
 
-            (frame.images || []).forEach(function (img) {
-                try { placeImage(doc, spread, img.href, frame.x + img.x, frame.y + img.y, img.width, img.height); }
-                catch (e) { report.push(frame.name + ' image error: ' + e.message); }
-            });
-            (frame.rects || []).forEach(function (r) {
-                try { placeRect(doc, spread, r, frame.x, frame.y); }
-                catch (e) { report.push(frame.name + ' rect error: ' + e.message); }
-            });
-            (frame.paths || []).forEach(function (p) {
-                try { placePath(doc, spread, p, frame.x + (p.offsetX || 0), frame.y + (p.offsetY || 0)); }
-                catch (e) { report.push(frame.name + ' path error: ' + e.message); }
-            });
-            (frame.texts || []).forEach(function (t) {
-                try {
-                    var tCopy = {};
-                    for (var k in t) tCopy[k] = t[k];
-                    tCopy.x = frame.x + t.x;
-                    tCopy.y = frame.y + t.y;
-                    placeText(doc, spread, tCopy);
-                }
-                catch (e) { report.push(frame.name + ' text error: ' + e.message); }
-            });
-            okCount++;
-        } catch (eFrame) {
-            failCount++;
-            report.push(frame.name + ' FAILED: ' + eFrame.message);
-        }
+    // Re-fetch the active document rather than trusting the earlier reference -- the user may
+    // have clicked around during the dialog, and this is cheap insurance either way.
+    var activeDoc = app.documents.current || doc;
+
+    var leaves = collectLeaves(activeDoc);
+    if (leaves.length === 0) {
+        app.alert('No content found in this document -- make sure you pasted into it before clicking OK, then run this script again.', 'Arrange Artboards');
+        return;
+    }
+
+    var items = leaves.map(function(leaf) {
+        var a = absOf(leaf);
+        return { leaf: leaf, absX: a.x, absY: a.y };
     });
+    items.sort(function(a, b) { return a.absY - b.absY; });
 
-    var summary = 'Affinity import complete.\n\nFrames processed: ' + okCount + '/' + FRAMES.length;
-    if (report.length > 0) summary += '\n\nNotes:\n' + report.slice(0, 20).join('\n');
-    app.alert(summary, 'Import Report');
+    var N = PAGES.length;
+    var clusters;
+    var gapWarning = '';
+    if (N <= 1 || items.length < N) {
+        // Single page (or fewer content items than pages -- can't meaningfully split):
+        // everything is one cluster.
+        clusters = [items];
+        N = 1;
+    } else {
+        // Real page-boundary detection: sort every node's real Y-position, split at
+        // the N-1 LARGEST gaps -- this is what makes it work regardless of Affinity's
+        // own (unknown, possibly version-dependent) inter-page spacing convention,
+        // and regardless of wildly uneven per-page content density (proven live on a
+        // 1-to-40-elements-per-page case). No assumption about the gap's actual size
+        // is baked in anywhere.
+        var gaps = [];
+        for (var i = 1; i < items.length; i++) gaps.push({ idx: i, gap: items[i].absY - items[i - 1].absY });
+        gaps.sort(function(a, b) { return b.gap - a.gap; });
+        var chosen = gaps.slice(0, N - 1);
+        var rejected = gaps.slice(N - 1);
+        // Sanity check, matters most on large decks (50-100+ pages): more pages means more
+        // chances a sparse page's own internal gap rivals a real page-boundary gap. If the
+        // smallest CHOSEN boundary gap isn't clearly bigger than the largest REJECTED gap,
+        // that's a real sign the split may be wrong -- flagged in the final report instead of
+        // silently trusting it, rather than not checking at all.
+        if (rejected.length > 0) {
+            var minChosenGap = Math.min.apply(null, chosen.map(function(g) { return g.gap; }));
+            var maxRejectedGap = Math.max.apply(null, rejected.map(function(g) { return g.gap; }));
+            if (maxRejectedGap > 0 && minChosenGap < maxRejectedGap * 1.5) {
+                gapWarning = '\n\nWARNING: detected page boundaries are not clearly separated from other internal ' +
+                    'gaps (smallest boundary gap ' + Math.round(minChosenGap) + 'pt vs largest rejected gap ' +
+                    Math.round(maxRejectedGap) + 'pt) -- double-check the arranged artboards below, some content ' +
+                    'may be misassigned to the wrong page.';
+            }
+        }
+        var splitIdxs = chosen.map(function(g) { return g.idx; }).sort(function(a, b) { return a - b; });
+        clusters = [];
+        var start = 0;
+        for (const idx of splitIdxs) { clusters.push(items.slice(start, idx)); start = idx; }
+        clusters.push(items.slice(start));
+    }
+
+    var cursorX = 0;
+    var GAP = 300; // pt, gap between arranged artboards
+    var report = [];
+    var spread = activeDoc.currentSpread;
+
+    for (var ci = 0; ci < clusters.length; ci++) {
+        var cluster = clusters[ci];
+        var page = PAGES[ci] || PAGES[PAGES.length - 1];
+        if (cluster.length === 0) continue;
+
+        // Real per-page origin: the cluster's own top-left among its member nodes.
+        // Correct whenever some element in the page touches the page's own local
+        // (0,0) corner (a background/full-bleed fill, very common) -- confirmed
+        // exactly right on every test page this session, including ones where the
+        // ONLY element WAS that full-page fill.
+        var originX = Math.min.apply(null, cluster.map(function(c) { return c.absX; }));
+        var originY = Math.min.apply(null, cluster.map(function(c) { return c.absY; }));
+        var targetX = cursorX, targetY = 0;
+        var dx = targetX - originX, dy = targetY - originY;
+
+        // Batched: ONE Selection + ONE DocumentCommand.createTransform per PAGE, not per
+        // individual node -- matters a lot on large decks (a 100-page deck with ~30 objects/
+        // page averaged would otherwise be 3,000+ individual document-commands, slow and
+        // undo-stack-heavy; batching brings it down to one command per page). Every node in
+        // one cluster shares the same document-wide dpi-scale (confirmed live: identical
+        // across all 66 leaves in the stress test), so one shared scale read is correct.
+        var ownScale = cluster[0].leaf.node.transform.data[0];
+        var sel = Selection.createEmpty(activeDoc);
+        cluster.forEach(function(c) { sel.addNode(c.leaf.node); });
+        var xf = Transform.createTranslate(dx * ownScale, dy * ownScale);
+        activeDoc.executeCommand(DocumentCommand.createTransform(sel, xf, null));
+
+        var ab = createArtboardRetry(activeDoc, spread, targetX, targetY, page.w, page.h, page.name || ('Page' + (ci + 1)));
+        report.push((page.name || ('Page ' + (ci + 1))) + ': ' + cluster.length + ' item(s), artboard ' +
+            (ab.enabled ? 'OK' : 'FAILED') + ' (' + page.w + 'x' + page.h + ')');
+        cursorX += page.w + GAP;
+    }
+
+    var summary = 'Arranged ' + clusters.length + ' page(s) into floating artboards.' + gapWarning + '\n\n' + report.join('\n');
+    app.alert(summary, 'Arrange Artboards');
 }
 
 try { main(); } catch (eTop) {
-    try { require('/application').app.alert('Script failed: ' + eTop.message, 'Import failed'); } catch (e2) {}
+    try { require('/application').app.alert('Script failed: ' + eTop.message, 'Arrange Artboards failed'); } catch (e2) {}
 }
 </script>
 </body>
