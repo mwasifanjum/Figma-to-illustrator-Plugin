@@ -18,6 +18,44 @@ swatches and character styles intact; the plugin's job ends there (see `### Remo
 floating-artboards companion script was tried and then dropped).
 
 ### Fixed
+- **Every Figma LINE node exported as a PNG instead of a real line**: a frame of six plain rules came
+  into Affinity as six linked `frame0_wimg*.png` images with no editable geometry at all. Root cause:
+  a Figma `LineNode` does **not** expose `vectorPaths` — that property lives on `VectorNode`, while
+  `LINE` only gets `GeometryMixin` (`fills` / `strokes` / `strokeCap` / `fillGeometry` /
+  `strokeGeometry`). `walkFrameElement` gathered its subpath fragments exclusively from
+  `node.vectorPaths`, so for a LINE that loop found nothing, `allFragments` stayed empty, and the node
+  fell straight through to the 4× raster fallback. Confirmed, not inferred: three separate real
+  exports (`Test_Export/20`, `21`, `22`) each bundled an `Affinity_Debug_RasterFallbacks.txt` reading
+  `vectorPaths.length=n/a, real subpath fragments=0` for every LINE — `n/a` is printed precisely when
+  `Array.isArray(node.vectorPaths)` is false.
+
+  Fixed by synthesizing the path a LINE's geometry already fully determines without `vectorPaths`:
+  Figma keeps `LineNode.height` at 0 and the segment always runs along the local x-axis from `(0,0)`
+  to `(width,0)`, with any angle carried in `absoluteTransform` rather than in local coordinates — so
+  `M 0 0 L <width> 0` is exact, and the existing parse/transform pipeline then treats it identically
+  to a single-subpath VECTOR (including `strokeCap` → arrowheads, which already reads `node.strokeCap`
+  for the non-VECTOR case). Deliberately **not** using `strokeGeometry` as the fallback: that is the
+  *outlined* stroke, i.e. a closed filled band — exactly the compound-shape-with-a-hole that IDML
+  cannot represent, and the same limitation that made Outline Strokes corrupt artwork (below). The
+  synthesized centerline keeps a real open path with a real stroke weight instead.
+
+  Verified end-to-end against a live Affinity: a rebuilt package containing six horizontal lines plus
+  one 45°-rotated line imports as seven native `PolyCurveNode`s (Affinity's own editable curve type,
+  named "Line"), zero `ImageNode`s apart from the intentional `dpi-pin.png`, and renders identically
+  to the Figma source. The rotated line is correctly clipped at the frame edge by the existing
+  polyline clipper rather than being culled.
+
+  Side effect worth noting: this also fixed a **document-wide text-size inflation** in the same file.
+  Those six line PNGs were linked images in very thin placement frames, which is the known trigger for
+  Affinity's IDML importer inflating `Document.dpi`; the broken export imported at `dpi = 300`, the
+  fixed one at exactly `72`.
+- **A perfectly axis-aligned open path could be culled as "fully outside" a clipping frame**: a
+  horizontal line has zero extent on one axis, and `idmlRectFullyOutside`'s edge tests are `<=` / `>=`,
+  so a rule sitting flush on a clipping frame's top edge satisfied `bbox.y + 0 <= clip.y` and vanished.
+  Latent before now (LINE nodes never reached this code path because they always rasterized);
+  `idmlVectorPathBBox` now nudges a degenerate axis open by 0.001pt. This affects only the cull — real
+  clipping is still done afterwards by `idmlClipOpenPolylineToRect` on the actual points, which already
+  handles the `dy === 0` segment correctly.
 - **Leading (line-height) silently ignored on every text run, document-wide**: IDML's `Leading` is a
   union-typed property (a number OR the `Auto` enum) and must be serialized as a `<Properties>` child
   element (`<Leading type="unit">50.4</Leading>`), not a plain `Leading="50.4"` attribute — Affinity's

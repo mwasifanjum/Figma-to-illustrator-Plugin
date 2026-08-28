@@ -1836,6 +1836,16 @@
         if (p.ax < minX) minX = p.ax; if (p.ax > maxX) maxX = p.ax;
         if (p.ay < minY) minY = p.ay; if (p.ay > maxY) maxY = p.ay;
       }
+      // A perfectly axis-aligned open path -- the common case now that Figma LINE nodes keep real
+      // vector geometry instead of rasterizing (see code.js) -- has ZERO extent on one axis. Its
+      // only consumer is the idmlRectFullyOutside cull below, whose edge tests are <= / >=, so a
+      // horizontal rule sitting flush on a clipping frame's top edge (bbox.y + 0 <= clip.y) would
+      // be culled as "fully outside" and silently vanish. Real clipping is done afterwards by
+      // idmlClipOpenPolylineToRect on the actual points (which handles the dy === 0 segment
+      // correctly), so nudging a degenerate axis open by a hair here only affects the cull, never
+      // the emitted geometry.
+      if (maxY === minY) { minY -= 0.001; maxY += 0.001; }
+      if (maxX === minX) { minX -= 0.001; maxX += 0.001; }
       return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
     }
 

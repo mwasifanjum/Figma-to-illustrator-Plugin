@@ -1754,6 +1754,30 @@ async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
         for (var fk = 0; fk < frags.length; fk++) allFragments.push(frags[fk]);
       }
     }
+    // A Figma LineNode does NOT expose `vectorPaths` at all -- that property lives on VectorNode,
+    // while LINE only gets GeometryMixin (fills/strokes/strokeCap/fillGeometry/strokeGeometry).
+    // The loop above therefore found nothing for every plain line, allFragments stayed empty, and
+    // the node fell straight through to the 4x PNG raster fallback below: a simple frame of six
+    // rules exported as six linked PNGs with zero editable geometry. Confirmed from three real
+    // exports whose own bundled Affinity_Debug_RasterFallbacks.txt reported
+    // "vectorPaths.length=n/a, real subpath fragments=0" for every LINE node.
+    //
+    // A LINE's geometry is fully determined WITHOUT vectorPaths: Figma keeps LineNode.height at 0
+    // and the segment always runs along the local x-axis from (0,0) to (width,0), with any angle
+    // carried in absoluteTransform rather than in local coordinates. So synthesize exactly that
+    // path and hand it to the normal parse/transform pipeline below, which then treats it
+    // identically to a single-subpath VECTOR (including strokeCap -> arrowheads at line ~1784,
+    // which already reads node.strokeCap for the non-VECTOR case).
+    //
+    // Deliberately NOT using strokeGeometry/fillGeometry as the fallback here: strokeGeometry is
+    // the OUTLINED stroke, i.e. a closed filled band, which is exactly the compound-shape-with-a-
+    // hole that IDML cannot represent (the same limitation that made Outline Strokes corrupt
+    // artwork -- see CHANGELOG). The synthesized centerline keeps it a real open path with a real
+    // stroke weight, which is what Affinity actually wants.
+    if (allFragments.length === 0 && node.type === "LINE" &&
+        typeof node.width === "number" && isFinite(node.width) && node.width > 0) {
+      allFragments.push("M 0 0 L " + node.width + " 0");
+    }
     if (allFragments.length === 1) {
       var parsed = parseSimpleSvgPath(allFragments[0]);
       if (parsed) {
