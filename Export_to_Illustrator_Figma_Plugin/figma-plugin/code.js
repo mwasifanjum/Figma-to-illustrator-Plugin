@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 450, height: 650, title: "Figma to Illustrator" });
+figma.showUI(__html__, { width: 450, height: 650, title: "Figma to Illustrator / Affinity" });
 
 var CHUNK = 8192;
 // Diagnostic-only, reset per export (see export-selected below): every VECTOR/LINE/STAR/POLYGON

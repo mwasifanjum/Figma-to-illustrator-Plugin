@@ -2,13 +2,13 @@
 
 Exports a selected Figma frame as an SVG file with **editable text** and all other layers as-is.
 
-**Current Version:** 2.10.0
+**Current Version:** 3.1.0
 
 ## How to Install
 
 1. In Figma desktop app: **Main Menu → Plugins → Development → Import plugin from manifest…**
 2. Navigate to the `Export_to_Illustrator_Figma_Plugin/figma-plugin/` folder and select `manifest.json`
-3. Plugin will appear under **Plugins → Development → Figma to Illustrator**
+3. Plugin will appear under **Plugins → Development → Figma to Illustrator / Affinity**
 
 ## How to Use
 

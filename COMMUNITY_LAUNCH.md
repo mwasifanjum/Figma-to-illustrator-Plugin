@@ -1,7 +1,7 @@
-# 🚀 Figma Community Launch Kit: Figma to Illustrator
+# 🚀 Figma Community Launch Kit: Figma to Illustrator / Affinity
 
 ## 📌 Plugin Name
-**Figma to Illustrator — Editable Text, Images & Color Styles**
+**Figma to Illustrator / Affinity — Editable Text, Images & Color Styles**
 
 ## 🏷️ Tagline
 **Editable Text Boxes. Linked Images. Native Artboards. Print-Ready — DPI Checked.**
@@ -17,7 +17,7 @@ Locked behind a monthly subscription just to let you export your own work.
 
 This is the reality of Figma-to-Illustrator handoff for most designers. It has been for years.
 
-**Figma to Illustrator** was built to fix exactly that — by someone who got tired of the same broken
+**Figma to Illustrator / Affinity** was built to fix exactly that — by someone who got tired of the same broken
 workflow and decided to build the bridge that should have always existed. It's fully free, built for
 the creative community, and it actually works.
 
