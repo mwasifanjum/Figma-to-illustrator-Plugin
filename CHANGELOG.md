@@ -17,6 +17,42 @@ fixed at the `.idml` file itself — a fully editable, multi-page Layout documen
 swatches and character styles intact; the plugin's job ends there (see `### Removed` below for why a
 floating-artboards companion script was tried and then dropped).
 
+## [3.1.0] - Rebrand to Figma to Illustrator / Affinity
+
+### Changed
+- **Plugin renamed** from "Figma to Illustrator" to **"Figma to Illustrator / Affinity"** — reflected
+  in `manifest.json`'s `"name"`, the panel title/window title, `README.md`, and
+  `COMMUNITY_LAUNCH.md`. `manifest.json`'s `"id"` was deliberately left unchanged so existing local
+  installs and the Community listing identity aren't affected by the rename.
+- **New brand icon** applied to the in-panel logo in `ui.html`.
+- **Removed the "Beta" tag** from the Affinity tab now that the export path has been verified against
+  multiple real client decks this session.
+- **`AFFINITY_README.txt` trimmed** from ~2900 to ~1000 characters — cut down to what's actually
+  needed to open the file (keep it next to `Links/`), what you get, and the handful of real caveats;
+  removed the surrounding narrative padding.
+
+### Fixed
+- **Outline Text export could apply an unnamed/custom color instead of the real Figma swatch.**
+  Outlined glyphs are plain vector fills with no `TextFrame`, so the swatch name has to be read off an
+  ancestor `<g>`'s id (`buildTagSearchName`'s ancestor walk) rather than the item's own name. That walk
+  was capped at 5 levels — sized for ordinary shape nesting — while outlined text nests deeper
+  (per-line, then per-glyph groups), so the walk gave up before reaching the tagged ancestor and fell
+  back to an unnamed hex/CMYK swatch. Widened the walk to 15 levels. Best-effort: unverified without a
+  live Illustrator round-trip, so `applyNamedStylesToAll` now also returns an unnamed-vector-color
+  count and up to 8 samples, surfaced in the JSX's closing "Done!" summary alert — if this still shows
+  up unexpectedly with Outline Text on, the sample list identifies exactly which layer is losing its
+  tag.
+
+### Known limitations
+- **The plugin's search/listing icon in Figma (Plugins & widgets panel) cannot be customized for a
+  local/dev plugin.** Figma's manifest schema has no `"icon"` field for regular plugins — adding one
+  throws `Manifest has unexpected extra property: icon`. The square icon shown there is an
+  auto-generated placeholder Figma derives from the plugin's `id`, which is unaffected by anything in
+  `code.js`/`ui.html` (including the new brand icon above, which only changes the icon *inside* the
+  plugin's own UI panel). A custom listing icon only becomes possible when publishing to the Figma
+  Community, via a separate icon upload in the publish flow — not via `manifest.json`. Don't
+  re-attempt a manifest-based fix without re-reading this note.
+
 ### Fixed
 - **Every Figma LINE node exported as a PNG instead of a real line**: a frame of six plain rules came
   into Affinity as six linked `frame0_wimg*.png` images with no editable geometry at all. Root cause:

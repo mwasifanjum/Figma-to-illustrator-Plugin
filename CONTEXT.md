@@ -1,10 +1,14 @@
 # CONTEXT.md - Project State
 
 ## Project Overview
-**Name:** Export to Illustrator (Figma Plugin)
-**Objective:** Seamlessly export Figma designs to Adobe Illustrator while maintaining editable text and organizing frames into a manageable layout.
+**Name:** Figma to Illustrator / Affinity (Figma Plugin) — renamed from "Figma to Illustrator" in
+v3.1.0 to reflect the native Affinity `.idml` export path added alongside the original
+Illustrator one. `manifest.json`'s `id` is unchanged across the rename.
+**Objective:** Seamlessly export Figma designs to Adobe Illustrator (and, as of the Affinity export
+path, Affinity Publisher directly) while maintaining editable text and organizing frames into a
+manageable layout.
 
-## Current "Brain State" (as of v2.10.0, 2026-08-09)
+## Current "Brain State" (as of v3.1.0, 2026-08-27)
 Full pixel/typography fidelity for the text pipeline is now considered **solved and documented** —
 see [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md), the master reference
 tying together artboard placement, variable fonts, multi-color/multi-size text, alignment
@@ -61,6 +65,8 @@ differently than Figma's).
 - [x] **Affinity `.idml` native export path**: a second export target alongside SVG+JSX, with real vector geometry (bezier for single-subpath shapes, not bounding boxes), rounded corners, stroke-only shapes, vector clip masks, image cropping, and correct Justify mode.
 - [x] **Affinity text fidelity fixes**: document-wide leading was being silently discarded by Affinity's importer, the RGB/CMYK selector had no effect on the imported document, blank-line height was wrong in two different ways, and a bare CR from pasted copy was misread as a paragraph break — see CHANGELOG `[Unreleased]`.
 - [x] **Line arrowheads**: found the real `LeftLineEnd`/`RightLineEnd` value syntax (full PascalCase enum names) after every previous shortened guess silently failed — see CHANGELOG `[Unreleased]`.
+- [x] **LINE nodes exporting as raster PNGs instead of real geometry**: `LineNode` has no `vectorPaths` at all (that's `VectorNode`-only); fixed by synthesizing `M 0 0 L width 0` — see CHANGELOG `[3.1.0]` and `figma-linenode-has-no-vectorpaths` memory.
+- [x] **Rebrand to "Figma to Illustrator / Affinity", v3.1.0**: Beta tag removed, new brand icon, `AFFINITY_README.txt` trimmed, ancestor-search depth widened for the Outline-Text/swatch bug (best-effort, self-diagnosing via the JSX summary alert) — see CHANGELOG `[3.1.0]`.
 
 ## Technical Constraints & Lessons
 - **Illustrator Canvas Limit:** Reached at ~227 inches. Solved by grid-based positioning and automatic multi-part chunking when a grid would exceed a 14,000pt safe-canvas boundary (see `CHANGELOG.md` v2.9.0).
@@ -79,6 +85,15 @@ differently than Figma's).
 - **(Affinity/IDML) A blank line's style must be resolved from its own position** (the character immediately before it), never from "the largest font anywhere in this text box" — the latter looks right until a heading and smaller body copy share one text frame.
 - **Figma renders a bare CR (`U+000D`) as ordinary whitespace, never a line break** — only `\n` and ` `/` ` are real breaks. Pasted copy commonly carries stray CRs; treating CR as a break invents extra blank lines that don't exist in Figma's own layout.
 - **(Affinity/IDML) `LeftLineEnd`/`RightLineEnd` need the full PascalCase enum-member name** — `TriangleArrowHead`, not `Triangle`; `SimpleArrowHead`, not `Simple`. Same silent-discard failure mode as `Leading` above. A `LINE` node can only report one uniform `strokeCap` for both ends — Figma's UI silently upgrades a Line to a `VECTOR` node the instant its two ends get different caps, so read per-endpoint caps from `vectorNetwork.vertices[0]`/`vertices[last]` for `VECTOR`, not from the node's own `strokeCap`.
+- **A Figma `LineNode` does not expose `vectorPaths`** — that property is `VectorNode`-only. A LINE's
+  geometry is fully determined without it: `height` is always 0 and the segment runs local `(0,0)` to
+  `(width,0)`, with angle carried in `absoluteTransform`. Never fall back to `strokeGeometry` for this
+  — that's the outlined stroke (a filled compound band with a hole), unrepresentable in IDML.
+- **Figma's plugin manifest has no `"icon"` field for regular (non-widget) plugins.** Adding one
+  throws `Manifest has unexpected extra property: icon` at load time. The icon shown in Figma's
+  Plugins & widgets search/listing panel for a local/dev plugin is an auto-generated placeholder tied
+  to the plugin's `id` and cannot be customized from the manifest — only via a separate upload during
+  Community publishing. Don't re-attempt this from `manifest.json`.
 
 ## Workspace Architecture
 - `Export_to_Illustrator_Figma_Plugin/figma-plugin/`: the Figma plugin itself (`code.js`, `ui.html`, `manifest.json`). All JSX (main script + the two vertical-align companion scripts) is generated as strings inside `ui.html` and bundled into the export ZIP at export time — there is no separate `illustrator-scripts/` source folder to maintain in sync.
