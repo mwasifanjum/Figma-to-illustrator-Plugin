@@ -797,11 +797,37 @@
     // shapes are unaffected. pathOpen (default false/closed) lets a real open polyline (a single
     // stroked line, not a closed filled shape) render as an actual open path instead of an
     // implicitly-closed one.
+    // LeftLineEnd/RightLineEnd (arrowheads): the attribute VALUE must be the full PascalCase
+    // enum-member name, e.g. "TriangleArrowHead" -- NOT the shortened forms ("Triangle", "Simple")
+    // tried previously, which Affinity's importer silently ignores with no error (same failure
+    // mode as the unrelated Leading-attribute bug -- confirmed via live round-trip: a probe with
+    // 11 different candidate values, only the full "...ArrowHead" suffix forms produced a real,
+    // rendered arrowhead; visually confirmed with render_spread, one shape per candidate).
+    //
+    // LeftArrowHeadScale/RightArrowHeadScale (real InDesign ExtendScript property names,
+    // PascalCased the same way): Affinity's own default-scale (100%) arrowheads render smaller
+    // than Figma's real ones. 275% measured out to ~30.2pt across on a real exported PNG (not the
+    // viewport-dependent render tool) against a real Figma ARROW_LINES arrow measuring ~30pt --
+    // matching almost exactly. Applied universally whenever an arrowhead is present, not just for
+    // this one measured case -- both apps define arrowhead size as a multiple of stroke weight, so
+    // a fixed percentage should generalize across different stroke weights reasonably, though this
+    // is an empirically-tuned approximation like the other margin constants in this file, not a
+    // guaranteed-exact match for every possible stroke weight. Confirmed via a live scale sweep
+    // (real ArrowHead.scaleX/scaleY readback at 8 different declared percentages, including the
+    // completely unscaled baseline) that this attribute scales the whole arrowhead shape UNIFORMLY
+    // -- the scaleX/scaleY ratio stayed IDENTICAL (1.832) at every value tested, so it never
+    // distorts the shape; it only changes overall size. Also ruled out "SimpleTallArrowHead"
+    // (visually closer to Figma in Affinity's OWN native style list) as an IDML import value: it
+    // silently produces NO arrowhead at all on import, confirming it's an Affinity-internal-only
+    // style with no IDML equivalent.
     function renderShape(s) {
       return '    <Rectangle Self="' + idmlEscapeXml(s.self) + '"' + idmlAttrs({
         ItemLayer: layerSelf, Visible: true, AppliedObjectStyle: 'ObjectStyle/$ID/[None]',
         FillColor: s.fillColorRef, StrokeColor: s.strokeColorRef || 'Swatch/None',
         StrokeWeight: s.strokeWeightPt !== undefined ? idmlRound2(s.strokeWeightPt) : undefined,
+        LeftLineEnd: s.leftLineEnd, RightLineEnd: s.rightLineEnd,
+        LeftArrowHeadScale: s.leftLineEnd ? 275 : undefined,
+        RightArrowHeadScale: s.rightLineEnd ? 275 : undefined,
         ItemTransform: '1 0 0 1 ' + idmlRound2(s.x) + ' ' + idmlRound2(s.y)
       }) + '>\n      <Properties>\n' + idmlPathPointsXml(s.points, s.pathOpen) + '\n      </Properties>' +
         idmlTransparencySettingXml(s.opacity, s.blendMode) + '\n    </Rectangle>';
@@ -845,7 +871,12 @@
         // was the one placed-item type that still omitted both attributes.
         StrokeColor: 'Swatch/None', StrokeWeight: 0,
         ParentStory: tf.parentStorySelf, PreviousTextFrame: 'n', NextTextFrame: 'n', ContentType: 'TextType',
-        ItemTransform: '1 0 0 1 ' + idmlRound2(tf.x) + ' ' + idmlRound2(tf.y)
+        // a/b/c/d default to the identity (1,0,0,1) for the overwhelmingly common unrotated case;
+        // buildTextItem only sets cosR/sinR away from (1,0) when the source element actually has a
+        // real rotation -- see its own comment for the matrix convention and how it was verified.
+        ItemTransform: idmlRound2(tf.cosR == null ? 1 : tf.cosR) + ' ' + idmlRound2(tf.sinR || 0) + ' ' +
+          idmlRound2(-(tf.sinR || 0)) + ' ' + idmlRound2(tf.cosR == null ? 1 : tf.cosR) + ' ' +
+          idmlRound2(tf.x) + ' ' + idmlRound2(tf.y)
       }) + '>\n      <Properties>\n' + idmlPathPointsXml(points) + '\n      </Properties>' +
         idmlTransparencySettingXml(tf.opacity, tf.blendMode) + '\n' +
         '      <TextFramePreference' + idmlAttrs({
@@ -1035,13 +1066,23 @@
   // colorMode: "RGB" | "CMYK" -- the SAME top-level Color Mode dropdown the Illustrator export
   // path already uses (document.getElementById("colorMode").value); Affinity swatches now honor
   // it too instead of always emitting RGB.
-  async function buildIdmlPackage(frames, colorMode) {
+  async function buildIdmlPackage(frames, colorMode, imageDpi) {
     var isCmyk = colorMode === 'CMYK';
+    // Real print resolution for linked images, honoring the SAME "Image DPI" dropdown the
+    // Illustrator/JSX export path already respects, upscaling a low-res source to reach it just
+    // like that path's exportAsync does -- images were previously force-flattened to 1:1 (72 DPI
+    // equivalent) regardless of this setting, silently destroying resolution in every Affinity
+    // export; that workaround is retired. Live introspection of a real, full export (see
+    // resizeImageToNative1to1's comment) confirmed Affinity's own text renderer already
+    // compensates for the resulting Document.dpi != 72 automatically -- Affinity_Reset_DPI.js
+    // stays bundled as a harmless fallback, not because it's load-bearing.
+    var targetImageDpi = imageDpi || 300;
     var colorDefs = {};      // self -> {self,name,autoName,space,values}
     var colorOrder = [];
     var fontDefs = {};       // "family|style" -> {family,style}
     var fontOrder = [];
     var linkFiles = [];
+    var upscaledImageCount = 0; // images whose source had fewer native px than the target DPI needed
     var idCounter = 0;
     function nextSelf(kind) { idCounter++; return 'u' + kind + idCounter; }
     var layerSelf = nextSelf('layer');
@@ -1095,16 +1136,18 @@
       return self;
     }
 
-    // Confirmed real Affinity IDML-importer bug (recorded SDK hints, this session): Document.dpi
-    // (read-only, importer-computed) gets pulled away from 72 by ANY linked <Image> whose native
-    // pixel size doesn't exactly equal its placement frame's point size (a common "2x/retina"
-    // source inflates it to 144, 4x to 192, etc) -- and dpi is DOCUMENT-WIDE, so it silently
-    // scales every text run's rendered size in the WHOLE package, not just near the offending
-    // image. A document with ZERO images still gets an inflated dpi=300 baseline. Both are fixed
-    // the same way the source engine's own hard-won fix works: force every real image to true
-    // native 1:1 scale (image pixels === frame points) via the Canvas API before writing it, and
-    // always ship one tiny fully-transparent 1x1px, 1x1pt "pin" image (harmless, placed off the
-    // visible page) so a zero-image/text-only document still gets a real 1:1 image to anchor on.
+    // Document.dpi (read-only, importer-computed) does get pulled away from 72 by a linked
+    // <Image> whose native pixel size doesn't exactly equal its placement frame's point size, and
+    // a zero-image document gets an inflated dpi=300 baseline -- both confirmed live via script
+    // introspection. CORRECTED via further live introspection of a real, full export opened in
+    // Affinity (2026-08-28): this inflation is cosmetic, not a visible bug. Affinity's own
+    // TextFrameInterface carries a separate textRenderScale that is exactly the reciprocal of the
+    // dpi inflation (confirmed: storyToDomainTransform scale 4.1667 paired with textRenderScale
+    // exactly 0.24 = 72/300, on every text frame checked across a real 16-page deck), so the two
+    // cancel out and text renders at its real, correct size regardless of Document.dpi. The
+    // Affinity_Reset_DPI.js companion script (still bundled, see the export-complete handler) is
+    // kept as a harmless one-click fallback, not a required step. The dpi-pin image is likewise
+    // kept as a harmless belt-and-braces measure, not because it's been shown necessary.
     async function resizeImageToNative1to1(bytes, mime, targetWpx, targetHpx) {
       var blob = new Blob([bytes], { type: mime });
       var bitmap = await createImageBitmap(blob);
@@ -1113,6 +1156,19 @@
       ctx.drawImage(bitmap, 0, 0, targetWpx, targetHpx);
       var outBlob = await canvas.convertToBlob({ type: 'image/png' });
       return new Uint8Array(await outBlob.arrayBuffer());
+    }
+    // Real print DPI for a placement -- matches the Illustrator/JSX path's own behavior
+    // (exportAsync always renders to the exact requested pixel size, upscaling via Figma's own
+    // resampler when the source has fewer native pixels than that). b.w/b.h are the placement
+    // size in points; srcNative is the SOURCE file's own real decoded pixel dimensions, read
+    // cheaply from its header via idmlImageNativeSize before any resize happens. `upscaled` is
+    // reported back so the export can warn the user instead of silently shipping a soft image --
+    // see the "Scan Image DPI" feature (code.js) for the equivalent pre-flight check.
+    function computeImageTargetPx(bWidthPt, bHeightPt, srcNative, dpi) {
+      var desiredW = Math.max(1, Math.round(bWidthPt * (dpi / 72)));
+      var desiredH = Math.max(1, Math.round(bHeightPt * (dpi / 72)));
+      var upscaled = !!(srcNative && (desiredW > srcNative.width || desiredH > srcNative.height));
+      return { w: desiredW, h: desiredH, upscaled: upscaled };
     }
     async function makeDpiPinPng() {
       var canvas = new OffscreenCanvas(1, 1);
@@ -1313,6 +1369,30 @@
     // transform in), so this item's own ItemTransform is left at the origin. Stroke-only native
     // paths (a real open polyline -- see the firstVisibleStrokeColor comment above) now render as
     // a real open <Rectangle>-tagged Polygon with PathOpen="true" instead of being dropped.
+    // Figma's StrokeCap -> IDML LeftLineEnd/RightLineEnd value. Only the five values that are
+    // actually arrow-like map to something; ROUND/SQUARE/NONE are line CAP styles, not arrowheads,
+    // and stay unset (IDML's default square-cut end, close enough -- true round/projecting caps
+    // aren't threaded through this session). No IDML arrowhead is a rotated square (a diamond), so
+    // DIAMOND_FILLED approximates to the closest available solid quad shape; TRIANGLE_FILLED
+    // ("points inward") and ARROW_EQUILATERAL ("points outward") both approximate to the one solid
+    // triangle IDML offers, since IDML always draws an arrowhead pointing outward from the line --
+    // there's no way to flip that.
+    // ARROW_LINES -> SimpleWideArrowHead, not SimpleArrowHead: Adobe's own spec defines
+    // SimpleArrowHead as a 45-degree opening angle and SimpleWideArrowHead as 90 degrees. Measured
+    // directly off a real Figma ARROW_LINES arrow (982:4577, a clean isolated screenshot, no UI
+    // chrome): opening angle 86.3 degrees -- matching SimpleWide, not Simple. Confirmed this
+    // wasn't a scale/distortion issue first: swept RightArrowHeadScale 100%-400% on SimpleArrowHead
+    // and read back the real ArrowHead.scaleX/scaleY via script at every step -- the scaleX/scaleY
+    // ratio was IDENTICAL (1.832) at every single scale value including the completely unscaled
+    // baseline (no attribute at all), proving the scale attribute scales the whole shape
+    // uniformly and never distorts it; "Simple" is just inherently a narrower V than Figma's real
+    // arrow, and no scale value can change an angle.
+    var IDML_ARROWHEAD_MAP = {
+      ARROW_LINES: 'SimpleWideArrowHead', ARROW_EQUILATERAL: 'TriangleArrowHead',
+      TRIANGLE_FILLED: 'TriangleArrowHead', DIAMOND_FILLED: 'SquareSolidArrowHead',
+      CIRCLE_FILLED: 'CircleSolidArrowHead'
+    };
+    function idmlArrowHeadFor(strokeCap) { return IDML_ARROWHEAD_MAP[strokeCap] || undefined; }
     async function buildVectorPathItem(el) {
       var vg = el.vectorGeometry;
       if (!vg || !vg.points || vg.points.length < 2) return null;
@@ -1320,11 +1400,19 @@
       var sc = firstVisibleStrokeColor(el.strokes);
       if (!fc && !sc) return null;
       var opacity = (el.opacity == null ? 1 : el.opacity) * (fc ? fc.opacity : sc.opacity);
+      // Arrowheads only make sense on an open path's two real endpoints -- a closed shape has no
+      // "line end" to decorate.
+      var leftLineEnd, rightLineEnd;
+      if (!vg.closed && sc) {
+        leftLineEnd = idmlArrowHeadFor(el.startCap);
+        rightLineEnd = idmlArrowHeadFor(el.endCap);
+      }
       return { kind: 'shape', data: {
         self: nextSelf('vec'), x: 0, y: 0,
         fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
         strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
         strokeWeightPt: sc ? sc.weight : undefined,
+        leftLineEnd: leftLineEnd, rightLineEnd: rightLineEnd,
         points: vg.points, pathOpen: !vg.closed, opacity: opacity, blendMode: el.blendMode
       } };
     }
@@ -1338,14 +1426,19 @@
       if (!b || b.w <= 0 || b.h <= 0 || !el.image || !el.image.buffer) return null;
       var format = (el.image.format === 'jpg' || el.image.format === 'jpeg') ? 'JPEG' : 'PNG';
       var srcBytes = base64ToUint8(el.image.buffer);
-      var targetWpx = Math.max(1, Math.round(b.w));
-      var targetHpx = Math.max(1, Math.round(b.h));
+      var srcNative = idmlImageNativeSize(srcBytes, format);
+      var targetPx = computeImageTargetPx(b.w, b.h, srcNative, targetImageDpi);
+      var targetWpx = targetPx.w, targetHpx = targetPx.h;
       var outBytes = srcBytes, outFormat = format;
       try {
-        // Same 1:1-native-scale dpi fix as the legacy path below -- real images from the new
-        // walker still go through this exact same pipeline before being linked.
+        // Resize to the real requested print DPI, upscaling via the canvas's own bilinear
+        // resample when the source has fewer native pixels than that -- same behavior as the
+        // Illustrator/JSX path's exportAsync, which silently upsamples too. code.js's own
+        // pre-flight DPI check (surfaced in the export-complete toast) is what tells the user
+        // when this happened, rather than refusing to reach the requested size here.
         outBytes = await resizeImageToNative1to1(srcBytes, format === 'PNG' ? 'image/png' : 'image/jpeg', targetWpx, targetHpx);
         outFormat = 'PNG';
+        if (targetPx.upscaled) upscaledImageCount++;
       } catch (eResize) {
         // Canvas resize failed -- fall back to the original bytes/size rather than dropping the image.
       }
@@ -1685,8 +1778,35 @@
         else if (alignH === 'CENTER') bufferedX = b.x - widthMarginPt / 2;
       }
 
+      // Real, confirmed complete gap: el.rotation (walkFrameElement, code.js -- computed from
+      // absoluteTransform for every element type) was captured but never once read anywhere in
+      // this whole IDML path. Every text frame emitted an identity 'ItemTransform="1 0 0 1 x y"'
+      // regardless of its real Figma rotation, so any rotated label (a diagram's axis labels
+      // running along an isometric edge, e.g. "precision"/"innovation" on a 3D-cube diagram)
+      // exported upright instead of at its real angle. bufferedX/bufferedY above are LOCAL-space
+      // deltas from b.x/b.y (their sign depends on alignH -- "grow left" for RIGHT-aligned text,
+      // etc. -- a frame-local direction, not a page-space one), so they must be rotated through
+      // the same angle before being added to the real absolute origin, or the buffer would grow
+      // in the wrong PAGE direction for any non-zero rotation. Matrix convention (a b c d tx ty,
+      // mapping local (x,y) -> (a*x+c*y+tx, b*x+d*y+ty)) confirmed correct via a live Affinity
+      // round-trip probe: a text frame placed with this exact formula rendered at the identical
+      // angle and position as a reference shape whose rotation was baked directly into its own
+      // points via the already-proven transformPathPoints approach (walkFrameElement's own
+      // native-vector-geometry path) -- same real rotation, two different mechanisms, pixel-
+      // identical result.
+      var rotDeg = el.rotation || 0;
+      var finalX = bufferedX, finalY = bufferedY, cosR = 1, sinR = 0;
+      if (Math.abs(rotDeg) > 0.01) {
+        var rotRad = rotDeg * Math.PI / 180;
+        cosR = Math.cos(rotRad); sinR = Math.sin(rotRad);
+        var dxLocal = bufferedX - b.x, dyLocal = bufferedY - b.y;
+        finalX = b.x + (cosR * dxLocal - sinR * dyLocal);
+        finalY = b.y + (sinR * dxLocal + cosR * dyLocal);
+      }
+
       return { kind: 'text', data: {
-        self: nextSelf('tf'), x: bufferedX, y: bufferedY, w: Math.max(1, bufferedW), h: Math.max(1, bufferedH),
+        self: nextSelf('tf'), x: finalX, y: finalY, w: Math.max(1, bufferedW), h: Math.max(1, bufferedH),
+        cosR: cosR, sinR: sinR,
         parentStorySelf: storySelf,
         verticalJustification: verticalJustification,
         firstBaselineOffset: firstBaselineOffset,
@@ -1872,15 +1992,16 @@
         if (!m || img.width <= 0 || img.height <= 0) continue;
         var format = /^png$/i.test(m[1]) ? 'PNG' : 'JPEG';
         var srcBytes = base64ToUint8(m[2]);
-        var targetWpx = Math.max(1, Math.round(img.width));
-        var targetHpx = Math.max(1, Math.round(img.height));
+        var srcNativeLegacy = idmlImageNativeSize(srcBytes, format);
+        var targetPxLegacy = computeImageTargetPx(img.width, img.height, srcNativeLegacy, targetImageDpi);
+        var targetWpx = targetPxLegacy.w, targetHpx = targetPxLegacy.h;
         var outBytes = srcBytes, outFormat = format;
         try {
-          // Always re-encode to PNG at exactly the placement's own point size -- this is what
-          // forces native pixels === frame points (the actual dpi fix), regardless of the
-          // source's real resolution (upscale or downscale both land on exactly 1:1).
+          // Same real-print-DPI resize (upscaling included) as the main path's buildImageItem --
+          // see its own comment and computeImageTargetPx.
           outBytes = await resizeImageToNative1to1(srcBytes, format === 'PNG' ? 'image/png' : 'image/jpeg', targetWpx, targetHpx);
           outFormat = 'PNG';
+          if (targetPxLegacy.upscaled) upscaledImageCount++;
         } catch (eResize) {
           // Canvas resize failed (e.g. a malformed image) -- fall back to the original bytes/size
           // rather than dropping the image; dpi may be inflated for this one image, same as before
@@ -2022,7 +2143,7 @@
     storyFiles.forEach(function(s) { idmlZip.file(s.src, idmlBuildStoryXml(s.self, s.paragraphs)); });
 
     var idmlBytes = await idmlZip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-    return { idmlBytes: idmlBytes, linkFiles: linkFiles };
+    return { idmlBytes: idmlBytes, linkFiles: linkFiles, upscaledImageCount: upscaledImageCount };
   }
 
   /* ---------------- Image DPI preflight ---------------- */
@@ -2487,7 +2608,8 @@
         if (affinityNativeFrames.length > 0) {
           try {
             const idmlColorMode = document.getElementById("colorMode") ? document.getElementById("colorMode").value : "RGB";
-            const idmlResult = await buildIdmlPackage(affinityNativeFrames, idmlColorMode);
+            const idmlImageDpi = parseInt(document.getElementById("imageDpi") ? document.getElementById("imageDpi").value : "300", 10) || 300;
+            const idmlResult = await buildIdmlPackage(affinityNativeFrames, idmlColorMode, idmlImageDpi);
             zip.file(svgMeta.folderName + "/Figma-Export.idml", idmlResult.idmlBytes);
             for (const lf of idmlResult.linkFiles) {
               zip.file(svgMeta.folderName + "/Links/" + lf.fileName, lf.bytes);
@@ -2524,8 +2646,28 @@
           } catch (eArrangeScript) {
             // Never let this companion-script packaging failure take down the IDML export.
           }
+          // Affinity_Reset_DPI.js: bundled unconditionally whenever an IDML was actually produced
+          // (no page-data templating needed, unlike the arrange script). CORRECTED (2026-08-28):
+          // this was previously described as a REQUIRED first step, based on a synthetic minimal
+          // probe that showed real text-size inflation from Document.dpi != 72. Direct live
+          // introspection of a real, full export (16 spreads, real images at the real chosen DPI)
+          // showed doc.dpi=300 as expected but NO visible inflation -- Affinity's own
+          // TextFrameInterface.textRenderScale (0.24 = 72/300, exactly the reciprocal) cancels it
+          // out automatically, confirmed across every text frame checked. So this script is kept
+          // as a harmless one-click fallback for the rare case that compensation doesn't apply
+          // (a different Affinity build/version, or a genuine edge case not yet seen), not
+          // because normal exports need it.
+          try {
+            if (idmlFrameCount > 0) {
+              const dpiResetEl = document.getElementById("dpi-reset-script");
+              const dpiResetContent = dpiResetEl ? dpiResetEl.textContent : "";
+              if (dpiResetContent) zip.file(svgMeta.folderName + "/Affinity_Reset_DPI.js", dpiResetContent);
+            }
+          } catch (eDpiScript) {
+            // Never let this companion-script packaging failure take down the IDML export.
+          }
 
-          let readme = "Figma-Export.idml -- real editable text, swatches, linked images\n===============================================================\n\nOpen Figma-Export.idml directly in Affinity (File > Open) -- keep it and the Links/ folder together, they must stay siblings. It imports as a real multi-page LAYOUT document, one page per frame, with genuinely editable text (not outlines), real named color swatches (from Figma's color styles/variables), real named character styles, and linked (not embedded) images.\n\nThis is a v1 port: vector paths import as filled bounding-box rectangles rather than true bezier shapes (real bezier geometry isn't ported yet), and every swatch is plain RGB (no Pantone/spot matching). Text, colors, and images should be fully correct. Small icon/logo paths approximate reasonably as their bounding box; a sparse decorative border/frame/outline path (real ink but a bounding box spanning most of the page) is instead SKIPPED entirely rather than rendered as a wrong giant color block -- confirmed against a real deck: rendering it would otherwise hide everything beneath it. So some decorative outlines/frames may be missing on a page rather than wrong -- check pages with border/frame artwork closely.\n\nWant floating artboards (one per frame, side by side) instead of a multi-page document? Affinity's Artboard tool refuses to work inside a multi-page Layout document (\"Artboards cannot be added to a document with multiple pages or master pages\" -- an Affinity product constraint, not a bug here), so there's no single-click path -- but these steps get you there:\n\n1. Select all content across every page, Copy.\n2. Create a new document in VECTOR mode, Paste.\n3. Run Affinity_Arrange_Artboards_EXPERIMENTAL.js on that new document (Window > General > Scripts, drag it in, click it) -- it detects each page's content by its real position, moves each page into its own row, and creates one correctly-sized floating artboard per page automatically. Real page dimensions are already baked in, in the right order.\n\nKnown limitation of this paste step (confirmed: an Affinity behavior, not something this export can fix -- Affinity's scripting API has no swatch/palette access at all, in either direction): objects keep their correct resolved color after the paste, but the NAMED swatches themselves don't carry over into the new document's Swatches panel, which will show empty/unnamed there even though it was populated in the original IDML document. Colors are still visually correct; only the reusable named-swatch reference is lost on that one document.\n";
+          let readme = "Figma-Export.idml -- real editable text, swatches, linked images\n===============================================================\n\nOpen Figma-Export.idml directly in Affinity (File > Open) -- keep it and the Links/ folder together, they must stay siblings.\n\nIt imports as a real multi-page LAYOUT document, one page per frame, with genuinely editable text (not outlines), real named color swatches (from Figma's color styles/variables), real named character styles, and linked (not embedded) images.\n\nA note on text size: Affinity's IDML importer reports its own internal Document.dpi as something other than 72 (this is normal and expected, not an error) -- but Affinity's text renderer already compensates for that automatically, so text should display at its real, correct size with no extra steps. If you ever do see oversized text, a bundled Affinity_Reset_DPI.js script (Window > General > Scripts, drag it in, click it) is a safe, one-click fix -- but it isn't required for normal use.\n\nImage quality: images are sized to your chosen DPI setting; if a source image's real resolution was lower than that, it gets upscaled to fit rather than left undersized (matching the Illustrator/JSX export's own behavior) -- this looks a little softer than a genuinely high-res source, so use the plugin's \"Scan Image DPI\" button beforehand if you want to catch which ones and swap in better originals.\n\nText fidelity: line-height, RGB/CMYK document colour mode, paragraph/blank-line spacing, underline/strikethrough, text case, and Justify all match Figma -- verified against a real 54-page client deck by reading the opened document back through Affinity's own scripting API, not just by eye. One known gap remains: a naturally-wrapping paragraph can occasionally wrap at a different word than Figma, since IDML references fonts by name only and Affinity may resolve e.g. \"Inter\" to a different installed cut than Figma's.\n\nVector geometry: simple (single-subpath) shapes -- most icons, logos, and drawn paths -- import as real bezier curves, not bounding boxes, including arrowheads on open lines/paths (Figma's Arrow/Triangle/Diamond/Circle stroke-end styles, matched to Affinity's own SimpleWideArrowHead/TriangleArrowHead/etc. styles and scale, verified against Figma's real arrow proportions rather than Affinity's smaller default) and real rotation (a rotated label stays at its real angle instead of exporting upright). A compound (multi-subpath) path falls back to a rasterized image at 4x scale -- usually visually indistinguishable but isn't editable vector art; a diagram with internal depth/shading lines drawn as one multi-segment layer is the most common real case. Every swatch is plain RGB or CMYK (matching your export setting) with no Pantone/spot matching. Rounded corners, stroke-only shapes, and clipped/masked content are all supported.\n\nWant floating artboards (one per frame, side by side) instead of a multi-page document? Affinity's Artboard tool refuses to work inside a multi-page Layout document (\"Artboards cannot be added to a document with multiple pages or master pages\" -- an Affinity product constraint, not a bug here), so there's no single-click path -- but these steps get you there:\n\n1. Select all content across every page, Copy.\n2. Create a new document in VECTOR mode, Paste.\n3. Run Affinity_Arrange_Artboards_EXPERIMENTAL.js on that new document (Window > General > Scripts, drag it in, click it) -- it detects each page's content by its real position, moves each page into its own row, and creates one correctly-sized floating artboard per page automatically. Real page dimensions are already baked in, in the right order.\n\nKnown limitation of this paste step (confirmed: an Affinity behavior, not something this export can fix -- Affinity's scripting API has no swatch/palette access at all, in either direction): objects keep their correct resolved color after the paste, but the NAMED swatches themselves don't carry over into the new document's Swatches panel, which will show empty/unnamed there even though it was populated in the original IDML document. Colors are still visually correct; only the reusable named-swatch reference is lost on that one document.\n";
           zip.file(svgMeta.folderName + "/AFFINITY_README.txt", readme);
         }
       }
@@ -2537,11 +2679,27 @@
         a.href = url; a.download = svgMeta.folderName + ".zip";
         document.body.appendChild(a); a.click();
         document.body.removeChild(a); URL.revokeObjectURL(url);
-        showMessage(exportTarget === "affinity"
+
+        let doneMsg = exportTarget === "affinity"
           ? (idmlFrameCount > 0
-              ? "✓ Figma-Export.idml (" + idmlFrameCount + " page(s)) — see AFFINITY_README.txt"
+              ? "✓ Figma-Export.idml (" + idmlFrameCount + " page(s))"
               : "⚠ IDML export failed — nothing usable was produced. Check the console.")
-          : "✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked", "success");
+          : "✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked";
+
+        // Same "Scan Image DPI" math (code.js), run automatically on every export -- both targets
+        // now upscale a too-small source rather than refusing (matching Illustrator's own
+        // exportAsync behavior), so this is the only signal the user gets that quality was traded
+        // for size instead of failing silently.
+        const dpi = msg.dpiSummary;
+        let msgType = "success";
+        if (dpi && (dpi.failCount > 0 || dpi.warnCount > 0)) {
+          const lowCount = dpi.failCount + dpi.warnCount;
+          doneMsg += " — ⚠ " + lowCount + " image" + (lowCount > 1 ? "s were" : " was") +
+            " below " + dpi.targetDpi + " DPI at its placed size and got upscaled (may look soft). " +
+            "Use higher-resolution source images for best quality — see Scan Image DPI for which ones.";
+          msgType = "error"; // reused as the warning style elsewhere in this file (e.g. scan-result)
+        }
+        showMessage(doneMsg, msgType);
       } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
 
       resetState(); resetBtn();
@@ -5786,6 +5944,56 @@ function main() {
 
 try { main(); } catch (eTop) {
     try { require('/application').app.alert('Script failed: ' + eTop.message, 'Arrange Artboards failed'); } catch (e2) {}
+}
+</script>
+<script type="text/plain" id="dpi-reset-script">
+// ============================================================================
+// Affinity_Reset_DPI.js
+// ----------------------------------------------------------------------------
+// REQUIRED STEP -- run this immediately after opening Figma-Export.idml, before doing
+// anything else. Every placed image in this export is now sized to the REAL DPI you chose
+// in the plugin (previously every image was force-flattened to 72 DPI equivalent
+// regardless of that setting, to work around an Affinity import quirk -- see below).
+// Any image whose native pixels don't exactly match its placement frame's point size
+// (which is normal and expected now that real resolution is preserved) can push
+// Affinity's own Document.dpi property away from 72 on import -- and Document.dpi being
+// wrong scales the RENDERED SIZE of every text run in the WHOLE document, not just text
+// near the offending image. This script resets Document.dpi back to exactly 72,
+// correcting text sizing document-wide, without touching any image, text content, or
+// layout. Confirmed via live testing: a document with a real oversized image still in
+// place rendered text at the wrong size before this script and at exactly the right size
+// after it, with the image itself unaffected either way.
+//
+// If you skip this step: text will likely render far too large throughout the document.
+// If that happens, just run this script -- it is idempotent and safe to run more than
+// once, and safe to run even if Document.dpi already happens to be 72.
+// ============================================================================
+const { Document } = require('/document');
+const { DocumentProperties } = require('/documentproperties');
+const { app } = require('/application');
+
+function main() {
+    const doc = Document.current;
+    if (!doc) {
+        app.alert('Open Figma-Export.idml first, then run this script.', 'Reset DPI');
+        return;
+    }
+    const before = doc.dpi;
+    const props = DocumentProperties.create();
+    props.setDpi(72, 72);
+    doc.setDocumentProperties(props);
+    const after = doc.dpi;
+    app.alert(
+        'Document DPI: ' + before + ' -> ' + after + '.\n\n' +
+        (before === 72
+            ? 'Was already correct -- no change needed.'
+            : 'Fixed. Text throughout the document now renders at its real size.'),
+        'Reset DPI'
+    );
+}
+
+try { main(); } catch (eTop) {
+    try { require('/application').app.alert('Script failed: ' + eTop.message, 'Reset DPI failed'); } catch (e2) {}
 }
 </script>
 </body>

@@ -293,6 +293,46 @@ async function runDpiScan(msg) {
   });
 }
 
+// Lightweight version of the scan above, run automatically on EVERY export (both Illustrator and
+// Affinity targets -- this is about the SOURCE image vs the requested DPI, before either renderer
+// ever touches it, so one check covers both). No thumbnails, no per-item detail, no UI progress --
+// just enough to tell the export-complete toast whether any placed image was too low-res for the
+// chosen DPI, since both export paths now upscale rather than refuse (Illustrator's exportAsync
+// always has; the Affinity/IDML path was changed to match -- see ui.html's computeImageTargetPx).
+// Reuses the exact same collectImagePlacements/srcPxPerFigmaPx math as the opt-in scan so the two
+// can never disagree.
+async function computeExportImageDpiSummary(nodes, msg, targetWidthPoints) {
+  var targetDpi = parseInt(msg.imageDpi) || 300;
+  var warnFloor = targetDpi * 0.85;
+  var config = { stripHidden: msg.stripHidden !== false };
+  var sizeCache = {};
+  var failCount = 0, warnCount = 0, checked = 0, worstEffDpi = null;
+  for (var f = 0; f < nodes.length; f++) {
+    var frameScale = computeFrameScale(nodes[f], msg, targetWidthPoints);
+    var found = [];
+    collectImagePlacements(nodes[f], nodes[f], config, found, 0);
+    for (var p = 0; p < found.length; p++) {
+      var pl = found[p];
+      var hash = pl.fill.imageHash;
+      var size = sizeCache[hash];
+      if (size === undefined) {
+        size = null;
+        try { var img = figma.getImageByHash(hash); if (img) size = await img.getSizeAsync(); } catch (e) { size = null; }
+        sizeCache[hash] = size;
+      }
+      if (!size || frameScale <= 0) continue;
+      var ratio = srcPxPerFigmaPx(pl.fill, size.width, size.height, pl.nodeW, pl.nodeH);
+      if (!ratio || ratio <= 0) continue;
+      var effDpi = ratio * 72 / frameScale;
+      checked++;
+      if (worstEffDpi === null || effDpi < worstEffDpi) worstEffDpi = effDpi;
+      if (effDpi < warnFloor) failCount++;
+      else if (effDpi < targetDpi) warnCount++;
+    }
+  }
+  return { targetDpi: targetDpi, checked: checked, failCount: failCount, warnCount: warnCount, worstEffDpi: worstEffDpi };
+}
+
 // Original collectRasterNodes
 function collectRasterNodes(node, config) {
   var results = [];
@@ -1408,6 +1448,26 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
         element.type = "vectorpath";
         element.vectorGeometry = { points: transformed, closed: parsed.closed };
         usedNativeGeometry = true;
+        // Per-endpoint stroke caps (arrowheads), only meaningful on an open path. A plain LINE
+        // node can only report one uniform StrokeCap for both ends (confirmed: LineNode has no
+        // per-endpoint API at all) -- Figma's own UI silently upgrades a Line to a VECTOR node
+        // the moment you give its two ends different caps, which is why VECTOR is checked first
+        // here. For VECTOR/STAR/POLYGON, the two real endpoints of a single open subpath are
+        // exactly the vertices with only one connected segment, i.e. vectorNetwork.vertices[0]
+        // and vertices[last] -- each carries its own strokeCap.
+        if (!parsed.closed) {
+          try {
+            if (node.type === "VECTOR" && typeof node.vectorNetwork === "object" && node.vectorNetwork
+                && Array.isArray(node.vectorNetwork.vertices) && node.vectorNetwork.vertices.length >= 2) {
+              var verts = node.vectorNetwork.vertices;
+              element.startCap = verts[0].strokeCap;
+              element.endCap = verts[verts.length - 1].strokeCap;
+            } else if (typeof node.strokeCap === "string") {
+              element.startCap = node.strokeCap;
+              element.endCap = node.strokeCap;
+            }
+          } catch (eCap) {}
+        }
       }
     }
     if (!usedNativeGeometry) {
@@ -1933,6 +1993,14 @@ figma.ui.onmessage = async function(msg) {
       
       figma.ui.postMessage({ type: "export-init", folderName: pageName });
 
+      figma.ui.postMessage({ type: "status", message: "Checking source image resolution..." });
+      var dpiSummary = null;
+      try {
+        dpiSummary = await computeExportImageDpiSummary(nodes, msg, targetWidthPoints);
+      } catch (eDpiSummary) {
+        dpiSummary = null; // Never let this pre-flight check take down the real export.
+      }
+
       var activeFonts = {};
       var missingFonts = [];
       var affinityFontMap = {}; // walkFrameElement's fontMap param -- plain object, not a Map (postMessage-safe habits)
@@ -2100,10 +2168,11 @@ figma.ui.onmessage = async function(msg) {
 
       figma.ui.postMessage({type:"status", message:"Finalizing ZIP package..."});
       figma.ui.postMessage({
-        type: "export-complete", 
+        type: "export-complete",
         fontManifest: fontManifest,
         hasMissingFonts: missingFonts.length > 0,
-        frameCount: nodes.length
+        frameCount: nodes.length,
+        dpiSummary: dpiSummary
       });
     } catch(err) {
       figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});

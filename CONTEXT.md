@@ -4,39 +4,86 @@
 **Name:** Export to Illustrator (Figma Plugin)
 **Objective:** Seamlessly export Figma designs to Adobe Illustrator while maintaining editable text and organizing frames into a manageable layout.
 
-## Current "Brain State"
-We have identified a critical limitation in the current export logic: exporting many frames (30-40+) in their original horizontal layout from Figma can exceed Adobe Illustrator's maximum canvas size (approx 227 inches), leading to clipping or crashes. 
+## Current "Brain State" (as of v2.10.0, 2026-08-09)
+Full pixel/typography fidelity for the text pipeline is now considered **solved and documented** —
+see [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md), the master reference
+tying together artboard placement, variable fonts, multi-color/multi-size text, alignment
+persistence, multi-segment corruption, performance, and the new Image DPI Preflight feature. Read
+that document (and the `docs/*.md` files it links to) before making further changes in this area —
+most "new" text bugs turn out to be a variant of a root cause already diagnosed there.
 
-We are shifting the export strategy from "Absolute Positioning" to "Grid-Based Layout" within the plugin itself to resolve this before the SVG is even opened in Illustrator.
+The current frontier is **image quality**, not text: the export always renders every placed image at
+the requested DPI regardless of the source bitmap's true resolution, so a low-res photo silently
+prints soft with no warning. The new **Image DPI Preflight** scanner (`Scan Image DPI` button) closes
+that blind spot — see [docs/image_dpi_preflight.md](docs/image_dpi_preflight.md). Actual upscaling
+was deliberately deferred (see that doc for why a naive resample wouldn't help).
+
+**A second, independent export path now exists: native Affinity `.idml`.** Alongside the SVG+JSX/
+Illustrator pipeline above, `ui.html` also builds `Figma-Export.idml` directly — real editable text,
+named colour swatches, character styles, and linked images, opened straight in Affinity with no
+Illustrator step. It has its own bundled `AFFINITY_README.txt` and an experimental
+`Affinity_Arrange_Artboards_EXPERIMENTAL.js` for converting the multi-page Layout doc it produces
+into floating per-frame artboards. This session took its **text fidelity from "looks close" to
+verified-correct against a real 54-page client deck**: leading, RGB/CMYK document colour mode, blank-
+line sizing, a bare-CR-misread-as-line-break bug, and (finally) line arrowheads were all found and
+fixed — see the CHANGELOG's `[Unreleased]` entry for the full root-cause writeups. Verification
+method for this path is different from the JSX one: read the *live opened document* back via
+Affinity's own scripting API (`story.getGlyphAtts()`/`getParagraphAtts()`, `Document.format`,
+`lineStyleInterface.lineStyleDescriptor`) rather than trusting a render, since several of these bugs
+were invisible-by-eye until measured. Still open: font-substitution wrap-point divergence (IDML
+references fonts by name only, so Affinity's installed cut of e.g. "Inter" can measure subtly
+differently than Figma's).
 
 ## Completed Tasks
 - [x] Initial development of `code.js` to handle SVG export with `svgOutlineText: false`.
 - [x] Implementation of `ui.html` with JSZip for packaging assets.
-- [x] Creation of `CreateArtboardsAndMergeText.jsx` Illustrator script for post-processing.
+- [x] Creation of the bundled `01-create-artboards-and-merge-text.jsx` Illustrator script for post-processing (previously `create-artboards-and-merge-text.jsx`, renamed with a step prefix in v2.10.0 — see below).
 - [x] Successful image linking (linked PNGs instead of base64) to keep SVG files lightweight.
-- [x] Basic text alignment preservation through ID suffixing (`__ALIGN_CENTER`, etc.).
+- [x] Text alignment preservation, including CENTER/RIGHT persistence through the merge → area-text → character-style pipeline (see `docs/text_alignment_recovery_log.md`, `docs/pipeline_fidelity_reference.md` Part 4).
 - [x] Implemented Real-time selection tracking (UI updates instantly on selection change).
-- [x] Implemented Scaling Modes: "Actual Size" (1:1) and "Scale to Width" (inches).
-- [x] Developed Metadata-Passing system: Figma style names are now preserved and suffix SVG IDs.
-- [x] Implemented Robust Style Reconstruction: Now works on documents with 30,000+ items using multi-pass processing.
+- [x] Implemented Scaling Modes: "Actual Size" (1:1) and "Scale to Width" (inches/cm/mm/multiplier).
+- [x] Developed Metadata-Passing system: Figma style names are now preserved and baked directly into the generated `.jsx` (`BAKED_FIGMA_META`), bypassing Illustrator's destructive SVG import entirely.
+- [x] Implemented Robust Style Reconstruction: works on documents with 30,000+ items using multi-pass processing.
 - [x] Global Swatches: Swatches are now created as "Spot Colors" (Global) for document-wide editing.
 - [x] Automatic Cleanup: Script removes junk pattern swatches generated during SVG import.
+- [x] **Smart Multipart Segmentation / Grid Layout** (v2.9.0+): solved the original canvas-size limitation below — large selections now grid-layout and auto-chunk into multiple safe SVG files instead of hitting Illustrator's ~227in canvas boundary.
+- [x] **Grid-layout artboard mis-assignment** (2026-08-05): text landing on the wrong artboard in multi-row/column decks — coordinate-system mismatch, see `pipeline_fidelity_reference.md` Part 1.
+- [x] **Variable font weight preservation** — Arial-placeholder SVG import bypass + JSX per-character font re-assignment pass (`docs/variable_font_weight_mapping_learnings.md`).
+- [x] **Multi-color / multi-size text runs** preserved through merge + character-style application (`docs/text_color_character_styles_learnings.md`, `docs/text_alignment_multicolor_log.md`).
+- [x] **Multi-segment text corruption fix** (2026-08-08): `resolveSegmentStarts()` replaced arithmetic index-shift tracking with a content search — see `docs/multi_segment_text_corruption_fix.md`.
+- [x] **Vertical-align companion-script workflow**: Illustrator's Area Type vertical-alignment can't be set via scripting; the plugin now tags affected frames and ships two guided companion scripts (`02-select-center-align.jsx`, `03-select-bottom-align.jsx`) — see `docs/vertical_align_workflow.md`.
+- [x] **~6x JSX pipeline speedup** (2026-08-06): artboard-rect caching, active-artboard-skip, forward-computed TID-ancestor flags, `findMeta` memoization.
+- [x] **Image clipping mask → Illustrator clipPath conversion**, full uncropped image preservation (`docs/image_clipping_mask_learnings.md`).
+- [x] **Image DPI Preflight scanner** (2026-08-09): reports true effective DPI per placed image before export — `docs/image_dpi_preflight.md`.
+- [x] **Affinity `.idml` native export path**: a second export target alongside SVG+JSX, with real vector geometry (bezier for single-subpath shapes, not bounding boxes), rounded corners, stroke-only shapes, vector clip masks, image cropping, and correct Justify mode.
+- [x] **Affinity text fidelity fixes**: document-wide leading was being silently discarded by Affinity's importer, the RGB/CMYK selector had no effect on the imported document, blank-line height was wrong in two different ways, and a bare CR from pasted copy was misread as a paragraph break — see CHANGELOG `[Unreleased]`.
+- [x] **Line arrowheads**: found the real `LeftLineEnd`/`RightLineEnd` value syntax (full PascalCase enum names) after every previous shortened guess silently failed — see CHANGELOG `[Unreleased]`.
 
 ## Technical Constraints & Lessons
-- **Illustrator Canvas Limit:** Reached at ~227 inches. Solved by grid-based positioning (8 columns) and centering exports.
+- **Illustrator Canvas Limit:** Reached at ~227 inches. Solved by grid-based positioning and automatic multi-part chunking when a grid would exceed a 14,000pt safe-canvas boundary (see `CHANGELOG.md` v2.9.0).
 - **Process Memory:** Iterating over 30,000+ items while creating swatches in a single pass leads to silent failures in Illustrator. Solved using a multi-pass approach (Scan -> Batch Create -> Assign).
 - **Color Types:** Illustrator assigns inconsistent color typenames (GrayColor, CMYKColor) to SVG imports. Script now normalizes everything to RGB for style matching.
 - **Read-Only Properties:** `ColorModel.SPOT` should not be assigned directly to `colorType`; instead, add to `doc.spots` to create Global Swatches.
-- **Character Style Naming:** Styles must be named at the moment of creation in the `add(name)` constructor to be reliable.
+- **Character Style Naming:** Styles must be named at the moment of creation in the `add(name)` constructor to be reliable; names are derived from Figma metadata, not Illustrator's post-SVG-import font name (which is often the `Arial` variable-font placeholder — see `docs/text_color_character_styles_learnings.md`).
 - **Scope Awareness:** In ExtendScript, nested functions lose access to variables declared in parent functions if not explicitly passed. Crucial for `doc` object availability.
 - **Point vs Area Text:** Point Text anchors are unstable when justification changes; converting to Area Text is the only reliable way to physically preserve layouts when combining styles and paragraph alignments.
+- **`app.coordinateSystem` is not just a `.left`/`.top` concern** — it also changes what `Artboard.artboardRect` returns. Always read both sides of any position comparison under the same coordinate system. This is the single most expensive lesson in the project (see `pipeline_fidelity_reference.md` Part 1's "general lesson").
+- **A variable font's real family name must never reach Illustrator's SVG importer** — it permanently locks the weight axis at 900 (Black) with no scripting way to undo it. Use a static-font placeholder at SVG-export time and reassign the real font per-character after import.
+- **Illustrator's Area Type vertical-alignment cannot be set reliably via scripting on every install** — the plugin works around this with a tag-and-guide pattern (companion scripts) rather than fighting the API further. Don't re-attempt Action Manager automation without reading `docs/vertical_align_workflow.md` first — it documents why that path is a dead end.
+- **`exportAsync` always renders at the requested DPI regardless of source resolution** — Figma silently upsamples low-res source images with no signal that it happened. See `docs/image_dpi_preflight.md`.
+- **(Affinity/IDML) `Leading` must be a `<Properties>` child element, not an attribute** — `Leading="14"` on `<CharacterStyleRange>` is silently discarded by Affinity's importer with no error; it must be `<Leading type="unit">14</Leading>` inside `<Properties>`, matching how IDML serializes every other union-typed property (a number OR an enum).
+- **(Affinity/IDML) The imported document's RGB/CMYK format comes from `<TransparencyPreference BlendingSpace>` in `Preferences.xml`**, not from the `Space=` on individual `<Color>` swatches and not from any colour-profile declaration — both were tested and confirmed to have zero effect.
+- **(Affinity/IDML) A blank line's style must be resolved from its own position** (the character immediately before it), never from "the largest font anywhere in this text box" — the latter looks right until a heading and smaller body copy share one text frame.
+- **Figma renders a bare CR (`U+000D`) as ordinary whitespace, never a line break** — only `\n` and ` `/` ` are real breaks. Pasted copy commonly carries stray CRs; treating CR as a break invents extra blank lines that don't exist in Figma's own layout.
+- **(Affinity/IDML) `LeftLineEnd`/`RightLineEnd` need the full PascalCase enum-member name** — `TriangleArrowHead`, not `Triangle`; `SimpleArrowHead`, not `Simple`. Same silent-discard failure mode as `Leading` above. A `LINE` node can only report one uniform `strokeCap` for both ends — Figma's UI silently upgrades a Line to a `VECTOR` node the instant its two ends get different caps, so read per-endpoint caps from `vectorNetwork.vertices[0]`/`vertices[last]` for `VECTOR`, not from the node's own `strokeCap`.
 
 ## Workspace Architecture
-The project has been refactored into a clear, production-standard structure:
-- `/figma-plugin/`: Contains all Figma plugin elements (`code.js`, `ui.html`, `manifest.json`).
-- `/illustrator-scripts/`: Contains the JSX post-processing scripts (`create-artboards-and-merge-text.jsx`).
-- Root directory strictly reserved for documentation.
+- `Export_to_Illustrator_Figma_Plugin/figma-plugin/`: the Figma plugin itself (`code.js`, `ui.html`, `manifest.json`). All JSX (main script + the two vertical-align companion scripts) is generated as strings inside `ui.html` and bundled into the export ZIP at export time — there is no separate `illustrator-scripts/` source folder to maintain in sync.
+- `docs/`: deep-dive investigation logs per problem area, tied together by `docs/pipeline_fidelity_reference.md`.
+- `Test_Export/`: real export artifacts used for manual verification. Not part of the shipped plugin; excluded from routine commits.
+- Root directory strictly reserved for documentation (`README.md`, `CHANGELOG.md`, `CONTEXT.md`, `HANDOFF.md`).
 
 ## Open Considerations
 - Potential support for Paragraph Styles in future updates.
-- Custom gap settings between frames in the grid.
+- Custom gap settings between frames in the grid (already partially supported via `gapSpacing`).
+- Image upscaling for images that fail the DPI Preflight check — deliberately deferred; see `docs/image_dpi_preflight.md` for the tradeoffs (a naive resample adds nothing, real AI upscaling needs a third-party API key and uploading client artwork off-platform).

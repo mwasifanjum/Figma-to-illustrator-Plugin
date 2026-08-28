@@ -1,9 +1,12 @@
 # Figma → Illustrator Pipeline: How Full Fidelity Is Achieved
 
 This is the master reference for *why the exported deck now reproduces Figma exactly* — correct
-artboard placement, exact variable-font weights, multi-color/multi-size text runs, and persistent
-CENTER/RIGHT alignment. It ties together several previously-separate `docs/*.md` investigations plus
-the artboard-positioning fix made on 2026-08-05, which was the last missing piece.
+artboard placement, exact variable-font weights, multi-color/multi-size text runs, persistent
+CENTER/RIGHT alignment, multi-segment text integrity, and (as of v2.10.0) image DPI fidelity. It ties
+together the `docs/*.md` investigations, most recently updated 2026-08-09. If you hit a "text looks
+almost right but subtly off" or "positioning is consistently wrong in a weird way" bug, check the
+Consolidated Do-Not-Do List at the bottom before debugging from scratch — it's very likely a variant
+of something already diagnosed here.
 
 Architecture recap: `code.js` (Figma, extracts + bakes metadata) → `ui.html` (exports SVG, generates
 `create-artboards-and-merge-text.jsx`) → the `.jsx` (runs inside Illustrator, rebuilds artboards and
@@ -221,6 +224,141 @@ math. Add logging, don't guess.
 
 ---
 
+## Part 6 — Multi-Segment Text Corruption (differently-sized runs in one merged box)
+
+Full detail: [multi_segment_text_corruption_fix.md](multi_segment_text_corruption_fix.md).
+
+**Symptom:** text boxes containing 3+ differently-sized font runs merged into a single Illustrator
+frame could apply the wrong font/size to the wrong characters — a size boundary would land a few
+characters early or late, splitting a word across two styles.
+
+**Root cause:** `meta.segments[].start/end` are Figma-native character indices, but the merge pass
+inserts synthetic `"\r"` characters to reconstruct line breaks, shifting where those indices actually
+land in the final merged character array. Two arithmetic heuristics for tracking that shift
+(first-gap-only, then a same/different-size-boundary rule) were each disproven by real exports with
+3+ differently-sized runs in one box — there was no single arithmetic rule that held for every case.
+
+**Fix — stop counting, start searching:** `resolveSegmentStarts(meta, mergedText)` searches the
+*actual* merged Illustrator text for each segment's own literal opening characters (`meta.chars`,
+sent by `code.js` in the same index space as `meta.segments`), instead of trying to predict where
+insertions shifted it to:
+
+```js
+function resolveSegmentStarts(meta, mergedText) {
+    var starts = [];
+    var searchFrom = 0;
+    for (var i = 0; i < meta.segments.length; i++) {
+        var seg = meta.segments[i];
+        var snippet = meta.chars.substring(seg.start, seg.end).replace(/^\s+/, "").substring(0, 16);
+        var foundIdx = (mergedText && snippet.length >= 2) ? mergedText.indexOf(snippet, searchFrom) : -1;
+        if (foundIdx > -1) {
+            starts.push(foundIdx);
+            searchFrom = foundIdx + 1;
+        } else {
+            // Fallback: the old arithmetic estimate, clamped so it can't jump backward.
+            starts.push(Math.max(adjustSegIndexForShift(meta.k, seg.start), searchFrom));
+            searchFrom = starts[i] + 1;
+        }
+    }
+    return starts;
+}
+```
+
+Correct regardless of segment count or size differences, because it never has to know how many
+`"\r"`s were inserted or where — one segment's end is simply the next segment's found start,
+since segments are contiguous and non-overlapping by construction. The old arithmetic path is kept
+only as a fallback for the rare case a segment's snippet is too short/blank to search for.
+
+---
+
+## Part 7 — Area-Text Top Gap (Figma's "Vertical trim" reproduced exactly)
+
+**Symptom:** TOP-anchored area text had a gap above the first line that didn't match Figma, and no
+fixed padding value scaled correctly across every font/size combination — an approximation always
+undershot some boxes and overshot others.
+
+**Root cause:** Figma's Text panel has a "Vertical trim" setting (Basics panel) — "Standard"
+(default) reserves the font's normal leading space above the first line, same as a browser line box;
+"Cap height to baseline" removes that reserved space so glyphs sit flush against the box edge. A
+fixed-offset approximation can't reproduce this because real font ascent/cap-height metrics aren't
+derivable from just `fontSize`/`lineHeight`.
+
+**Fix:** stop approximating and use Illustrator's own equivalent option,
+`areaTypeOptions.firstBaseline`, which is computed from the actual font's real metrics:
+
+```js
+if (vAlign === "TOP") {
+    textFrame.textPath.areaTypeOptions.firstBaseline =
+        (vt === 1) ? FirstBaselineType.CAPHEIGHT : FirstBaselineType.LEADING;
+}
+```
+
+`vt` is `tn.leadingTrim === "CAP_HEIGHT" ? 1 : 0`, captured in `code.js` (`injectTextMetadata`) and
+baked into `meta.vt`. Scoped to TOP only — CENTER/BOTTOM vertical positioning was already
+independently tuned via `rebuildAsAreaText`'s extra-height distribution, and this specific symptom
+was never reported for those.
+
+---
+
+## Part 8 — Vertical-Align Companion Script Workflow
+
+Full detail: [vertical_align_workflow.md](vertical_align_workflow.md).
+
+Illustrator's Area Type vertical-alignment setting (`areaTypeOptions.verticalJustification`) can be
+*set* via scripting, but doesn't reliably *visually apply* without further user interaction on at
+least one real Illustrator install — an Action Manager automation attempt to force a recalculation
+was abandoned (see the linked doc for why). The plugin instead **tags** affected frame names with a
+marker and ships two small standalone companion scripts —
+`02-select-center-align.jsx` / `03-select-bottom-align.jsx` — that find every tagged frame, unlock/
+unhide it and its ancestor chain, select it, zoom the view (`fitall`) so the selection is actually
+visible, and report the real post-selection count (not the attempted count — a frame on a
+locked/hidden layer could previously be counted but never actually selected). The user then applies
+**Type > Area Type Options > Align** themselves, in a normal (non-modal-alert-blocked) moment.
+
+---
+
+## Part 9 — Performance: ~6x JSX Pipeline Speedup
+
+The bottlenecks were all **host-application round-trips repeated far more often than necessary**,
+not algorithmic complexity:
+
+- **`Artboard.artboardRect` is a host round-trip, not a plain JS property.** It was being re-read
+  live for every artboard on every text block's artboard-matching call. Fixed by reading every
+  artboard's rect once into a plain JS array (`CACHED_ARTBOARD_RECTS`), under
+  `DOCUMENTCOORDINATESYSTEM` so it's absolute (see Part 1), right after artboards are created.
+- **Redundant artboard activation:** most consecutive `activateArtboardForObject()` calls belong to
+  the same frame. `LAST_ACTIVATED_ARTBOARD_IDX` skips `setActiveArtboardIndex` when the target
+  artboard is already active instead of reissuing a same-index no-op.
+- **"Has a TID ancestor" was computed by walking back up the parent chain** for every one of
+  ~1600+ mostly-irrelevant SVG-import wrapper groups on a large deck — the single largest cost in
+  the script. `collectGroups()` already visits every ancestor before its descendants, so the same
+  boolean is now computed forward, for free, while descending — no upward walk needed at all.
+- **`findMeta()` is a pure function of `(tfName, groupName)`** — memoized, since large decks call it
+  on the same names repeatedly.
+- **`.textRange.characters` and `.length`** were being re-resolved (each a host round-trip) on every
+  iteration of per-character loops; cached once per loop instead.
+
+None of these changed behavior — only how many times the ExtendScript↔Illustrator bridge was
+crossed to get it.
+
+---
+
+## Part 10 — Image DPI Preflight
+
+Full detail: [image_dpi_preflight.md](image_dpi_preflight.md).
+
+Unrelated to the text pipeline above, but the same category of problem: **silent, undetectable
+quality loss with no signal anywhere it happened.** `exportAsync` renders every raster at
+`imageDpi/72 × frameScaleFactor` — always exactly the requested DPI, regardless of whether the
+source bitmap actually had that many pixels. A 400px source placed at print size becomes a "300 DPI"
+PNG with Figma having silently upsampled it. The **Scan Image DPI** feature reads each placement's
+true source resolution (`figma.getImageByHash().getSizeAsync()`, previously unused anywhere in this
+codebase) and reports the *actual* effective DPI per fill scale mode (FILL/FIT/CROP/TILE), before
+export — plus the exact source pixels needed to fix it, and the largest size the current source can
+safely print at. Deliberately does not attempt upscaling (see the linked doc for why).
+
+---
+
 ## Consolidated Do-Not-Do List
 
 1. Don't compare an item's position against `artboardRect` (or vice versa) without first confirming
@@ -245,6 +383,20 @@ math. Add logging, don't guess.
     a single unguarded exception used to silently kill merging for the rest of the document. Guards are
     now in place at both the `for (var i = allGroups.length - 1; ...)` group level and the
     `for (var key in framesByMeta)` metadata-group level inside `processGroup`.
+11. Don't try to predict how many synthetic `"\r"` line-break characters shift a segment's original
+    Figma character index — no arithmetic rule held across every real-world case. Search the actual
+    merged text for the segment's own opening characters instead (`resolveSegmentStarts`).
+12. Don't approximate Figma's "Vertical trim" with a fixed padding offset — use Illustrator's own
+    `areaTypeOptions.firstBaseline`, which reads the real font's metrics.
+13. Don't re-attempt Action Manager automation to force Illustrator's Area Type vertical-alignment
+    setting to visually apply — it doesn't reliably work on every install. Use the tag +
+    companion-script pattern instead (Part 8).
+14. Don't re-read `Artboard.artboardRect` (or any other host-app property) inside a hot loop if it
+    doesn't change between calls — cache it once. This was the single largest cost in the whole
+    script (Part 9).
+15. Don't assume `exportAsync`'s output DPI reflects the source image's real resolution — it doesn't.
+    Read the source's true size via `getImageByHash().getSizeAsync()` before trusting any DPI number
+    (Part 10).
 
 ---
 
@@ -254,9 +406,12 @@ math. Add logging, don't guess.
 |---|---|---|
 | Figma metadata extraction & baking | `code.js` | `injectTextMetadata`, TID naming |
 | SVG export, variable-font placeholder, JSX generation | `ui.html` (export/JS side) | Arial substitution, `BAKED_FIGMA_META` injection, BOM prepend |
-| Artboard creation & activation | `ui.html` (JSX side) | `main()` artboard loop, `activateArtboardForObject` |
+| Artboard creation & activation | `ui.html` (JSX side) | `main()` artboard loop, `activateArtboardForObject`, `CACHED_ARTBOARD_RECTS` |
 | Text merge & area-text rebuild | `ui.html` (JSX side) | `mergeTextFrames`, `processGroup`, `rebuildAsAreaText` |
 | Font resolution (variable + static) | `ui.html` (JSX side) | Step 4c pass, `getExactFont` |
 | Multi-color/size preservation | `ui.html` (JSX side) | `cloneColor`, `moveTextPreservingColor`, Pass 4 segment loop |
+| Multi-segment index resolution | `ui.html` (JSX side) | `resolveSegmentStarts`, `adjustSegIndexForShift` (fallback) |
 | Alignment & Point/Area conversion | `ui.html` (JSX side) | `applyParagraphJustification`, `applyPointTextConversion`, `applyVerticalAlignment` |
+| Vertical-align companion scripts | `ui.html` (export/JS side) | `buildSelectByMarkerScript` |
+| Image DPI preflight | `code.js` | `collectImagePlacements`, `srcPxPerFigmaPx`, `runDpiScan` |
 | Run diagnostics | `ui.html` (JSX side) | `logMsg`/`_logLines` → `illustrator_run_log.txt` |

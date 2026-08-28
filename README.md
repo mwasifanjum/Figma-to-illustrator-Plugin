@@ -2,43 +2,66 @@
 
 Exports a selected Figma frame as an SVG file with **editable text** and all other layers as-is.
 
-**Current Version:** 2.9.0
+**Current Version:** 2.10.0
 
 ## How to Install
 
 1. In Figma desktop app: **Main Menu → Plugins → Development → Import plugin from manifest…**
-2. Navigate to the `figma-plugin/` folder and select `manifest.json`
-3. Plugin will appear under **Plugins → Development → Export to Illustrator**
+2. Navigate to the `Export_to_Illustrator_Figma_Plugin/figma-plugin/` folder and select `manifest.json`
+3. Plugin will appear under **Plugins → Development → Figma to Illustrator**
 
 ## How to Use
 
-1. Select a Frame, Group, Component, or Instance in Figma
+1. Select one or more Frames, Groups, Components, or Instances in Figma
 2. Run the plugin
-3. Enter your desired **export width in inches** (default: 11)
-4. Click **Export Selected as SVG**
-5. Open the downloaded `.svg` file in Illustrator
-6. **To create separate artboards:** Run the included script (see below)
+3. *(Optional)* Click **Scan Image DPI** first to catch any placed images that won't print sharp at
+   your target resolution — see [Image DPI Preflight](docs/image_dpi_preflight.md)
+4. Click **Export Selected as SVG** to download a ZIP
+5. Extract the ZIP and open the `.svg` file in Illustrator
 
 ### Post-Export Processing in Illustrator
 
-After opening the SVG in Illustrator:
+The exported ZIP bundles everything needed, no separate scripts folder required:
 
 1. Go to **File → Scripts → Other Script...**
-2. Navigate to the `illustrator-scripts/` folder and select `create-artboards-and-merge-text.jsx`
-3. The script will:
+2. Select **`01-create-artboards-and-merge-text.jsx`**. Wait for the "Done!" alert. It will:
    - Create a separate artboard for each Figma frame (exact size, no white edges)
-   - Merge split text frames and apply proper alignment
+   - Merge split text frames and apply proper alignment, fonts, and colors
    - Name each artboard after the original Figma frame
-
-**One script does it all!** ✓
+3. **If the alert asks for it** — Illustrator's Area Type vertical-alignment setting can't be applied
+   via scripting, so some decks need one more manual step per frame. Run
+   **`02-select-center-align.jsx`** and/or **`03-select-bottom-align.jsx`** the same way (only the
+   ones the alert actually lists) — each selects and zooms to its frames, then you set
+   **Type → Area Type Options... → Align** as shown. Skip this step if the alert didn't mention it.
+   See [vertical_align_workflow.md](docs/vertical_align_workflow.md) for why this is a manual step.
+4. **Done!** Verify your artboards.
 
 ## Key Features
 
-- **Smart Chunking (v2.9.0)**: Automatically splits giant selections into multiple safe SVG files to prevent Illustrator canvas overflow.
-- **Editable Text**: Retains full editability with Character Styles in Illustrator.
+- **Image DPI Preflight**: "Scan Image DPI" reports each placed image's *true* effective resolution
+  against your target DPI — before you find out the hard way at print time. Full detail:
+  [image_dpi_preflight.md](docs/image_dpi_preflight.md).
+- **Smart Chunking**: Automatically splits giant selections into multiple safe SVG files to prevent
+  Illustrator canvas overflow.
+- **Editable Text**: Retains full editability with Character Styles in Illustrator, including
+  multi-color/multi-size runs within one text box and exact variable-font weights.
 - **Native Symbols**: Figma components are reconstructed as true Illustrator Symbol Masters.
 - **CMYK/RGB Support**: Color-accurate export with automatic document profile handling.
 - **High DPI**: Selectable resolution (72/150/300) for linked images.
+- **Affinity Export**: Every export also bundles a `Figma-Export.idml` — open it directly in Affinity
+  (File → Open, no Illustrator step) for the same editable text, named swatches, character styles,
+  and linked images, as a multi-page Layout document. See the `AFFINITY_README.txt` inside your
+  export ZIP for the full picture, including known limitations (line arrowheads, occasional
+  font-substitution wrap differences) and how to convert to floating per-frame artboards.
+
+## Documentation
+
+- [CHANGELOG.md](CHANGELOG.md) — full version history.
+- [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) — master reference for
+  *why* the pipeline reproduces Figma exactly (artboard placement, variable fonts, multi-color text,
+  alignment persistence, performance, DPI preflight). Start here before touching the JSX.
+- `docs/*.md` — deep-dive investigation logs for specific problems, referenced from the master
+  reference above.
 
 ## Version History
 
