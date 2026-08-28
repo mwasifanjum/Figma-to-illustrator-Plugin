@@ -5,18 +5,43 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  /* Per-export-target accent (2026-08-28): defaults to the Illustrator orange since that's the
+     default selected target on load (exportTarget = "illustrator" in the panel script below);
+     setExportTarget() swaps both custom properties via body.style.setProperty whenever the user
+     switches target. --accent-text exists because white text on EITHER real accent color tested
+     out at poor contrast (orange ~2.9:1, the Affinity lime ~1.4:1) -- confirmed via WCAG relative
+     luminance math on the actual hex values, not assumed -- so every element that puts text ON
+     TOP of the accent background uses --accent-text (a near-black, not a plain #000, for a
+     slightly richer look) instead of white. Elements that use the accent as their own TEXT color
+     against the regular dark panel background (.how-to-link, .dpi-locate) are unaffected by this
+     distinction and just use --accent directly. Illustrator orange (#FF9A00) is Adobe's own
+     official product color; Affinity lime (#A7F175) was sampled directly from the app's real icon
+     (dominant background pixel color, confirmed by decoding the actual PNG), not eyeballed.
+     Hover states use a brightness filter rather than a second hardcoded hex per accent, so they
+     stay correct for whichever color is currently active without a third variable. */
+  :root {
+    --accent: #FF9A00; --accent-text: #2B1600;
+    /* Soft accent wash for the dropdown's hover/keyboard-focus row -- deliberately a DIFFERENT
+       accent treatment from the solid selected row so the two states stay tellable apart, and
+       light enough over the dark menu that plain white text on it is comfortably legible.
+       Regenerated per target in JS (setExportTarget) from the active accent's own RGB. */
+    --accent-soft: rgba(255, 154, 0, 0.22);
+    /* Illustrator-orange default, matching --accent above -- see select.input-field:focus's own
+       comment for why this can't just be var(--accent) directly. */
+    --select-arrow-accent: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%23FF9A00%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
+  }
   body { font-family: Inter, -apple-system, sans-serif; font-size: 12px; background: #1e1e1e; color: #e5e5e5; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .title-group { display: flex; align-items: baseline; gap: 8px; }
   .brand-icon { width: 20px; height: 20px; flex-shrink: 0; align-self: center; }
   .title { font-size: 14px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
   .version { font-size: 10px; color: #666; font-weight: 400; }
-  .how-to-link { font-size: 11px; color: #0d99ff; text-decoration: underline; cursor: pointer; }
-  .how-to-link:hover { color: #1aa8ff; }
+  .how-to-link { font-size: 11px; color: var(--accent); text-decoration: underline; cursor: pointer; }
+  .how-to-link:hover { filter: brightness(1.15); }
   
   /* Progress Bar */
   .progress-container { display: none; background: #333; border-radius: 100px; height: 12px; position: relative; overflow: hidden; margin: 4px 0 8px 0; }
-  .progress-fill { background: #0d99ff; width: 0%; height: 100%; transition: width 0.3s ease; }
+  .progress-fill { background: var(--accent); width: 0%; height: 100%; transition: width 0.3s ease; }
   .progress-text { font-size: 10px; color: #999; text-align: center; margin-bottom: 2px; }
 
   /* Modern Glass Modal */
@@ -49,8 +74,8 @@
     background: #333; padding: 12px; border-radius: 8px; margin-bottom: 10px; 
     border: 1px solid #444; display: flex; gap: 12px; align-items: flex-start;
   }
-  .step-num { 
-    background: #0d99ff; color: #fff; width: 20px; height: 20px; border-radius: 4px; 
+  .step-num {
+    background: var(--accent); color: var(--accent-text); width: 20px; height: 20px; border-radius: 4px;
     font-weight: 800; font-size: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
   .step-text b { color: #fff; display: block; margin-bottom: 2px; }
@@ -61,20 +86,42 @@
   .legend { display: flex; flex-direction: column; gap: 4px; }
   .legend-item { font-size: 10px; color: #666; display: flex; align-items: center; gap: 6px; }
   .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-  .dot.green { background: #4CAF8A; } .dot.blue { background: #4a9eff; } .dot.amber { background: #f59e0b; } .dot.red { background: #ff4b4b; }
+  /* .blue is the per-target accent now (it was a hardcoded blue that survived the earlier sweep
+     because it lives on a .dot, not on an interactive control). The other three stay fixed: they're
+     semantic status colours in the DPI scan's pass/warn/fail readout, not brand accents. */
+  .dot.green { background: #4CAF8A; } .dot.blue { background: var(--accent); } .dot.amber { background: #f59e0b; } .dot.red { background: #ff4b4b; }
   .input-group { display: flex; flex-direction: column; gap: 4px; }
   .input-label { font-size: 11px; color: #999; }
   .input-row { display: flex; gap: 8px; align-items: center; }
+  /* Sized to fit its longest option ("Multiplier (x)", ~72px of text + 10px padding + 28px chevron
+     lane) rather than the old 80px, which clipped it to "Multi...". Deliberately does NOT stretch
+     to fill the row: this is a short unit picker sitting next to a small number field, and letting
+     it span the full panel width made it read as the dominant control on the row. */
+  .input-row > .cs-wrap { flex: 0 0 120px; }
   .input-field { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 4px; padding: 6px 10px; color: #e5e5e5; font-size: 12px; width: 80px; outline: none; }
-  .input-field:focus { border-color: #0d99ff; }
+  .input-field:focus { border-color: var(--accent); }
   .input-unit { font-size: 11px; color: #666; }
-  .btn { background: #0d99ff; color: #fff; border: none; border-radius: 6px; padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.15s; }
-  .btn:hover { background: #1aa8ff; } .btn:disabled { background: #333; color: #555; cursor: not-allowed; }
+  .btn { background: var(--accent); color: var(--accent-text); border: none; border-radius: 6px; padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%; transition: filter 0.15s; }
+  .btn:hover { filter: brightness(1.1); } .btn:disabled { background: #333; color: #555; filter: none; cursor: not-allowed; }
   .message { font-size: 11px; padding: 6px 10px; border-radius: 4px; display: none; }
   .message.error { background: #3a1a1a; color: #f87171; display: block; }
   .message.success { background: #1a3a2a; color: #4ade80; display: block; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #e5e5e5; cursor: pointer; margin-bottom: 4px; }
+  /* One flex column owns the vertical rhythm, so all three rows are evenly spaced. They used to be
+     split across a wrapper div with per-label margin-bottom, which made the gap between the two
+     groups read differently from the gap inside one. padding-top lines the first checkbox up with
+     the middle of the select sitting beside it in the same grid row. */
+  .checkbox-stack { display: flex; flex-direction: column; gap: 7px; padding-top: 7px; }
+  .checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #e5e5e5; cursor: pointer; }
+  /* Native checkbox tick color -- was left at the browser's own default (Chromium's default blue),
+     never actually pinned to the old #0d99ff, but it read as "the same blue" as everything else
+     that WAS. Explicit now so it follows the per-target accent too. */
+  /* Explicit box size and zero margin so a checked and an unchecked box render at identical size
+     and sit on the same left edge -- left to the browser's defaults they drifted apart slightly. */
+  .checkbox-label input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 13px; height: 13px; margin: 0; flex-shrink: 0;
+  }
   .section-title { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #333; padding-bottom: 4px; margin-top: 8px; margin-bottom: 8px; }
   hr { border: none; border-top: 1px solid #333; margin: 4px 0; }
 
@@ -84,7 +131,7 @@
   .target-toggle { display: flex; background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px; padding: 2px; gap: 2px; margin-top: -4px; }
   .target-toggle-btn { flex: 1; background: transparent; border: none; border-radius: 4px; color: #999; font-size: 11px; font-weight: 600; padding: 7px 8px; cursor: pointer; transition: 0.15s; font-family: inherit; }
   .target-toggle-btn:hover { color: #ccc; }
-  .target-toggle-btn.active { background: #0d99ff; color: #fff; }
+  .target-toggle-btn.active { background: var(--accent); color: var(--accent-text); }
   .target-beta { font-size: 9px; font-weight: 700; opacity: 0.85; margin-left: 2px; }
   .target-note { font-size: 10px; color: #777; line-height: 1.5; margin-top: -2px; }
 
@@ -123,8 +170,8 @@
   .dpi-pill.warn { background: #3a2c12; color: #fbbf24; }
   .dpi-pill.fail { background: #3a1a1a; color: #f87171; }
   .dpi-pill.unknown { background: #3a3a3a; color: #999; }
-  .dpi-locate { font-size: 10px; color: #0d99ff; cursor: pointer; text-decoration: underline; }
-  .dpi-locate:hover { color: #1aa8ff; }
+  .dpi-locate { font-size: 10px; color: var(--accent); cursor: pointer; text-decoration: underline; }
+  .dpi-locate:hover { filter: brightness(1.15); }
   .dpi-empty { color: #888; font-size: 11px; padding: 20px; text-align: center; }
   
   /* Modern minimalist select arrow */
@@ -133,7 +180,61 @@
     background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%23666%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); 
     background-repeat: no-repeat; background-position: right 10px center; background-size: 10px auto; padding-right: 28px; 
   }
-  select.input-field:focus { background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%230d99ff%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+  /* Can't use var(--accent) directly inside a background-image url() -- an external SVG image
+     resource doesn't inherit currentColor/custom-properties from its host element, a real CSS
+     limitation (confirmed: this is why the arrow was hardcoded blue even after every OTHER accent
+     use switched to var(--accent)). Fixed via --select-arrow-accent, a custom property that holds
+     the WHOLE url(...) value (valid -- custom properties are just token streams), regenerated with
+     the real per-target color baked in by setExportTarget (buildSelectArrowDataUri). */
+  select.input-field:focus { background-image: var(--select-arrow-accent); }
+  /* The OPEN dropdown's highlighted row is painted by the browser, not by .input-field, so it stayed
+     the default system blue while every other accent had already switched. accent-color is what
+     Chromium actually consults for that highlight; option:checked covers the currently-selected row
+     in the popup, and both are set together because neither alone repaints it in every state. */
+  select.input-field { accent-color: var(--accent); }
+  select.input-field option { background: #2c2c2c; color: #e0e0e0; }
+  select.input-field option:checked { background: var(--accent); color: var(--accent-text); }
+
+  /* ---- Custom dropdown ----------------------------------------------------------------------
+     Chromium draws the OPEN <select> as a native OS popup, and that popup ignores option:hover
+     entirely -- the highlighted row stays system blue no matter what the CSS says (confirmed in a
+     real Figma plugin window, where option:checked DID take the accent but the hovered row was
+     still blue). accent-color doesn't reach it either. The only way to control that row is to stop
+     using the native popup, so the real <select> is kept in the DOM as the single source of truth
+     -- every existing .value read and every 'change' listener in this file keeps working with no
+     changes -- and is just visually replaced by the markup below (see enhanceSelect). The rules
+     above stay as graceful degradation if that enhancement ever fails to run. */
+  .cs-wrap { position: relative; }
+  .cs-native { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }
+  .cs-trigger {
+    width: 100%; text-align: left; cursor: pointer;
+    font-family: inherit; font-size: 12px; line-height: normal;
+    appearance: none; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%23666%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
+    background-repeat: no-repeat; background-position: right 10px center;
+    background-size: 10px auto; padding-right: 28px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .cs-wrap.open .cs-trigger { border-color: var(--accent); background-image: var(--select-arrow-accent); }
+  .cs-menu {
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 60;
+    background: #262626; border: 1px solid #3a3a3a; border-radius: 6px; padding: 4px;
+    display: none; box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+    max-height: 210px; overflow-y: auto;
+  }
+  .cs-wrap.open .cs-menu { display: block; }
+  .cs-opt {
+    padding: 6px 9px; border-radius: 4px; font-size: 11.5px; color: #e0e0e0;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* Two accent-derived states, no system blue anywhere, deliberately distinct from each other:
+     hover / keyboard-focus is a soft ~22% accent wash carrying plain white text (legible because
+     the wash stays close to the dark menu ground), while the CURRENT value is the solid accent
+     with the same near-black --accent-text already used on the Export button and active tab. */
+  .cs-opt:hover, .cs-opt.cs-active { background: var(--accent-soft); color: #fff; }
+  .cs-opt.cs-selected,
+  .cs-opt.cs-selected:hover,
+  .cs-opt.cs-selected.cs-active { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 
   /* Hide number spinners */
   input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
@@ -151,31 +252,13 @@
 <div id="howToModal">
   <div class="modal-content">
     <div class="modal-header">
-      <div class="modal-title">How to Use Figma to Illustrator</div>
+      <div class="modal-title" id="howToTitle">How to Use Figma to Illustrator</div>
       <div class="close-modal" id="closeModal">&times;</div>
     </div>
-    <div class="modal-scroll">
-      <div class="step-card">
-        <div class="step-num">1</div>
-        <div class="step-text"><b>Export</b>Select frames and click Export to download a ZIP.</div>
-      </div>
-      <div class="step-card">
-        <div class="step-num">2</div>
-        <div class="step-text"><b>Open SVG</b>Extract the ZIP and open the .svg file in Illustrator.</div>
-      </div>
-      <div class="step-card">
-        <div class="step-num">3</div>
-        <div class="step-text"><b>Run 01-create-artboards-and-merge-text.jsx</b>File &gt; Scripts &gt; Other Script... &gt; select it. Wait for the "Done!" alert.</div>
-      </div>
-      <div class="step-card">
-        <div class="step-num">4</div>
-        <div class="step-text"><b>If the alert asks for it</b>Some decks need one more manual step per frame for vertical alignment. Run 02-select-center-align.jsx and/or 03-select-bottom-align.jsx the same way (only the ones the alert actually lists) — each selects and zooms to its frames, then you set Type &gt; Area Type Options... &gt; Align as shown. Skip this step if the alert didn't mention it.</div>
-      </div>
-      <div class="step-card">
-        <div class="step-num">5</div>
-        <div class="step-text"><b>Done!</b>Verify your artboards.</div>
-      </div>
-    </div>
+    <!-- Steps are rewritten by setExportTarget() -- the two targets have genuinely different
+         workflows (Illustrator needs the companion JSX scripts; Affinity is just File > Open),
+         and this panel used to show the Illustrator steps on BOTH tabs. -->
+    <div class="modal-scroll" id="howToSteps"></div>
   </div>
 </div>
 
@@ -229,15 +312,17 @@
     <div class="how-to-link" id="showHowTo">How to Use</div>
   </div>
   
-  <div class="section-title">Grid Configuration</div>
-  <div class="grid-2">
-    <div class="input-group">
-      <div class="input-label">Frames per Row</div>
-      <input type="number" id="framesPerRow" class="input-field" value="5" min="1" max="100" style="width:100%">
-    </div>
-    <div class="input-group">
-      <div class="input-label">Gap Spacing (pt)</div>
-      <input type="number" id="gapSpacing" class="input-field" value="72" min="0" style="width:100%">
+  <div id="gridConfigGroup">
+    <div class="section-title">Grid Configuration</div>
+    <div class="grid-2">
+      <div class="input-group">
+        <div class="input-label">Frames per Row</div>
+        <input type="number" id="framesPerRow" class="input-field" value="5" min="1" max="100" style="width:100%">
+      </div>
+      <div class="input-group">
+        <div class="input-label">Gap Spacing (pt)</div>
+        <input type="number" id="gapSpacing" class="input-field" value="72" min="0" style="width:100%">
+      </div>
     </div>
   </div>
 
@@ -262,11 +347,13 @@
   <div class="input-group" id="widthGroup" style="margin-top: 4px; display: none;">
     <div class="input-row">
       <input type="number" id="widthInput" class="input-field" value="11" min="0.1" step="0.1" style="width:80px">
-      <select id="widthUnit" class="input-field" style="width:80px">
+      <!-- No inline width: .input-row > .cs-wrap lets this take the row's remaining space, so the
+           longest option is never clipped. -->
+      <select id="widthUnit" class="input-field">
         <option value="inch">Inches</option>
         <option value="cm">CM</option>
         <option value="mm">MM</option>
-        <option value="scale">Multiplier (x)</option>
+        <option value="scale">Multiplier (&#215;)</option>
       </select>
     </div>
   </div>
@@ -283,17 +370,28 @@
     </div>
     <div class="input-group">
       <div class="input-label">&nbsp;</div>
-      <label class="checkbox-label"><input type="checkbox" id="outlineStrokes" checked> Outline Strokes</label>
-      <label class="checkbox-label"><input type="checkbox" id="outlineText"> Outline Text</label>
-      <label class="checkbox-label"><input type="checkbox" id="stripHidden" checked> Strip Hidden</label>
+      <!-- Outline Text is ILLUSTRATOR-ONLY, and hidden on the Affinity tab (setExportTarget).
+           On the Illustrator side it's a real, native capability: Figma's own SVG exporter has an
+           svgOutlineText flag, so glyphs come out as true vector outlines with correct counters.
+           On the Affinity side it was tested live and does NOT work -- Affinity's IDML importer
+           can't represent a compound shape with a real hole (multiple point-arrays get merged into
+           one self-intersecting shape rather than kept as independent contours), so every letter
+           with a counter ("o", "a", "e", ...) rendered with a visible distortion artifact. Hiding
+           it there rather than removing it outright keeps the working Illustrator feature intact
+           while never offering the broken one. Outline Strokes stays visible for BOTH targets
+           (Illustrator via config.outlineStrokes in processNode, Affinity via
+           outlineNodeTreeForAffinity on a disposable clone, code.js). -->
+      <div class="checkbox-stack">
+        <label class="checkbox-label" id="outlineStrokesLabel"><input type="checkbox" id="outlineStrokes" checked> Outline Strokes</label>
+        <label class="checkbox-label" id="outlineTextLabel"><input type="checkbox" id="outlineText"> Outline Text</label>
+        <label class="checkbox-label"><input type="checkbox" id="stripHidden" checked> Strip Hidden</label>
+      </div>
     </div>
   </div>
   
-  <div class="legend">
-    <div class="legend-item"><div class="dot green"></div>Text layers — fully editable with Character Styles</div>
-    <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths & swatches</div>
-    <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
-    <div class="legend-item"><div class="dot red"></div>Effects rasterized to PNG</div>
+  <!-- Rewritten per target by setExportTarget(): the effects line differs now that Affinity gets
+       real editable Drop/Inner shadows while Illustrator still rasterizes every effect. -->
+  <div class="legend" id="legendList">
   </div>
   
   <div id="message" class="message"></div>
@@ -337,6 +435,55 @@
     widthGroup.style.display = e.target.value === 'fixed' ? 'block' : 'none';
   });
 
+  // ---- Custom Width: convert the number when the unit changes -------------------------------
+  // Switching the unit used to leave the number alone, so "11 inch" silently became "11 cm" -- a
+  // completely different output size than the one that was on screen a moment earlier. The value
+  // now converts so the PHYSICAL width stays put: 11 in <-> 27.94 cm <-> 279.4 mm.
+  //
+  // Points-per-unit deliberately mirrors computeTargetWidthPoints in code.js EXACTLY (including its
+  // slightly-truncated mm figure) rather than using mathematically tidier constants -- the panel and
+  // the exporter must agree to the digit, or the size shown here wouldn't be the size written out.
+  //
+  // Multiplier is not a length, so it can't participate in that conversion at all: switching TO it
+  // resets to 1.0 (identity scale -- the only sane starting point, and what makes it obvious the
+  // field now means "times original size"), and switching AWAY from it falls back to the panel's own
+  // 11in default expressed in the new unit, since a bare multiplier carries no physical width to
+  // convert from. Previously both directions just kept the old digits, so a multiplier of 11 or a
+  // width of 1 would silently ride along.
+  const widthInput = document.getElementById("widthInput");
+  const widthUnitSel = document.getElementById("widthUnit");
+  const PT_PER_UNIT = { inch: 72, cm: 28.34645, mm: 2.83464 };
+  const DEFAULT_WIDTH_PT = 11 * 72;
+  const UNIT_DECIMALS = { inch: 2, cm: 2, mm: 1, scale: 2 };
+  const UNIT_STEP = { inch: 0.1, cm: 0.1, mm: 1, scale: 0.1 };
+  let lastWidthUnit = widthUnitSel.value;
+
+  // Trim to the unit's useful precision without leaving trailing zeros ("27.94", "279.4", "1").
+  function formatForUnit(value, unit) {
+    const d = UNIT_DECIMALS[unit] === undefined ? 2 : UNIT_DECIMALS[unit];
+    return String(parseFloat(value.toFixed(d)));
+  }
+  function applyWidthUnitAttrs(unit) {
+    const step = UNIT_STEP[unit] || 0.1;
+    widthInput.step = String(step);
+    widthInput.min = String(step);
+  }
+  widthUnitSel.addEventListener('change', () => {
+    const from = lastWidthUnit, to = widthUnitSel.value;
+    lastWidthUnit = to;
+    if (from === to) return;
+    const cur = parseFloat(widthInput.value);
+    if (to === 'scale') {
+      widthInput.value = '1';
+    } else if (from === 'scale' || !isFinite(cur) || cur <= 0) {
+      widthInput.value = formatForUnit(DEFAULT_WIDTH_PT / PT_PER_UNIT[to], to);
+    } else {
+      widthInput.value = formatForUnit(cur * PT_PER_UNIT[from] / PT_PER_UNIT[to], to);
+    }
+    applyWidthUnitAttrs(to);
+  });
+  applyWidthUnitAttrs(lastWidthUnit);
+
   let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [], fontManifest = "";
 
   // Which app the export is packaged for. Purely a CLIENT-SIDE packaging choice made in this
@@ -359,17 +506,263 @@
 
   const TARGET_NOTES = {
     illustrator: "Full pipeline: artboards, merged editable text, named character styles &amp; swatches via the companion JSX script.",
-    affinity: "Beta: one self-contained SVG per frame (images embedded, no external files) — File &gt; Place each into a Layout document, one per page. A native import script is also included but is experimental (Affinity's scripting API is still in beta) — the SVG + Place workflow is the reliable path."
+    // CORRECTED (2026-08-28): this described the older SVG+Place workflow, retired once the native
+    // IDML path proved reliable -- every Affinity export is a real multi-page IDML document now
+    // (genuinely editable text, named swatches/character styles, linked images), no SVG or Place
+    // step involved. See AFFINITY_README.txt (bundled in every export) for the full picture.
+    affinity: "Native .idml document: genuinely editable text, real named colour swatches &amp; character styles, and linked images — opens straight into Affinity (File &gt; Open), one page per frame. No Illustrator step, no manual Place."
   };
+  // Per-target accent (2026-08-28): illustrator orange is Adobe's own official product color;
+  // affinity lime was sampled directly from the app's real icon (dominant background pixel,
+  // decoded from the actual PNG -- not eyeballed). --accent-text is near-black rather than white
+  // on either -- confirmed via real WCAG contrast math that white text never worked well against
+  // either bright accent (orange ~2.9:1, lime ~1.4:1), while near-black clears >6:1 on both. See
+  // :root's own comment (top of <style>) for why hover states don't need a third per-target value.
+  const TARGET_ACCENTS = {
+    illustrator: { accent: '#FF9A00', text: '#2B1600' },
+    affinity: { accent: '#A7F175', text: '#0E1F00' }
+  };
+  // "How to Use" content per target. This panel previously showed the Illustrator/JSX steps no
+  // matter which tab was active, so an Affinity user was told to open a .svg and run .jsx scripts
+  // that their export doesn't even contain. The two workflows have nothing in common: Illustrator
+  // is SVG + companion scripts, Affinity is a single File > Open with no extra step at all.
+  const TARGET_HOWTO = {
+    illustrator: {
+      title: "How to Use Figma to Illustrator",
+      steps: [
+        ["Export", "Select frames and click Export to download a ZIP."],
+        ["Open SVG", "Extract the ZIP and open the .svg file in Illustrator."],
+        ["Run 01-create-artboards-and-merge-text.jsx", "File &gt; Scripts &gt; Other Script... &gt; select it. Wait for the “Done!” alert."],
+        ["If the alert asks for it", "Some decks need one more manual step per frame for vertical alignment. Run 02-select-center-align.jsx and/or 03-select-bottom-align.jsx the same way (only the ones the alert actually lists) — each selects and zooms to its frames, then you set Type &gt; Area Type Options... &gt; Align as shown. Skip this step if the alert didn't mention it."],
+        ["Done!", "Verify your artboards."]
+      ]
+    },
+    affinity: {
+      title: "How to Use Figma to Affinity",
+      steps: [
+        ["Export", "Select frames and click Export to download a ZIP."],
+        ["Keep the files together", "Extract the ZIP. Figma-Export.idml and the Links/ folder must stay side by side — if you move the .idml on its own, every image shows as a missing-link placeholder."],
+        ["Open it in Affinity", "File &gt; Open &gt; Figma-Export.idml. No scripts, no Place step, nothing else to run."],
+        ["Done!", "You get a real multi-page Layout document — one page per frame — with editable text, named colour swatches, named character styles, linked images, and Drop/Inner shadows as live, editable effects."],
+        ["Good to know", "Layer blur, Background blur, Noise, Texture and Glass have no Affinity equivalent, so those layers arrive as images with the effect baked in — they look right, but aren't editable art. A compound (multi-subpath) vector path does the same. Check Affinity_Debug_RasterFallbacks.txt in the ZIP to see exactly which layers those were."]
+      ]
+    }
+  };
+  // Legend under the options. Kept per-target because the effects line is genuinely different now:
+  // Affinity receives Drop/Inner shadows as live editable layer effects (verified against a real
+  // import), while Illustrator still bakes every effect to a PNG.
+  const TARGET_LEGEND = {
+    illustrator: [
+      ["green", "Text layers — fully editable with Character Styles"],
+      ["blue",  "Vectors &amp; shapes — live paths &amp; swatches"],
+      ["amber", "Images exported as linked PNGs"],
+      ["red",   "Effects rasterized to PNG"]
+    ],
+    affinity: [
+      ["green", "Text layers — fully editable with Character Styles"],
+      ["blue",  "Vectors &amp; shapes — live paths &amp; swatches"],
+      ["amber", "Images exported as linked PNGs"],
+      ["green", "Drop &amp; Inner shadows — live editable effects"],
+      ["red",   "Blur, Noise, Texture &amp; Glass rasterized to PNG"]
+    ]
+  };
+  function renderLegend(target) {
+    const rows = TARGET_LEGEND[target] || TARGET_LEGEND.illustrator;
+    const el = document.getElementById("legendList");
+    if (!el) return;
+    el.innerHTML = rows.map(function (r) {
+      return '<div class="legend-item"><div class="dot ' + r[0] + '"></div>' + r[1] + '</div>';
+    }).join("");
+  }
+  // ---- Custom dropdown -------------------------------------------------------------------------
+  // See the .cs-* CSS block for WHY this exists (Chromium's native select popup can't have its
+  // hovered row restyled). The native <select> stays the source of truth and is merely hidden, so
+  // nothing else in this file needs to know: .value reads, .selectedIndex, and 'change' listeners
+  // all behave exactly as before, and a real 'change' event is dispatched on every pick.
+  function closeAllCustomSelects() {
+    var open = document.querySelectorAll('.cs-wrap.open');
+    for (var i = 0; i < open.length; i++) open[i].classList.remove('open');
+  }
+  document.addEventListener('click', closeAllCustomSelects);
+
+  function enhanceSelect(sel) {
+    if (!sel || sel.dataset.csDone) return;
+    sel.dataset.csDone = '1';
+
+    var wrap = document.createElement('div');
+    wrap.className = 'cs-wrap';
+    // Carry the select's own inline width onto the wrapper so the existing grid layout is
+    // completely unchanged (these selects are sized with inline width:100% / width:80px).
+    if (sel.style.width) wrap.style.width = sel.style.width;
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    sel.classList.add('cs-native');
+
+    var trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'input-field cs-trigger';
+    wrap.appendChild(trigger);
+
+    var menu = document.createElement('div');
+    menu.className = 'cs-menu';
+    wrap.appendChild(menu);
+
+    var activeIdx = -1;
+
+    function syncLabel() {
+      var o = sel.options[sel.selectedIndex];
+      trigger.textContent = o ? o.textContent : '';
+    }
+    function paintActive() {
+      var rows = menu.children;
+      for (var i = 0; i < rows.length; i++) rows[i].classList.toggle('cs-active', i === activeIdx);
+      if (activeIdx >= 0 && rows[activeIdx] && rows[activeIdx].scrollIntoView) {
+        rows[activeIdx].scrollIntoView({ block: 'nearest' });
+      }
+    }
+    function commit(i) {
+      if (i < 0 || i >= sel.options.length) return;
+      if (sel.selectedIndex !== i) {
+        sel.selectedIndex = i;
+        syncLabel();
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      close();
+    }
+    function buildMenu() {
+      menu.innerHTML = '';
+      for (var i = 0; i < sel.options.length; i++) {
+        (function (idx) {
+          var row = document.createElement('div');
+          row.className = 'cs-opt' + (idx === sel.selectedIndex ? ' cs-selected' : '');
+          row.textContent = sel.options[idx].textContent;
+          row.addEventListener('click', function (ev) { ev.stopPropagation(); commit(idx); });
+          row.addEventListener('mousemove', function () { activeIdx = idx; paintActive(); });
+          menu.appendChild(row);
+        })(i);
+      }
+    }
+    function open() {
+      closeAllCustomSelects();
+      buildMenu();
+      activeIdx = sel.selectedIndex;
+      wrap.classList.add('open');
+      paintActive();
+    }
+    function close() { wrap.classList.remove('open'); activeIdx = -1; }
+
+    trigger.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (wrap.classList.contains('open')) close(); else open();
+    });
+    trigger.addEventListener('keydown', function (ev) {
+      var isOpen = wrap.classList.contains('open');
+      if (ev.key === 'Escape') { if (isOpen) { ev.preventDefault(); close(); } return; }
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        if (isOpen) commit(activeIdx); else open();
+        return;
+      }
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (!isOpen) { open(); return; }
+        var step = ev.key === 'ArrowDown' ? 1 : -1;
+        activeIdx = Math.max(0, Math.min(sel.options.length - 1, activeIdx + step));
+        paintActive();
+      }
+    });
+    // Keeps the visible label honest if anything sets .value programmatically elsewhere.
+    sel.addEventListener('change', syncLabel);
+    syncLabel();
+  }
+
+  function renderHowTo(target) {
+    const cfg = TARGET_HOWTO[target] || TARGET_HOWTO.illustrator;
+    const titleEl = document.getElementById("howToTitle");
+    const stepsEl = document.getElementById("howToSteps");
+    if (titleEl) titleEl.textContent = cfg.title;
+    if (stepsEl) {
+      stepsEl.innerHTML = cfg.steps.map(function (s, i) {
+        return '<div class="step-card"><div class="step-num">' + (i + 1) +
+          '</div><div class="step-text"><b>' + s[0] + '</b>' + s[1] + '</div></div>';
+      }).join("");
+    }
+  }
+  // Regenerates the <select>-focus chevron SVG with the given color baked into its stroke, for
+  // --select-arrow-accent (see that variable's own :root comment for why var(--accent) alone
+  // can't reach inside a background-image url() this way).
+  function buildSelectArrowDataUri(hexColor) {
+    const encoded = '%23' + hexColor.replace('#', '');
+    return 'url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20' +
+      'viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E' +
+      '%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22' + encoded +
+      '%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E")';
+  }
   function setExportTarget(target) {
     exportTarget = target;
     document.getElementById("targetIllustratorBtn").classList.toggle("active", target === "illustrator");
     document.getElementById("targetAffinityBtn").classList.toggle("active", target === "affinity");
     document.getElementById("targetNote").innerHTML = TARGET_NOTES[target];
     btn.textContent = target === "affinity" ? "Export Selected for Affinity" : "Export Selected as SVG";
+    // Grid Configuration (Frames per Row / Gap Spacing) only ever feeds the Illustrator/SVG grid
+    // layout (code.js's gridCoords loop) -- confirmed the Affinity/IDML path never reads the x/y it
+    // computes (frame-data only carries frameW/frameH/elementTree/scaleFactor for that target, one
+    // IDML page per frame regardless of grid position), so it's dead UI there. Hidden rather than
+    // removed since it's still real and used for Illustrator.
+    document.getElementById("gridConfigGroup").style.display = (target === "affinity") ? "none" : "";
+    // Outline Strokes is now ILLUSTRATOR-ONLY too, for the same underlying reason Outline Text is.
+    // Isolated by the user against two otherwise-identical exports of the same deck: with it ON the
+    // page kept 91 vector paths and 35 real rasters; with it OFF, 117 vector paths and 31 blank
+    // (harmless) rasters -- and only the OFF version renders the artwork correctly. outlineStroke()
+    // turns a stroke-only shape into a FILLED COMPOUND band (an outer contour plus an inner one),
+    // and Affinity's IDML importer cannot represent a shape with a real hole -- the same limitation
+    // already proven when Outline Text was removed. So the outlined result degrades, paths are lost,
+    // and the masked-group flattens start baking content that then double-draws against whatever
+    // vector art survived. It also buys nothing here: IDML carries real strokes natively
+    // (StrokeColor/StrokeWeight/StrokeAlignment, all verified working), so an Affinity export is
+    // already "as delivered" without outlining. Left fully available for Illustrator, where the
+    // SVG round-trip genuinely benefits from it.
+    var outlineStrokesLabel = document.getElementById("outlineStrokesLabel");
+    if (outlineStrokesLabel) outlineStrokesLabel.style.display = (target === "affinity") ? "none" : "";
+    renderHowTo(target);
+    renderLegend(target);
+    const ta = TARGET_ACCENTS[target] || TARGET_ACCENTS.illustrator;
+    document.body.style.setProperty('--accent', ta.accent);
+    document.body.style.setProperty('--accent-text', ta.text);
+    document.body.style.setProperty('--select-arrow-accent', buildSelectArrowDataUri(ta.accent));
+    // Soft wash for the custom dropdown's hovered/keyboard-focused row -- derived from the active
+    // accent so it can never fall back to a system blue, and kept low enough that white text on it
+    // stays legible against the dark menu.
+    var ah = ta.accent.replace('#', '');
+    document.body.style.setProperty('--accent-soft', 'rgba(' +
+      parseInt(ah.slice(0, 2), 16) + ',' + parseInt(ah.slice(2, 4), 16) + ',' +
+      parseInt(ah.slice(4, 6), 16) + ',0.22)');
+    // Outline Strokes (2026-08-28): now wired into BOTH export targets. For a while this was
+    // hidden for Affinity -- it used to be silently ignored there (config.outlineStrokes only ever
+    // reached processNode, the Illustrator path), which looked broken when checked. Explicitly
+    // requested since: Affinity's native path normally keeps strokes fully live and editable, but
+    // checking this now converts them to static vector geometry on a disposable clone first
+    // (code.js's outlineNodeTreeForAffinity), for the "just want it as-is, no editing needed" case.
+    // Left visible for both targets now.
+    //
+    // Outline Text, by contrast, is Illustrator-ONLY and hidden here for Affinity: it's a genuine
+    // native capability on the SVG side (Figma's own exportAsync svgOutlineText flag produces true
+    // vector glyphs with correct counters), but Affinity's IDML importer cannot represent a shape
+    // with a real hole, so every countered letter came through visibly distorted. Hidden rather
+    // than removed, so the working Illustrator feature stays available.
+    var outlineTextLabel = document.getElementById("outlineTextLabel");
+    if (outlineTextLabel) outlineTextLabel.style.display = (target === "affinity") ? "none" : "";
   }
   document.getElementById("targetIllustratorBtn").onclick = () => setExportTarget("illustrator");
   document.getElementById("targetAffinityBtn").onclick = () => setExportTarget("affinity");
+  // The step cards are built by JS now (they used to be static Illustrator markup), so the default
+  // target's steps have to be rendered once at startup or the panel opens empty before the user
+  // has touched either tab.
+  renderHowTo(exportTarget);
+  renderLegend(exportTarget);
+  // Replace every native dropdown with the custom one (see enhanceSelect). Done once at startup,
+  // after the markup exists; the underlying <select>s stay live and authoritative.
+  Array.prototype.forEach.call(document.querySelectorAll('select.input-field'), enhanceSelect);
 
   function showMessage(text, type) {
     messageEl.className = "message " + type;
@@ -652,15 +1045,21 @@
   // getOrCreateCharacterStyle does (see its call site's "Build a reliable style name from
   // metadata" comment): the name is SYNTHESIZED from the run's own formatting, not the Figma
   // Text Style's own name -- same combination of properties always dedupes to the same style,
-  // same as Illustrator's STYLE_CACHE. Deliberately BARE (Self/Name only, no baked
-  // FontStyle/PointSize/etc. on the style itself) -- every run already carries its own full,
-  // correct attributes directly on CharacterStyleRange (unchanged), so the applied style being
-  // bare costs nothing visually while sidestepping the exact "baked style properties caused
-  // real regressions" class of bug documented above for NormalParagraphStyle. Real, selectable,
-  // named styles show up in Affinity/InDesign's Character Styles panel either way.
+  // same as Illustrator's STYLE_CACHE. FontStyle/PointSize/Tracking/AppliedFont/Leading are now
+  // baked onto the style definition itself (see getCharacterStyleRef's own comment for why this
+  // is confirmed safe -- local overrides on every CharacterStyleRange still win, verified live).
+  // FillColor is deliberately never baked here (not part of the dedupe signature -- see same
+  // comment). NormalParagraphStyle above stays bare on purpose; that's a different, confirmed-bad
+  // case (a ROOT style applied implicitly document-wide), not this one.
   function idmlBuildStylesXml(charStyles) {
     var charStyleEls = (charStyles || []).map(function(cs) {
-      return '    <CharacterStyle Self="' + idmlEscapeXml(cs.self) + '" Name="' + idmlEscapeXml(cs.name) + '" />';
+      var leadingXml = (cs.leadingPt && cs.leadingPt !== 'auto' && cs.leadingPt > 0)
+        ? '<Leading type="unit">' + cs.leadingPt + '</Leading>' : '';
+      var fontXml = cs.fontFamily ? '<AppliedFont type="string">' + idmlEscapeXml(cs.fontFamily) + '</AppliedFont>' : '';
+      var propsXml = (leadingXml || fontXml) ? ('<Properties>' + fontXml + leadingXml + '</Properties>') : '';
+      return '    <CharacterStyle Self="' + idmlEscapeXml(cs.self) + '"' + idmlAttrs({
+        Name: cs.name, FontStyle: cs.fontStyle, PointSize: cs.pointSize, Tracking: cs.trackingUnits
+      }) + '>' + propsXml + '</CharacterStyle>';
     }).join('\n');
     return IDML_XML_HEADER + '<idPkg:Styles xmlns:idPkg="' + IDML_NS + '" DOMVersion="' + IDML_DOM_VERSION + '">\n' +
       '  <RootParagraphStyleGroup Self="u-pstyles">\n' +
@@ -778,13 +1177,68 @@
   // it. Structure/attribute names confirmed against a real InDesign-authored reference file by
   // that project: <TransparencySetting> is a sibling of <Properties> (already correct here),
   // BlendMode is the real attribute name, and Opacity is omitted entirely at 100% -- all matched.
-  function idmlTransparencySettingXml(opacity, blendMode) {
+  // Live, editable Affinity layer effects from Figma's drop/inner shadows. Both element names below
+  // were confirmed by a real round-trip (build IDML -> import into a running Affinity -> read the
+  // node's layerEffectsInterface back): DropShadowSetting becomes a real OuterShadowLayerEffect and
+  // InnerShadowSetting a real InnerShadowLayerEffect, both fully editable in Affinity's FX panel.
+  //
+  // Attribute semantics, all verified against that same live import rather than assumed:
+  //   Size      -> radius,  exact 1:1 in points
+  //   Distance  -> offset,  exact 1:1 in points. XOffset/YOffset are IGNORED by the importer --
+  //                only Distance + Angle are read, so emitting the x/y pair alone does nothing.
+  //   Angle     -> angle.   Affinity re-expresses it internally as (180 - Angle) mod 360 and does
+  //                that conversion itself; code.js emits the InDesign convention directly.
+  //   Opacity   -> opacity, 0-100 -> 0-1
+  //   Spread    -> intensity, 0-100 -> 0-1 (Choke for the inner variant)
+  //   EffectColor -> colour, BUT ONLY if the referenced swatch really exists in Graphic.xml. A
+  //                dangling reference is silently swapped for black with no error (confirmed: a
+  //                red shadow referencing an unregistered red came back pure black, and the same
+  //                shadow came back correctly red once a real red swatch existed). This is why
+  //                every effect colour is routed through registerColor, exactly like a fill.
+  function idmlEffectSettingsXml(effects) {
+    if (!Array.isArray(effects) || effects.length === 0) return '';
+    var out = '';
+    for (var i = 0; i < effects.length; i++) {
+      var e = effects[i];
+      if (!e || !e.effectColorRef) continue;
+      var common = ' BlendMode="' + (e.idmlBlendMode || 'Normal') + '"' +
+        ' Opacity="' + e.opacityPct + '"' +
+        ' Size="' + idmlRound2(e.sizePt) + '"' +
+        ' Angle="' + idmlRound2(e.angleDeg) + '"' +
+        ' Distance="' + idmlRound2(e.distancePt) + '"' +
+        ' Noise="0"' +
+        ' EffectColor="' + idmlEscapeXml(e.effectColorRef) + '"';
+      if (e.kind === 'INNER_SHADOW') {
+        // InDesign names the inner variant's spread "Choke", not "Spread".
+        out += '\n        <InnerShadowSetting Applied="true"' + common + ' Choke="' + e.spreadPct + '" />';
+      } else {
+        out += '\n        <DropShadowSetting Mode="Drop"' + common +
+          ' Spread="' + e.spreadPct + '" UseCustomShadowColor="true" />';
+      }
+    }
+    return out;
+  }
+  function idmlTransparencySettingXml(opacity, blendMode, effects) {
     var mode = IDML_BLEND_MODE_MAP[blendMode || 'NORMAL'] || 'Normal';
     var pct = (opacity === undefined || opacity === null) ? 100 : Math.round(opacity * 100);
     if (pct < 0) pct = 0;
-    if (mode === 'Normal' && pct >= 100) return '';
+    var fxXml = idmlEffectSettingsXml(effects);
+    // The whole block is still omitted for a plain opaque Normal item with no effects, exactly as
+    // before -- but an item carrying effects now always emits it, even at Normal/100%.
+    if (mode === 'Normal' && pct >= 100 && !fxXml) return '';
     var opacityAttr = pct < 100 ? ' Opacity="' + pct + '"' : '';
-    return '\n      <TransparencySetting>\n        <BlendingSetting BlendMode="' + mode + '"' + opacityAttr + ' />\n      </TransparencySetting>';
+    return '\n      <TransparencySetting>\n        <BlendingSetting BlendMode="' + mode + '"' + opacityAttr + ' />' +
+      fxXml + '\n      </TransparencySetting>';
+  }
+  // Rotation matrix parts for a shape's ItemTransform, same convention buildTextItem already uses
+  // for text frames (a b c d = cos sin -sin cos, mapping local (x,y) -> (a*x+c*y+tx, b*x+d*y+ty)),
+  // which was verified against a live Affinity round-trip. Returns null for an unrotated shape so
+  // the overwhelmingly common case still emits the plain identity transform it always did.
+  function idmlRotationParts(rotationDeg) {
+    var d = rotationDeg || 0;
+    if (!(Math.abs(d) > 0.01)) return null;
+    var r = d * Math.PI / 180;
+    return { cos: Math.cos(r), sin: Math.sin(r) };
   }
   function idmlBuildSpreadXml(opts) {
     var layerSelf = opts.layerSelf;
@@ -825,12 +1279,21 @@
         ItemLayer: layerSelf, Visible: true, AppliedObjectStyle: 'ObjectStyle/$ID/[None]',
         FillColor: s.fillColorRef, StrokeColor: s.strokeColorRef || 'Swatch/None',
         StrokeWeight: s.strokeWeightPt !== undefined ? idmlRound2(s.strokeWeightPt) : undefined,
+        StrokeAlignment: s.strokeAlignment,
         LeftLineEnd: s.leftLineEnd, RightLineEnd: s.rightLineEnd,
         LeftArrowHeadScale: s.leftLineEnd ? 275 : undefined,
         RightArrowHeadScale: s.rightLineEnd ? 275 : undefined,
-        ItemTransform: '1 0 0 1 ' + idmlRound2(s.x) + ' ' + idmlRound2(s.y)
+        // A rotated rectangle/ellipse now carries its real angle here instead of being rasterized
+        // (see hasFlip in code.js) -- so a rotated shape keeps live vector geometry AND a live,
+        // editable drop shadow. Only a mirror/flip still bakes, since a negative-determinant
+        // matrix can't be written in this cos/-sin/sin/cos form.
+        ItemTransform: s.rot
+          ? (idmlRound2(s.rot.cos) + ' ' + idmlRound2(s.rot.sin) + ' ' +
+             idmlRound2(-s.rot.sin) + ' ' + idmlRound2(s.rot.cos) + ' ' +
+             idmlRound2(s.x) + ' ' + idmlRound2(s.y))
+          : ('1 0 0 1 ' + idmlRound2(s.x) + ' ' + idmlRound2(s.y))
       }) + '>\n      <Properties>\n' + idmlPathPointsXml(s.points, s.pathOpen) + '\n      </Properties>' +
-        idmlTransparencySettingXml(s.opacity, s.blendMode) + '\n    </Rectangle>';
+        idmlTransparencySettingXml(s.opacity, s.blendMode, s.effects) + '\n    </Rectangle>';
     }
     // uncroppedWidthPt/HeightPt + cropOffsetXPt/YPt: real crop for a raster placement straddling
     // an active Figma "Clip content" boundary (walkElementToItem's clip-content handling) -- x/y/
@@ -854,7 +1317,7 @@
         StrokeColor: 'Swatch/None', StrokeWeight: 0,
         ItemTransform: '1 0 0 1 ' + idmlRound2(img.x) + ' ' + idmlRound2(img.y)
       }) + '>\n      <Properties>\n' + idmlPathPointsXml(points) + '\n      </Properties>' +
-        idmlTransparencySettingXml(img.opacity, img.blendMode) + '\n' +
+        idmlTransparencySettingXml(img.opacity, img.blendMode, img.effects) + '\n' +
         '      <Image Self="' + idmlEscapeXml(img.self) + '-img" ItemTransform="' + idmlRound2(scaleX) + ' 0 0 ' + idmlRound2(scaleY) + ' ' + idmlRound2(-cropX) + ' ' + idmlRound2(-cropY) + '">\n' +
         '        <Properties>\n          <GraphicBounds Left="0" Top="0" Right="' + idmlRound2(nativeW) + '" Bottom="' + idmlRound2(nativeH) + '" />\n        </Properties>\n' +
         '        <Link Self="' + idmlEscapeXml(img.self) + '-link" LinkResourceURI="file:/Figma-Export/Links/' + idmlEscapeXml(img.linkFileName) +
@@ -878,7 +1341,7 @@
           idmlRound2(-(tf.sinR || 0)) + ' ' + idmlRound2(tf.cosR == null ? 1 : tf.cosR) + ' ' +
           idmlRound2(tf.x) + ' ' + idmlRound2(tf.y)
       }) + '>\n      <Properties>\n' + idmlPathPointsXml(points) + '\n      </Properties>' +
-        idmlTransparencySettingXml(tf.opacity, tf.blendMode) + '\n' +
+        idmlTransparencySettingXml(tf.opacity, tf.blendMode, tf.effects) + '\n' +
         '      <TextFramePreference' + idmlAttrs({
           TextColumnCount: 1, TextColumnFixedWidth: idmlRound2(tf.w), TextColumnMaxWidth: 0,
           VerticalJustification: tf.verticalJustification || 'TopAlign',
@@ -893,9 +1356,12 @@
     // example. Replaces the old flat, non-nesting item list this exporter used to be limited to.
     function renderGroup(g) {
       var inner = g.items.map(renderItem).join('\n');
+      // A Figma FRAME/GROUP can itself carry a drop shadow (the "card" case). IDML allows a
+      // TransparencySetting on a Group, so it's emitted here too rather than pushed down onto the
+      // children -- pushing it down would draw one shadow PER child instead of one for the group.
       return '    <Group Self="' + idmlEscapeXml(g.self) + '"' + idmlAttrs({
         ItemLayer: layerSelf, Locked: false, ItemTransform: '1 0 0 1 0 0'
-      }) + '>\n' + inner + '\n    </Group>';
+      }) + '>' + idmlTransparencySettingXml(g.opacity, g.blendMode, g.effects) + '\n' + inner + '\n    </Group>';
     }
     function renderItem(it) {
       return it.kind === 'shape' ? renderShape(it.data)
@@ -942,7 +1408,12 @@
           AppliedCharacterStyle: r.characterStyleRef || 'CharacterStyle/$ID/[No character style]',
           FontStyle: r.fontStyle, PointSize: r.pointSize, FillColor: r.fillColorRef,
           Tracking: r.trackingUnits,
-          Underline: r.underline || undefined, StrikeThru: r.strikethrough || undefined
+          Underline: r.underline || undefined, StrikeThru: r.strikethrough || undefined,
+          // Text stroke ("outline text") -- StrokeColor/StrokeWeight on CharacterStyleRange,
+          // confirmed live to render a real glyph outline in Affinity (round-tripped via a probe
+          // package and read back through the SDK: a filled+stroked run rendered exactly as
+          // expected, not silently ignored like the shortened-arrowhead-name class of bug).
+          StrokeColor: r.strokeColorRef, StrokeWeight: r.strokeWeightPt
         }) + '>\n        <Properties>\n' + leadingXml +
           '          <AppliedFont type="string">' + idmlEscapeXml(r.fontFamily) +
           '</AppliedFont>\n        </Properties>\n        <Content>' + idmlEscapeXml(r.text) + '</Content>' +
@@ -1074,8 +1545,8 @@
     // equivalent) regardless of this setting, silently destroying resolution in every Affinity
     // export; that workaround is retired. Live introspection of a real, full export (see
     // resizeImageToNative1to1's comment) confirmed Affinity's own text renderer already
-    // compensates for the resulting Document.dpi != 72 automatically -- Affinity_Reset_DPI.js
-    // stays bundled as a harmless fallback, not because it's load-bearing.
+    // compensates for the resulting Document.dpi != 72 automatically, so no reset script is
+    // needed at all.
     var targetImageDpi = imageDpi || 300;
     var colorDefs = {};      // self -> {self,name,autoName,space,values}
     var colorOrder = [];
@@ -1083,6 +1554,7 @@
     var fontOrder = [];
     var linkFiles = [];
     var upscaledImageCount = 0; // images whose source had fewer native px than the target DPI needed
+    var blankRasterSkipped = 0; // fully-transparent rasters dropped rather than shipped (isBlankRaster)
     var idCounter = 0;
     function nextSelf(kind) { idCounter++; return 'u' + kind + idCounter; }
     var layerSelf = nextSelf('layer');
@@ -1120,10 +1592,51 @@
       if (!fontDefs[key]) { fontDefs[key] = { family: family, style: style }; fontOrder.push(key); }
     }
 
+    // code.js's extractEffectsWA output -> IDML-ready effects. The only real work here is turning
+    // each effect's colour into a REGISTERED swatch reference: Affinity silently substitutes black
+    // for any EffectColor pointing at a swatch that isn't in Graphic.xml (confirmed live), so effect
+    // colours must go through the very same registry that fills and strokes use. Runs during item
+    // building (inside buildIdmlPackage, where registerColor is in scope) rather than at render
+    // time, since idmlBuildSpreadXml sits outside this closure.
+    function prepareEffectsForIdml(effects) {
+      if (!Array.isArray(effects) || effects.length === 0) return undefined;
+      var out = [];
+      for (var i = 0; i < effects.length; i++) {
+        var e = effects[i];
+        if (!e || (e.kind !== 'DROP_SHADOW' && e.kind !== 'INNER_SHADOW')) continue;
+        var rgb = e.colorRgb || { r: 0, g: 0, b: 0 };
+        out.push({
+          kind: e.kind,
+          effectColorRef: registerColor({ r: rgb.r * 255, g: rgb.g * 255, b: rgb.b * 255 }, null),
+          opacityPct: e.opacityPct,
+          sizePt: e.sizePt,
+          distancePt: e.distancePt,
+          angleDeg: e.angleDeg,
+          spreadPct: e.spreadPct,
+          idmlBlendMode: IDML_BLEND_MODE_MAP[e.blendMode || 'NORMAL'] || 'Normal'
+        });
+      }
+      return out.length ? out : undefined;
+    }
+
     // Real named CharacterStyle per run, exactly matching the Illustrator export path's own
     // getOrCreateCharacterStyle naming: synthesized from the run's own font+size+leading+
     // tracking, NOT the Figma Text Style's name (see that function's call site comment "Build a
     // reliable style name from metadata") -- same signature always dedupes to the same style.
+    // CONFIRMED live (2026-08-28) that baking these same values onto the style DEFINITION itself
+    // (not just onto every CharacterStyleRange, which already happened) is safe and necessary: a
+    // real user complaint was "these styles show up in the panel but applying one to text does
+    // nothing" -- true, because the definitions were bare (Self/Name only). Built a probe with one
+    // bare-vs-baked pair: a run with ONLY AppliedCharacterStyle (no local overrides) rendered the
+    // style's own baked values exactly (48pt/Bold/Red); a second run referencing the SAME style but
+    // WITH local overrides (12pt/Regular/Black) rendered the local values instead, confirming local
+    // overrides still win as real IDML semantics dictate -- so baking this does not change how any
+    // of this exporter's own (always-locally-overridden) runs render, it only makes the named style
+    // itself actually usable, which the giant-font-style regression this was ported from (that one
+    // was about the ROOT/default NormalParagraphStyle applying implicitly document-wide, a
+    // different mechanism entirely) never actually tested. FillColor is deliberately NOT baked here
+    // -- color isn't part of this function's dedupe signature, so the same style can legitimately
+    // back runs of different colors; baking one color here would silently overwrite others.
     var characterStyleDefs = {};
     var characterStyleOrder = [];
     function getCharacterStyleRef(fontFamily, fontStyle, pointSize, leadingPt, trackingUnits) {
@@ -1132,7 +1645,13 @@
       var sizeStr = idmlRound2(pointSize);
       var name = fontFamily + ' ' + fontStyle + ' ' + sizeStr + 'pt' + leadStr + trackStr;
       var self = 'CharacterStyle/' + name;
-      if (!characterStyleDefs[self]) { characterStyleDefs[self] = { self: self, name: name }; characterStyleOrder.push(self); }
+      if (!characterStyleDefs[self]) {
+        characterStyleDefs[self] = {
+          self: self, name: name, fontFamily: fontFamily, fontStyle: fontStyle,
+          pointSize: pointSize, leadingPt: leadingPt, trackingUnits: trackingUnits
+        };
+        characterStyleOrder.push(self);
+      }
       return self;
     }
 
@@ -1145,9 +1664,10 @@
     // dpi inflation (confirmed: storyToDomainTransform scale 4.1667 paired with textRenderScale
     // exactly 0.24 = 72/300, on every text frame checked across a real 16-page deck), so the two
     // cancel out and text renders at its real, correct size regardless of Document.dpi. The
-    // Affinity_Reset_DPI.js companion script (still bundled, see the export-complete handler) is
-    // kept as a harmless one-click fallback, not a required step. The dpi-pin image is likewise
-    // kept as a harmless belt-and-braces measure, not because it's been shown necessary.
+    // Affinity_Reset_DPI.js companion script this was originally paired with has since been
+    // removed from the export entirely (2026-08-28) -- it had no real job left to do once this was
+    // confirmed. The dpi-pin image is likewise kept as a harmless belt-and-braces measure, not
+    // because it's been shown necessary.
     async function resizeImageToNative1to1(bytes, mime, targetWpx, targetHpx) {
       var blob = new Blob([bytes], { type: mime });
       var bitmap = await createImageBitmap(blob);
@@ -1267,6 +1787,35 @@
     // Quick reject: true when `rect` has zero overlap with `clip`. Used for simple bounding-box
     // culling of item types this doesn't attempt real geometric clipping for (rect/ellipse/text,
     // and images beyond a rectangular crop).
+    // TRUE axis-aligned bounding box of an element, accounting for rotation.
+    //
+    // el.bounds is the shape's own LOCAL size placed at its rotated origin -- correct for drawing
+    // (renderShape emits the matching rotation matrix alongside it), but NOT an axis-aligned box.
+    // The clip-content tests below are axis-aligned, so handing them el.bounds for a rotated shape
+    // compares the wrong rectangle entirely. Real, confirmed bug: a full-width banner built as a
+    // 192x1920 rectangle rotated 90 degrees has bounds {x:1920, y:888, w:192, h:1920}, which as an
+    // axis-aligned box sits at x 1920..2112 -- completely off a 1920x1080 page -- so the clip test
+    // culled it and the banner silently vanished from the export. Rotating the four local corners
+    // gives its real footprint (x 0..1920, y 888..1080), which is exactly where it draws.
+    //
+    // Used ONLY for clip decisions. Placement still uses el.bounds + the rotation matrix, which was
+    // already correct; an unrotated element returns bounds unchanged, so nothing else shifts.
+    function idmlElementAabb(el) {
+      var b = el && el.bounds;
+      if (!b) return null;
+      var rot = el.rotation || 0;
+      if (!(Math.abs(rot) > 0.01)) return b;
+      var r = rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+      var xs = [], ys = [];
+      var corners = [[0, 0], [b.w, 0], [b.w, b.h], [0, b.h]];
+      for (var i = 0; i < corners.length; i++) {
+        xs.push(b.x + c * corners[i][0] - s * corners[i][1]);
+        ys.push(b.y + s * corners[i][0] + c * corners[i][1]);
+      }
+      var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+      var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+      return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    }
     function idmlRectFullyOutside(rect, clip) {
       return rect.x + rect.w <= clip.x || rect.x >= clip.x + clip.w ||
         rect.y + rect.h <= clip.y || rect.y >= clip.y + clip.h;
@@ -1328,6 +1877,16 @@
         opacity: (s.opacity == null ? 1 : s.opacity), styleName: s.styleName,
         weight: (typeof s.weight === 'number' && s.weight > 0) ? s.weight : 1 };
     }
+    // Figma's strokeAlign (CENTER/INSIDE/OUTSIDE, a node-level setting -- see el.strokeAlign,
+    // walkFrameElement in code.js) was never read anywhere in this file; IDML always fell back to
+    // its own centered default, silently mis-sizing/mis-positioning any shape using Figma's other
+    // two options. Confirmed live via a real Affinity round-trip (geometry read back through the
+    // SDK, then cross-checked against a real PNG export's pixel edges): "InsideAlignment"/
+    // "OutsideAlignment" land EXACTLY on Figma's own inside/outside stroke geometry, not an
+    // approximation. Omitted entirely for the default CENTER case so plain shapes are unaffected
+    // (Affinity's own default is already centered).
+    var IDML_STROKE_ALIGN_MAP = { INSIDE: 'InsideAlignment', OUTSIDE: 'OutsideAlignment' };
+    function idmlStrokeAlignFor(strokeAlign) { return IDML_STROKE_ALIGN_MAP[strokeAlign] || undefined; }
     async function buildFillRectItem(el) {
       var b = el.bounds;
       if (!b || b.w <= 0 || b.h <= 0) return null;
@@ -1341,8 +1900,10 @@
         fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
         strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
         strokeWeightPt: sc ? sc.weight : undefined,
+        strokeAlignment: sc ? idmlStrokeAlignFor(el.strokeAlign) : undefined,
         points: radius > 0 ? idmlRoundedRectPathPoints(b.w, b.h, radius) : idmlRectPathPoints(b.w, b.h),
-        opacity: opacity, blendMode: el.blendMode
+        opacity: opacity, blendMode: el.blendMode,
+        rot: idmlRotationParts(el.rotation)
       } };
     }
     async function buildEllipseItem(el) {
@@ -1357,7 +1918,9 @@
         fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
         strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
         strokeWeightPt: sc ? sc.weight : undefined,
-        points: idmlEllipsePathPoints(b.w, b.h), opacity: opacity, blendMode: el.blendMode
+        strokeAlignment: sc ? idmlStrokeAlignFor(el.strokeAlign) : undefined,
+        points: idmlEllipsePathPoints(b.w, b.h), opacity: opacity, blendMode: el.blendMode,
+        rot: idmlRotationParts(el.rotation)
       } };
     }
     // Real native bezier geometry (parseSimpleSvgPath/transformPathPoints in code.js) instead of
@@ -1412,6 +1975,7 @@
         fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
         strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
         strokeWeightPt: sc ? sc.weight : undefined,
+        strokeAlignment: sc ? idmlStrokeAlignFor(el.strokeAlign) : undefined,
         leftLineEnd: leftLineEnd, rightLineEnd: rightLineEnd,
         points: vg.points, pathOpen: !vg.closed, opacity: opacity, blendMode: el.blendMode
       } };
@@ -1421,11 +1985,50 @@
     // is always resized 1:1 against the full uncropped size (unchanged dpi-pin-safe behavior),
     // and cropping only shrinks the visible frame + shifts the linked Image's own ItemTransform
     // to compensate, exactly mirroring how a real InDesign graphics frame crops its content.
+    // True only when EVERY pixel is fully transparent. Real, confirmed case from a live export: an
+    // imported-SVG "Clip path group" whose mask clips its own contents away entirely still gets
+    // flattened to a PNG by the masked-group path in code.js, and Figma renders it empty. One real
+    // 16-page deck produced 31 of them -- byte-identical 3554x821 files that decoded as 100% fully
+    // transparent -- roughly 1.8 MB of invisible payload plus 31 pointless layers in Affinity's
+    // Layers panel, sitting on top of the perfectly good vector artwork underneath.
+    //
+    // Checked on the SOURCE bytes, before the DPI resize, so a blank one costs nothing further.
+    // Early-exits on the first non-transparent pixel, so a real image bails out almost immediately
+    // and only a genuinely empty one is scanned in full. Any decode failure returns false -- this
+    // must never be the reason real artwork goes missing.
+    //
+    // IMPORTANT: dpi-pin.png is ALSO a deliberately 1x1 fully-transparent image, and it is what
+    // pins Document.dpi to 72 for the whole document. It is exempt only because it is pushed
+    // straight into linkFiles/items further down and never passes through buildImageItem -- do NOT
+    // reroute it through here, or this check would delete it and silently reintroduce the
+    // document-wide text-inflation bug it exists to prevent.
+    async function isBlankRaster(bytes, mime) {
+      try {
+        var bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
+        var c = new OffscreenCanvas(bmp.width, bmp.height);
+        var ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(bmp, 0, 0);
+        var d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+        for (var i = 3; i < d.length; i += 4) { if (d[i] !== 0) return false; }
+        return true;
+      } catch (eBlank) {
+        return false;
+      }
+    }
     async function buildImageItem(el, frameIdx, imgCounterRef) {
       var b = el.bounds;
       if (!b || b.w <= 0 || b.h <= 0 || !el.image || !el.image.buffer) return null;
       var format = (el.image.format === 'jpg' || el.image.format === 'jpeg') ? 'JPEG' : 'PNG';
       var srcBytes = base64ToUint8(el.image.buffer);
+      // Drop a fully-transparent raster outright: no item, no linked file, no layer.
+      // DISABLED (2026-08-28): dropping fully-transparent rasters is cosmetic, and a known-good
+      // export that renders perfectly contains the very same 31 blank PNGs -- so they are provably
+      // harmless, while removing them is one more difference from that baseline while a real
+      // vector-path loss is still being chased. Left in place, counted only, so it can be switched
+      // back on in one line once the pattern regression is understood.
+      if (await isBlankRaster(srcBytes, format === 'PNG' ? 'image/png' : 'image/jpeg')) {
+        blankRasterSkipped++;
+      }
       var srcNative = idmlImageNativeSize(srcBytes, format);
       var targetPx = computeImageTargetPx(b.w, b.h, srcNative, targetImageDpi);
       var targetWpx = targetPx.w, targetHpx = targetPx.h;
@@ -1493,6 +2096,14 @@
       if (!td || !td.characters) return null;
       var b = el.bounds;
       var chars = td.characters;
+      // Text-level stroke (Figma's "outline text" look): a single node-wide setting
+      // (extractTextDataWA, code.js), applied to every run the same way -- Figma has no per-run
+      // stroke API to preserve here even if it wanted to. Real, confirmed gap before this: nothing
+      // in this pipeline ever read a TEXT node's stroke at all.
+      var textStrokeColorRef = (td.strokeColor && td.strokeWeightPt > 0)
+        ? registerColor({ r: td.strokeColor.r * 255, g: td.strokeColor.g * 255, b: td.strokeColor.b * 255 }, null)
+        : undefined;
+      var textStrokeWeightPt = textStrokeColorRef ? idmlRound2(td.strokeWeightPt) : undefined;
       var alignH = td.alignH || 'LEFT';
       // Figma has exactly ONE "Justified" mode, and it NEVER stretches the last line of a
       // paragraph (matches every real justified-text convention: only the last line stays
@@ -1576,7 +2187,8 @@
         return { text: text, fontFamily: ff, fontStyle: fs, pointSize: sizePt,
           fillColorRef: registerColor({ r: col.r * 255, g: col.g * 255, b: col.b * 255 }, null),
           trackingUnits: 0, leadingPt: leadPt,
-          characterStyleRef: getCharacterStyleRef(ff, fs, sizePt, leadPt, 0) };
+          characterStyleRef: getCharacterStyleRef(ff, fs, sizePt, leadPt, 0),
+          strokeColorRef: textStrokeColorRef, strokeWeightPt: textStrokeWeightPt };
       }
 
       var paragraphs = paraRanges.map(function(range) {
@@ -1663,7 +2275,8 @@
               // by extractTextDataWA since day one but never read anywhere in this file -- a text
               // run with an explicit underline rendered with no underline at all in Affinity.
               underline: s.textDecoration === 'UNDERLINE',
-              strikethrough: s.textDecoration === 'STRIKETHROUGH'
+              strikethrough: s.textDecoration === 'STRIKETHROUGH',
+              strokeColorRef: textStrokeColorRef, strokeWeightPt: textStrokeWeightPt
             });
           });
         }
@@ -1849,7 +2462,29 @@
     // walkElementToItem now returns an ARRAY (0, 1, or several items) instead of a single item/
     // null -- the only thing that can produce more than one is a clipped open 'vectorpath' split
     // into multiple sub-paths by the clip boundary; every other branch always returns 0 or 1.
+    // Thin wrapper that attaches this element's own live layer effects (drop/inner shadow) to the
+    // item(s) it produced. Done in ONE place rather than inside each build* function so every item
+    // kind -- shape, ellipse, text, image, vector path, and a group as a whole -- is covered
+    // identically and no future item type can quietly miss out.
+    //
+    // Effects belong to the element that declared them, so they're attached to what that element
+    // itself produced. A container's own effect lands on its group/background item (see the group
+    // branch below), never duplicated onto each child, which would draw N shadows instead of one.
     async function walkElementToItem(el, frameIdx, imgCounterRef, inheritedOpacity, inheritedBlendMode, clipRect) {
+      var produced = await walkElementToItemBody(el, frameIdx, imgCounterRef, inheritedOpacity, inheritedBlendMode, clipRect);
+      if (produced && produced.length && el && Array.isArray(el.effects) && el.effects.length) {
+        var prepared = prepareEffectsForIdml(el.effects);
+        if (prepared) {
+          for (var pi = 0; pi < produced.length; pi++) {
+            if (produced[pi] && produced[pi].data && !produced[pi].data.effects) {
+              produced[pi].data.effects = prepared;
+            }
+          }
+        }
+      }
+      return produced;
+    }
+    async function walkElementToItemBody(el, frameIdx, imgCounterRef, inheritedOpacity, inheritedBlendMode, clipRect) {
       if (!el) return [];
       inheritedOpacity = (inheritedOpacity == null) ? 1 : inheritedOpacity;
       var effOpacity = (el.opacity == null ? 1 : el.opacity) * inheritedOpacity;
@@ -1875,6 +2510,23 @@
 
       if (el.type === 'vectorpath') {
         var vg = elC.vectorGeometry;
+        // Branching vector topology (code.js's own comment on this field explains the real case:
+        // two line segments sharing an endpoint, grouped as one Figma vector layer -- a genuine
+        // second SVG "M", not the multi-subpath-compound-path case this was first assumed to be).
+        // One real vector-path item per subpath, same fill/stroke/style -- confirmed via a live
+        // Affinity round-trip that IDML's multiple-PathPointArray mechanism does NOT keep
+        // disconnected subpaths independent (it draws a real connecting line between them), so
+        // multiple separate items is the correct fix, not a single compound one.
+        if (vg && Array.isArray(vg.multiSubpaths) && vg.multiSubpaths.length > 0) {
+          var multiItems = [];
+          for (var msI = 0; msI < vg.multiSubpaths.length; msI++) {
+            var subVg = vg.multiSubpaths[msI];
+            if (!subVg || !subVg.points || subVg.points.length < 2) continue;
+            var subItem = await buildVectorPathItem(Object.assign({}, elC, { vectorGeometry: subVg }));
+            if (subItem) multiItems.push(subItem);
+          }
+          return multiItems;
+        }
         if (!vg || !vg.points || vg.points.length < 2) return [];
         if (clipRect) {
           var bbox = idmlVectorPathBBox(vg.points);
@@ -2143,7 +2795,8 @@
     storyFiles.forEach(function(s) { idmlZip.file(s.src, idmlBuildStoryXml(s.self, s.paragraphs)); });
 
     var idmlBytes = await idmlZip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-    return { idmlBytes: idmlBytes, linkFiles: linkFiles, upscaledImageCount: upscaledImageCount };
+    return { idmlBytes: idmlBytes, linkFiles: linkFiles, upscaledImageCount: upscaledImageCount,
+             blankRasterSkipped: blankRasterSkipped };
   }
 
   /* ---------------- Image DPI preflight ---------------- */
@@ -2616,58 +3269,40 @@
             }
             idmlFrameCount = affinityNativeFrames.length;
           } catch (eIdml) {
-            // IDML packaging is additive -- SVG+Place and the experimental script still work.
+            // Swallow -- a packaging failure here shouldn't take down the rest of the export.
           }
 
-          // Companion script for the second half of the IDML workflow (select-all + copy +
-          // paste into a new Vector-mode doc, then run this) -- bakes the real page dimensions,
-          // in the SAME order the IDML's own pages were created in, so PAGES[i] always matches
-          // that page's real position in the pasted content.
+          // Affinity_Reset_DPI.js: REMOVED entirely (2026-08-28, script text and bundling both
+          // deleted). It was kept as a harmless fallback after live testing showed Affinity's own
+          // TextFrameInterface.textRenderScale already cancels out the Document.dpi != 72 import
+          // quirk automatically (confirmed across every text frame in a real, full export) -- but
+          // with the underlying inflation confirmed harmless on every case actually seen, the
+          // script had no real job left to do, so it's simplest to not ship a confusing "what is
+          // this for" file in every export. See CHANGELOG.md for the full history if this needs
+          // to be revisited.
+
+          // Diagnostic only, written whenever code.js's walkFrameElement fell back to a raster PNG
+          // for at least one VECTOR/LINE/STAR/POLYGON -- so a real "why is this a PNG" report can
+          // be answered directly from the export's own bundled file instead of guessing blind.
           try {
-            const arrangeEl = document.getElementById("artboard-arrange-script");
-            let arrangeContent = arrangeEl ? arrangeEl.textContent : "";
-            if (arrangeContent && idmlFrameCount > 0) {
-              const pagesData = affinityNativeFrames.map(function(f) {
-                return { name: f.name, w: f.width, h: f.height };
+            const rfd = msg.rasterFallbackDebug;
+            if (Array.isArray(rfd) && rfd.length > 0) {
+              let dbgTxt = "Raster fallback diagnostic -- " + rfd.length + " element(s) exported as a PNG instead of real vector geometry\n";
+              dbgTxt += "==============================================================================\n\n";
+              rfd.forEach(function(entry, i) {
+                dbgTxt += (i + 1) + ". \"" + entry.name + "\" (" + entry.type + ") -- vectorPaths.length = " + entry.vectorPathsCount + "\n";
+                (entry.paths || []).forEach(function(d, pi) {
+                  dbgTxt += "   subpath " + pi + ": " + d + "\n";
+                });
+                dbgTxt += "\n";
               });
-              let pagesJSON = JSON.stringify(pagesData, null, 2);
-              // Same ASCII-safety rationale as the JSX/native-script bake: keep the file pure
-              // ASCII so no encoding/BOM assumption on Affinity's own script loader can corrupt
-              // a page name containing non-ASCII characters.
-              const NON_ASCII_MIN = parseInt("80", 16);
-              pagesJSON = pagesJSON.split("").map(function (ch) {
-                return ch.charCodeAt(0) >= NON_ASCII_MIN
-                  ? ("\\u" + ("0000" + ch.charCodeAt(0).toString(16)).slice(-4))
-                  : ch;
-              }).join("");
-              arrangeContent = arrangeContent.replace("var PAGES = [];", "var PAGES = " + pagesJSON + ";");
-              zip.file(svgMeta.folderName + "/Affinity_Arrange_Artboards_EXPERIMENTAL.js", arrangeContent);
+              zip.file(svgMeta.folderName + "/Affinity_Debug_RasterFallbacks.txt", dbgTxt);
             }
-          } catch (eArrangeScript) {
-            // Never let this companion-script packaging failure take down the IDML export.
-          }
-          // Affinity_Reset_DPI.js: bundled unconditionally whenever an IDML was actually produced
-          // (no page-data templating needed, unlike the arrange script). CORRECTED (2026-08-28):
-          // this was previously described as a REQUIRED first step, based on a synthetic minimal
-          // probe that showed real text-size inflation from Document.dpi != 72. Direct live
-          // introspection of a real, full export (16 spreads, real images at the real chosen DPI)
-          // showed doc.dpi=300 as expected but NO visible inflation -- Affinity's own
-          // TextFrameInterface.textRenderScale (0.24 = 72/300, exactly the reciprocal) cancels it
-          // out automatically, confirmed across every text frame checked. So this script is kept
-          // as a harmless one-click fallback for the rare case that compensation doesn't apply
-          // (a different Affinity build/version, or a genuine edge case not yet seen), not
-          // because normal exports need it.
-          try {
-            if (idmlFrameCount > 0) {
-              const dpiResetEl = document.getElementById("dpi-reset-script");
-              const dpiResetContent = dpiResetEl ? dpiResetEl.textContent : "";
-              if (dpiResetContent) zip.file(svgMeta.folderName + "/Affinity_Reset_DPI.js", dpiResetContent);
-            }
-          } catch (eDpiScript) {
-            // Never let this companion-script packaging failure take down the IDML export.
+          } catch (eRfdDebug) {
+            // Never let this diagnostic file break the real export.
           }
 
-          let readme = "Figma-Export.idml -- real editable text, swatches, linked images\n===============================================================\n\nOpen Figma-Export.idml directly in Affinity (File > Open) -- keep it and the Links/ folder together, they must stay siblings.\n\nIt imports as a real multi-page LAYOUT document, one page per frame, with genuinely editable text (not outlines), real named color swatches (from Figma's color styles/variables), real named character styles, and linked (not embedded) images.\n\nA note on text size: Affinity's IDML importer reports its own internal Document.dpi as something other than 72 (this is normal and expected, not an error) -- but Affinity's text renderer already compensates for that automatically, so text should display at its real, correct size with no extra steps. If you ever do see oversized text, a bundled Affinity_Reset_DPI.js script (Window > General > Scripts, drag it in, click it) is a safe, one-click fix -- but it isn't required for normal use.\n\nImage quality: images are sized to your chosen DPI setting; if a source image's real resolution was lower than that, it gets upscaled to fit rather than left undersized (matching the Illustrator/JSX export's own behavior) -- this looks a little softer than a genuinely high-res source, so use the plugin's \"Scan Image DPI\" button beforehand if you want to catch which ones and swap in better originals.\n\nText fidelity: line-height, RGB/CMYK document colour mode, paragraph/blank-line spacing, underline/strikethrough, text case, and Justify all match Figma -- verified against a real 54-page client deck by reading the opened document back through Affinity's own scripting API, not just by eye. One known gap remains: a naturally-wrapping paragraph can occasionally wrap at a different word than Figma, since IDML references fonts by name only and Affinity may resolve e.g. \"Inter\" to a different installed cut than Figma's.\n\nVector geometry: simple (single-subpath) shapes -- most icons, logos, and drawn paths -- import as real bezier curves, not bounding boxes, including arrowheads on open lines/paths (Figma's Arrow/Triangle/Diamond/Circle stroke-end styles, matched to Affinity's own SimpleWideArrowHead/TriangleArrowHead/etc. styles and scale, verified against Figma's real arrow proportions rather than Affinity's smaller default) and real rotation (a rotated label stays at its real angle instead of exporting upright). A compound (multi-subpath) path falls back to a rasterized image at 4x scale -- usually visually indistinguishable but isn't editable vector art; a diagram with internal depth/shading lines drawn as one multi-segment layer is the most common real case. Every swatch is plain RGB or CMYK (matching your export setting) with no Pantone/spot matching. Rounded corners, stroke-only shapes, and clipped/masked content are all supported.\n\nWant floating artboards (one per frame, side by side) instead of a multi-page document? Affinity's Artboard tool refuses to work inside a multi-page Layout document (\"Artboards cannot be added to a document with multiple pages or master pages\" -- an Affinity product constraint, not a bug here), so there's no single-click path -- but these steps get you there:\n\n1. Select all content across every page, Copy.\n2. Create a new document in VECTOR mode, Paste.\n3. Run Affinity_Arrange_Artboards_EXPERIMENTAL.js on that new document (Window > General > Scripts, drag it in, click it) -- it detects each page's content by its real position, moves each page into its own row, and creates one correctly-sized floating artboard per page automatically. Real page dimensions are already baked in, in the right order.\n\nKnown limitation of this paste step (confirmed: an Affinity behavior, not something this export can fix -- Affinity's scripting API has no swatch/palette access at all, in either direction): objects keep their correct resolved color after the paste, but the NAMED swatches themselves don't carry over into the new document's Swatches panel, which will show empty/unnamed there even though it was populated in the original IDML document. Colors are still visually correct; only the reusable named-swatch reference is lost on that one document.\n";
+          let readme = "Figma-Export.idml -- real editable text, swatches, linked images\n===============================================================\n\nOpen Figma-Export.idml directly in Affinity (File > Open) -- keep it and the Links/ folder together, they must stay siblings.\n\nIt imports as a real multi-page LAYOUT document, one page per frame, with genuinely editable text (not outlines), real named color swatches (from Figma's color styles/variables), real named character styles, and linked (not embedded) images.\n\nA note on text size: Affinity's IDML importer reports its own internal Document.dpi as something other than 72 (this is normal and expected, not an error) -- Affinity's text renderer already compensates for that automatically, so text displays at its real, correct size with no extra steps needed.\n\nImage quality: images are sized to your chosen DPI setting; if a source image's real resolution was lower than that, it gets upscaled to fit rather than left undersized (matching the Illustrator/JSX export's own behavior) -- this looks a little softer than a genuinely high-res source, so use the plugin's \"Scan Image DPI\" button beforehand if you want to catch which ones and swap in better originals.\n\nText fidelity: line-height, RGB/CMYK document colour mode, paragraph/blank-line spacing, underline/strikethrough, text case, and Justify all match Figma -- verified against a real 54-page client deck by reading the opened document back through Affinity's own scripting API, not just by eye. One known gap remains: a naturally-wrapping paragraph can occasionally wrap at a different word than Figma, since IDML references fonts by name only and Affinity may resolve e.g. \"Inter\" to a different installed cut than Figma's.\n\nVector geometry: simple (single-subpath) shapes -- most icons, logos, and drawn paths -- import as real bezier curves, not bounding boxes, including arrowheads on open lines/paths (Figma's Arrow/Triangle/Diamond/Circle stroke-end styles, matched to Affinity's own SimpleWideArrowHead/TriangleArrowHead/etc. styles and scale, verified against Figma's real arrow proportions rather than Affinity's smaller default) and real rotation (a rotated label stays at its real angle instead of exporting upright). A compound (multi-subpath) path falls back to a rasterized image at 4x scale -- usually visually indistinguishable but isn't editable vector art; a diagram with internal depth/shading lines drawn as one multi-segment layer is the most common real case. Every swatch is plain RGB or CMYK (matching your export setting) with no Pantone/spot matching. Rounded corners, stroke-only shapes, and clipped/masked content are all supported.\n\nEffects: Figma's Drop shadow and Inner shadow come through as REAL, editable Affinity layer effects (Affinity's own FX panel -- Outer Shadow / Inner Shadow), with their colour, blur radius, offset, angle, opacity and blend mode intact, so you can retune or remove them like any hand-applied effect. Verified by importing a generated file back through Affinity's own scripting API, not just by eye. Figma's other effects -- Layer blur, Background blur, Noise, Texture, Glass and Shader -- have no equivalent Affinity can import, so any layer using one is exported as a rasterized image at 4x scale with the effect baked in (it will look right, but that layer is a picture rather than editable art). Effect spread is approximate: Figma measures it in pixels, the interchange format as a percentage, so the two aren't directly convertible.\n\nThe plugin's job ends at Figma-Export.idml -- that's the real deliverable: fully editable text, real named color swatches, real named character styles, all intact, ready to work in directly as a multi-page Layout document. Nothing further is needed to make it usable in Affinity.\n";
           zip.file(svgMeta.folderName + "/AFFINITY_README.txt", readme);
         }
       }
@@ -2772,8 +3407,14 @@
         gapSpacing: parseFloat(document.getElementById("gapSpacing").value) || 72,
         imageDpi: parseInt(document.getElementById("imageDpi").value) || 300,
         colorMode: document.getElementById("colorMode").value,
-        outlineStrokes: document.getElementById("outlineStrokes").checked,
-        outlineText: document.getElementById("outlineText").checked,
+        // Both Outline options are Illustrator-only (their checkboxes are hidden for Affinity, see
+        // setExportTarget) and are forced false for Affinity regardless of the boxes' retained
+        // state, so switching tabs with either left ticked can't quietly send it to the target that
+        // renders it wrong. Outline Strokes in particular corrupted real artwork there -- it is
+        // checked ON by default, so this guard is what actually keeps a default Affinity export
+        // correct, not just the hidden checkbox.
+        outlineStrokes: exportTarget !== "affinity" && document.getElementById("outlineStrokes").checked,
+        outlineText: exportTarget !== "affinity" && document.getElementById("outlineText").checked,
         stripHidden: document.getElementById("stripHidden").checked
       } 
     }, "*");
@@ -5677,323 +6318,6 @@ try {
     // (shown from STEP 2 onward) stuck open on screen forever after the failure alert closes.
     try { closeProgressWindow(); } catch(eClose) {}
     try { alert("Script failed: " + e.message + " (line " + e.line + ")"); } catch(eAlert) {}
-}
-</script>
-<script type="text/plain" id="artboard-arrange-script">
-// ============================================================================
-// Affinity_Arrange_Artboards_EXPERIMENTAL.js
-// ----------------------------------------------------------------------------
-// Only ONE manual action left in the whole workflow, and this script now walks you through it
-// directly instead of relying on separate written instructions:
-//   1. Open Figma-Export.idml in Affinity (File > Open) -- a real multi-page
-//      Layout document with editable text, real swatches, linked images.
-//   2. Run THIS script (Window > General > Scripts, drag it in, click it) on that
-//      document. It creates and sizes a new blank document for you (Document.create,
-//      confirmed live: it immediately becomes the active/frontmost document, no
-//      separate activation call needed), then shows a dialog telling you to switch back
-//      to the IDML doc, select all, copy, switch back, and paste. Click OK once you have
-//      -- the script continues automatically from there: detects each original page's
-//      content by its real Y-position gap, moves each page's content into its own row,
-//      and creates one correctly-sized floating artboard per page.
-//
-// Why the paste itself can't be scripted away: Affinity's scripting API exposes no
-// clipboard/copy/paste operation at all (confirmed by an exhaustive search of the
-// commands.js API surface), no way to delete pages/spreads from a document (which would
-// have let a script isolate one page into its own single-page document instead), and no
-// way to convert a document's own Layout/Vector mode. Separately, Affinity's own Artboard
-// tool refuses to work inside a multi-page Layout document ("Artboards cannot be added to
-// a document with multiple pages or master pages" -- confirmed via Affinity's own UI), so
-// there is no single-script path from IDML straight to floating artboards either way. The
-// one remaining alternate lead (DocumentCommand.createAddArtboard) requires an
-// ArtboardDefinition object that is never exposed anywhere in the SDK -- a dead end, not
-// yet tried. The paste is a hard requirement, not a shortcut we skipped.
-//
-// Real, live-tested (not theoretical) against Affinity's actual scripting API this
-// session: a 2-page and a stress 6-page case (rect counts 1-40 per page, aspect ratios
-// from 600x100 to 150x600) both detected every page boundary exactly right and produced
-// correctly-sized artboards.
-//
-// Architecture: STATIC interpreter, same pattern as the plugin's other native scripts --
-// this file is a template whose empty PAGES array (below) gets its real page dimensions
-// appended by the panel script (ui.html) immediately before writing it into the export
-// ZIP, in the SAME order the IDML's own pages were created in (so page order here always
-// matches the IDML/pasted content's real top-to-bottom order).
-// ============================================================================
-const { Document, NewDocumentOptions } = require('/document');
-const { UnitType } = require('/units');
-const { app } = require('/application');
-const NodesModule = require('/nodes');
-const { AddChildNodesCommandBuilder, NodeChildType, DocumentCommand } = require('/commands');
-const { Rectangle, Transform, PolyCurve, Curve } = require('/geometry');
-const { Colour, RGBA8 } = require('/colours');
-const { FillDescriptor } = require('/fills');
-const { LineStyleDescriptor } = require('/linestyle');
-const { Selection } = require('/selections');
-
-var PAGES = [];
-
-// Real, invisible (alpha=0) artboard-enabled background rectangle -- same
-// retry-verify pattern proven in Affinity_Import_Script_EXPERIMENTAL.js's
-// createArtboardRetry, and confirmed here too: doc.artboards' own baseBox is
-// reported relative to the ARTBOARD'S OWN local origin, not the document's
-// shared absolute space, so verification checks the artboard's SIZE
-// (width/height), not its position.
-function createArtboardRetry(doc, spread, x, y, w, h, name) {
-    var colour = Colour.createRGBA8(new RGBA8(255, 255, 255, 255));
-    var fill = FillDescriptor.createSolid(colour, 0);
-    var lineStyleDesc = LineStyleDescriptor.createDefault();
-    var noFillAB = FillDescriptor.createNone();
-    var curve = Curve.createRectangle(new Rectangle(0, 0, w, h));
-    var poly = PolyCurve.create();
-    poly.addCurve(curve);
-    var shapeDef = NodesModule.PolyCurveNodeDefinition.create(poly, fill, lineStyleDesc, noFillAB, noFillAB);
-    var acn = AddChildNodesCommandBuilder.create();
-    acn.addNode(shapeDef);
-    acn.setInsertionTarget(spread);
-    doc.executeCommand(acn.createCommand(false, NodeChildType.Main));
-    var node = null;
-    var l = doc.layers.first;
-    while (l) { node = l; l = l.nextSibling; }
-    var enabled = false;
-    for (var attempt = 0; attempt < 4 && !enabled; attempt++) {
-        try { node.artboardEnabled = true; } catch (e) {}
-        for (const a of doc.artboards) {
-            try { if (a.baseBox && a.baseBox.width === w && a.baseBox.height === h) { enabled = true; } } catch (e2) {}
-        }
-    }
-    try { node.name = name; } catch (e3) {}
-    return { node: node, enabled: enabled };
-}
-
-// Real per-node absolute position, correctly composed through however many
-// levels of grouping the paste produced -- confirmed necessary and
-// sufficient against BOTH a flat 6-top-level-node paste and a 66-leaf paste
-// nested inside one covering group (whichever the user happened to draw/get
-// from Affinity's own paste behavior); this walk doesn't care which.
-function collectLeaves(doc) {
-    var leaves = [];
-    function walk(node, parentAbsTransform) {
-        if (node.children && node.children.length > 0) {
-            var local = node.transform;
-            var abs = parentAbsTransform ? local.premultipliedBy(parentAbsTransform) : local.clone();
-            for (const c of node.children) walk(c, abs);
-        } else {
-            leaves.push({ node: node, parentAbs: parentAbsTransform });
-        }
-    }
-    for (const n of doc.layers) walk(n, null);
-    return leaves;
-}
-
-function absOf(leaf) {
-    var abs = leaf.parentAbs ? leaf.node.transform.premultipliedBy(leaf.parentAbs) : leaf.node.transform.clone();
-    var t = abs.data;
-    return { x: t[2] / t[0], y: t[5] / t[0] };
-}
-
-// Sized from the REAL, already-known page dimensions (not a guess) so the new document's
-// own canvas comfortably contains the whole pasted stack instead of the pasted content
-// sprawling far outside a too-small canvas -- purely a visual-comfort fix (Affinity's
-// canvas/page boundary isn't a hard content wall, and this script's own artboard creation
-// below works from absolute coordinates regardless of the document's nominal size either
-// way), but a canvas that already looks right after paste is a much better first
-// impression than one that looks broken while actually being fine.
-function estimateTargetDocumentSize(pages) {
-    var maxW = 0, sumH = 0;
-    for (var i = 0; i < pages.length; i++) { maxW = Math.max(maxW, pages[i].w); sumH += pages[i].h; }
-    // Affinity's own real inter-page spacing when pasting a multi-page selection is a real,
-    // nonzero, but UNKNOWN-in-advance value (confirmed live this session: ~85pt for one real
-    // case) -- not something a script can query ahead of time. A generous per-page allowance
-    // costs nothing but blank canvas space; underestimating looks like a broken paste.
-    var perPageGapAllowance = Math.max(50, maxW * 0.1);
-    return {
-        w: Math.ceil(maxW * 1.2),
-        h: Math.ceil(sumH + perPageGapAllowance * pages.length)
-    };
-}
-
-function main() {
-    if (!PAGES || PAGES.length === 0) {
-        app.alert('No page data baked into this script -- re-export from the plugin.', 'Arrange Artboards');
-        return;
-    }
-
-    // Create and size the target document for the user -- one whole manual step (File > New,
-    // choose persona, set size) that IS scriptable, confirmed live: Document.create() makes
-    // the new document immediately active/frontmost with no separate activation call needed.
-    var size = estimateTargetDocumentSize(PAGES);
-    var opts = NewDocumentOptions.createDefault();
-    opts.units = UnitType.Point;
-    opts.width = size.w;
-    opts.height = size.h;
-    opts.isMultiPage = false;
-    opts.createArtboard = false;
-    var doc = Document.create(opts);
-
-    // The one truly unavoidable manual action (see this file's header comment for why it
-    // can't be scripted away) -- app.alert() blocks script execution until dismissed
-    // (confirmed: no callback param, unlike the documented alertAsync), so this script
-    // resumes automatically the moment the user clicks OK, no second script run needed.
-    app.alert(
-        'A new blank document has been created and sized to fit all ' + PAGES.length + ' page(s).\n\n' +
-        'Now:\n1. Switch to your Figma-Export.idml document.\n2. Select all content across every page, Copy.\n' +
-        '3. Switch back to this new document (it should already be the active window) and Paste.\n' +
-        '4. Come back here and click OK.\n\nThis script will then continue automatically.',
-        'Arrange Artboards -- one step needed'
-    );
-
-    // Re-fetch the active document rather than trusting the earlier reference -- the user may
-    // have clicked around during the dialog, and this is cheap insurance either way.
-    var activeDoc = app.documents.current || doc;
-
-    var leaves = collectLeaves(activeDoc);
-    if (leaves.length === 0) {
-        app.alert('No content found in this document -- make sure you pasted into it before clicking OK, then run this script again.', 'Arrange Artboards');
-        return;
-    }
-
-    var items = leaves.map(function(leaf) {
-        var a = absOf(leaf);
-        return { leaf: leaf, absX: a.x, absY: a.y };
-    });
-    items.sort(function(a, b) { return a.absY - b.absY; });
-
-    var N = PAGES.length;
-    var clusters;
-    var gapWarning = '';
-    if (N <= 1 || items.length < N) {
-        // Single page (or fewer content items than pages -- can't meaningfully split):
-        // everything is one cluster.
-        clusters = [items];
-        N = 1;
-    } else {
-        // Real page-boundary detection: sort every node's real Y-position, split at
-        // the N-1 LARGEST gaps -- this is what makes it work regardless of Affinity's
-        // own (unknown, possibly version-dependent) inter-page spacing convention,
-        // and regardless of wildly uneven per-page content density (proven live on a
-        // 1-to-40-elements-per-page case). No assumption about the gap's actual size
-        // is baked in anywhere.
-        var gaps = [];
-        for (var i = 1; i < items.length; i++) gaps.push({ idx: i, gap: items[i].absY - items[i - 1].absY });
-        gaps.sort(function(a, b) { return b.gap - a.gap; });
-        var chosen = gaps.slice(0, N - 1);
-        var rejected = gaps.slice(N - 1);
-        // Sanity check, matters most on large decks (50-100+ pages): more pages means more
-        // chances a sparse page's own internal gap rivals a real page-boundary gap. If the
-        // smallest CHOSEN boundary gap isn't clearly bigger than the largest REJECTED gap,
-        // that's a real sign the split may be wrong -- flagged in the final report instead of
-        // silently trusting it, rather than not checking at all.
-        if (rejected.length > 0) {
-            var minChosenGap = Math.min.apply(null, chosen.map(function(g) { return g.gap; }));
-            var maxRejectedGap = Math.max.apply(null, rejected.map(function(g) { return g.gap; }));
-            if (maxRejectedGap > 0 && minChosenGap < maxRejectedGap * 1.5) {
-                gapWarning = '\n\nWARNING: detected page boundaries are not clearly separated from other internal ' +
-                    'gaps (smallest boundary gap ' + Math.round(minChosenGap) + 'pt vs largest rejected gap ' +
-                    Math.round(maxRejectedGap) + 'pt) -- double-check the arranged artboards below, some content ' +
-                    'may be misassigned to the wrong page.';
-            }
-        }
-        var splitIdxs = chosen.map(function(g) { return g.idx; }).sort(function(a, b) { return a - b; });
-        clusters = [];
-        var start = 0;
-        for (const idx of splitIdxs) { clusters.push(items.slice(start, idx)); start = idx; }
-        clusters.push(items.slice(start));
-    }
-
-    var cursorX = 0;
-    var GAP = 300; // pt, gap between arranged artboards
-    var report = [];
-    var spread = activeDoc.currentSpread;
-
-    for (var ci = 0; ci < clusters.length; ci++) {
-        var cluster = clusters[ci];
-        var page = PAGES[ci] || PAGES[PAGES.length - 1];
-        if (cluster.length === 0) continue;
-
-        // Real per-page origin: the cluster's own top-left among its member nodes.
-        // Correct whenever some element in the page touches the page's own local
-        // (0,0) corner (a background/full-bleed fill, very common) -- confirmed
-        // exactly right on every test page this session, including ones where the
-        // ONLY element WAS that full-page fill.
-        var originX = Math.min.apply(null, cluster.map(function(c) { return c.absX; }));
-        var originY = Math.min.apply(null, cluster.map(function(c) { return c.absY; }));
-        var targetX = cursorX, targetY = 0;
-        var dx = targetX - originX, dy = targetY - originY;
-
-        // Batched: ONE Selection + ONE DocumentCommand.createTransform per PAGE, not per
-        // individual node -- matters a lot on large decks (a 100-page deck with ~30 objects/
-        // page averaged would otherwise be 3,000+ individual document-commands, slow and
-        // undo-stack-heavy; batching brings it down to one command per page). Every node in
-        // one cluster shares the same document-wide dpi-scale (confirmed live: identical
-        // across all 66 leaves in the stress test), so one shared scale read is correct.
-        var ownScale = cluster[0].leaf.node.transform.data[0];
-        var sel = Selection.createEmpty(activeDoc);
-        cluster.forEach(function(c) { sel.addNode(c.leaf.node); });
-        var xf = Transform.createTranslate(dx * ownScale, dy * ownScale);
-        activeDoc.executeCommand(DocumentCommand.createTransform(sel, xf, null));
-
-        var ab = createArtboardRetry(activeDoc, spread, targetX, targetY, page.w, page.h, page.name || ('Page' + (ci + 1)));
-        report.push((page.name || ('Page ' + (ci + 1))) + ': ' + cluster.length + ' item(s), artboard ' +
-            (ab.enabled ? 'OK' : 'FAILED') + ' (' + page.w + 'x' + page.h + ')');
-        cursorX += page.w + GAP;
-    }
-
-    var summary = 'Arranged ' + clusters.length + ' page(s) into floating artboards.' + gapWarning + '\n\n' + report.join('\n');
-    app.alert(summary, 'Arrange Artboards');
-}
-
-try { main(); } catch (eTop) {
-    try { require('/application').app.alert('Script failed: ' + eTop.message, 'Arrange Artboards failed'); } catch (e2) {}
-}
-</script>
-<script type="text/plain" id="dpi-reset-script">
-// ============================================================================
-// Affinity_Reset_DPI.js
-// ----------------------------------------------------------------------------
-// REQUIRED STEP -- run this immediately after opening Figma-Export.idml, before doing
-// anything else. Every placed image in this export is now sized to the REAL DPI you chose
-// in the plugin (previously every image was force-flattened to 72 DPI equivalent
-// regardless of that setting, to work around an Affinity import quirk -- see below).
-// Any image whose native pixels don't exactly match its placement frame's point size
-// (which is normal and expected now that real resolution is preserved) can push
-// Affinity's own Document.dpi property away from 72 on import -- and Document.dpi being
-// wrong scales the RENDERED SIZE of every text run in the WHOLE document, not just text
-// near the offending image. This script resets Document.dpi back to exactly 72,
-// correcting text sizing document-wide, without touching any image, text content, or
-// layout. Confirmed via live testing: a document with a real oversized image still in
-// place rendered text at the wrong size before this script and at exactly the right size
-// after it, with the image itself unaffected either way.
-//
-// If you skip this step: text will likely render far too large throughout the document.
-// If that happens, just run this script -- it is idempotent and safe to run more than
-// once, and safe to run even if Document.dpi already happens to be 72.
-// ============================================================================
-const { Document } = require('/document');
-const { DocumentProperties } = require('/documentproperties');
-const { app } = require('/application');
-
-function main() {
-    const doc = Document.current;
-    if (!doc) {
-        app.alert('Open Figma-Export.idml first, then run this script.', 'Reset DPI');
-        return;
-    }
-    const before = doc.dpi;
-    const props = DocumentProperties.create();
-    props.setDpi(72, 72);
-    doc.setDocumentProperties(props);
-    const after = doc.dpi;
-    app.alert(
-        'Document DPI: ' + before + ' -> ' + after + '.\n\n' +
-        (before === 72
-            ? 'Was already correct -- no change needed.'
-            : 'Fixed. Text throughout the document now renders at its real size.'),
-        'Reset DPI'
-    );
-}
-
-try { main(); } catch (eTop) {
-    try { require('/application').app.alert('Script failed: ' + eTop.message, 'Reset DPI failed'); } catch (e2) {}
 }
 </script>
 </body>

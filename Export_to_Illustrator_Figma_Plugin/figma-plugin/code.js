@@ -1,6 +1,12 @@
 figma.showUI(__html__, { width: 450, height: 650, title: "Figma to Illustrator" });
 
 var CHUNK = 8192;
+// Diagnostic-only, reset per export (see export-selected below): every VECTOR/LINE/STAR/POLYGON
+// that fell back to a rasterized PNG in the Affinity/IDML path, and exactly why (vectorPaths.length
+// + each subpath's raw data), so a real "why is this a PNG" report can be answered from the
+// export's own bundled debug file instead of guessing. Written into the ZIP by ui.html only when
+// non-empty.
+var rasterFallbackDebug = [];
 
 function bytesToString(bytes) {
   try { return new TextDecoder('utf-8').decode(bytes); } catch(e) {}
@@ -39,6 +45,114 @@ function hasBlendMode(node) {
 }
 function shouldRasterize(node) {
   return hasImageFill(node) || hasComplexEffect(node) || hasBlendMode(node);
+}
+
+/* ---------------------------------------------------------------------------
+   Figma effects -> Affinity/IDML live layer effects
+
+   Only these two of Figma's eight effect categories have a real IDML
+   representation that Affinity's importer turns into a genuine, editable layer
+   effect. Verified live, not assumed: a probe package carrying each IDML effect
+   type was imported into a running Affinity and read back through its own
+   scripting API --
+     DropShadowSetting   -> OuterShadowLayerEffect   (editable)
+     InnerShadowSetting  -> InnerShadowLayerEffect   (editable)
+   while SatinSetting, FeatherSetting, DirectionalFeatherSetting and
+   GradientFeatherSetting all imported with ZERO effects attached (silently
+   discarded). LAYER_BLUR/BACKGROUND_BLUR/NOISE/TEXTURE/GLASS/SHADER have no
+   IDML equivalent at all -- feather is an edge fade, not a content blur, so it
+   is the wrong target for a blur even though it is the only "soften" primitive
+   IDML offers. Those all rasterize instead (see hasUnmappableEffectWA).
+
+   Before this existed, walkFrameElement never read node.effects AT ALL: a
+   shadowed rect/ellipse/text exported completely flat with no shadow and no
+   warning, and an effect only survived by accident when its node happened to
+   rasterize for some unrelated reason (image fill, mask, unparseable vector).
+--------------------------------------------------------------------------- */
+var AFFINITY_LIVE_EFFECT_TYPES = ["DROP_SHADOW", "INNER_SHADOW"];
+
+// True when the node carries at least one VISIBLE effect that cannot be represented
+// as a live IDML/Affinity effect -- the whole node then gets baked to pixels.
+function hasUnmappableEffectWA(node) {
+  if (!("effects" in node) || !Array.isArray(node.effects)) return false;
+  var slotUsed = {};
+  for (var i = 0; i < node.effects.length; i++) {
+    var e = node.effects[i];
+    if (!e || e.visible === false) continue;
+    if (AFFINITY_LIVE_EFFECT_TYPES.indexOf(e.type) === -1) return true;
+    // REVERTED (2026-08-28): two further rules briefly lived here and forced a node to rasterize --
+    // one for a shadow whose SPREAD is too large for Affinity to reproduce (it has no expansion
+    // term, only radius + a non-linear `intensity`), and one for a second shadow of the same kind
+    // (IDML has a single DropShadowSetting/InnerShadowSetting slot, so the extra was being dropped
+    // silently). Both diagnoses are correct and both fixes worked in isolation.
+    //
+    // They are reverted because a bisection across real exports of the same deck pinned a serious
+    // regression to exactly this pair: band vector paths on one page went 126 (13:33, known good)
+    // -> 126 (18:05, still good) -> 91 (18:24, after these two rules) while the image count stayed
+    // flat at 35. So 35 decorative pattern paths were being rasterized by these rules, coming back
+    // EMPTY, and disappearing from the page -- a visibly broken pattern. Losing real artwork is far
+    // worse than an imperfectly-mapped or slightly-doubled shadow, so the shadows keep their
+    // (imperfect) live mapping and the artwork stays.
+    //
+    // Re-enabling either needs the underlying question answered first: why does exportAsync return
+    // a fully transparent PNG for these nodes? Until that is known, forcing anything extra down the
+    // raster path risks silently deleting content. See CHANGELOG.md for the full bisection.
+    slotUsed[e.type] = true;
+  }
+  return false;
+}
+
+// Figma effect -> IDML-ready numbers. scaleX/scaleY already carry both the node's own
+// transform scale AND the export's Custom Width page scale, so effects scale with the art.
+function extractEffectsWA(node, scaleX, scaleY) {
+  if (!("effects" in node) || !Array.isArray(node.effects)) return [];
+  var out = [];
+  for (var i = 0; i < node.effects.length; i++) {
+    var e = node.effects[i];
+    if (!e || e.visible === false) continue;
+    if (AFFINITY_LIVE_EFFECT_TYPES.indexOf(e.type) === -1) continue;
+    var off = e.offset || { x: 0, y: 0 };
+    var dx = (off.x || 0) * scaleX;
+    var dy = (off.y || 0) * scaleY;
+    var radiusPt = (typeof e.radius === "number" ? e.radius : 0) * scaleX;
+    if (radiusPt < 0) radiusPt = 0;
+    var spreadPt = (typeof e.spread === "number" ? e.spread : 0) * scaleX;
+    // Figma EXPANDS the shadow shape by `spread` and only then blurs it by `radius`, so the shadow
+    // reaches (spread + radius) beyond the edge with a solid core `spread` wide. IDML has no
+    // expansion parameter, but its two knobs decompose onto exactly that: Size is the total reach,
+    // and Spread is the percentage of that reach which stays solid. So:
+    //     Size   = radius + spread
+    //     Spread = spread / (radius + spread)
+    // CORRECTED: this used to be spread/radius*100, which is not a percentage of anything real --
+    // on a live export (Figma blur 34.9 / spread 79) it computed 226%, clamped to 100, and produced
+    // a shadow that was simultaneously too small (Size left at 34.9 instead of 113.9) and hard-edged
+    // (fully solid). Confirmed by reading the imported node back: intensity came in at exactly 1.
+    // A negative spread (Figma allows contraction) has no IDML equivalent -- it just shrinks Size
+    // and contributes no solid fraction, which is the closest available behaviour.
+    var sizePt = radiusPt + spreadPt;
+    if (sizePt < 0) sizePt = 0;
+    // InDesign's Angle is the direction the LIGHT comes FROM -- the opposite of the shadow's own
+    // direction -- measured in standard math orientation, while Figma's y axis points down. Derived
+    // (not guessed) from a live sweep of 0/45/90/180/270 through a real Affinity import; Affinity
+    // then stores it internally as (180 - Angle) mod 360 and applies that conversion itself on
+    // import, so it must NOT be pre-applied here.
+    var angleDeg = ((Math.atan2(dy, -dx) * 180 / Math.PI) + 360) % 360;
+    var c = e.color || { r: 0, g: 0, b: 0, a: 1 };
+    var alpha = (c.a == null) ? 1 : c.a;
+    out.push({
+      kind: e.type,
+      colorRgb: { r: c.r || 0, g: c.g || 0, b: c.b || 0 },
+      opacityPct: Math.max(0, Math.min(100, Math.round(alpha * 100))),
+      sizePt: sizePt,
+      distancePt: Math.sqrt(dx * dx + dy * dy),
+      angleDeg: angleDeg,
+      // Solid fraction of the total reach -- see the sizePt derivation above for why this is
+      // spread/(radius+spread) and not spread/radius.
+      spreadPct: (spreadPt > 0 && sizePt > 0) ? Math.max(0, Math.min(100, Math.round(spreadPt / sizePt * 100))) : 0,
+      blendMode: e.blendMode || "NORMAL"
+    });
+  }
+  return out;
 }
 
 // Physical output width, in points, that a frame is scaled to.
@@ -1099,6 +1213,22 @@ function parseSimpleSvgPath(d) {
   return { points: points, closed: closed };
 }
 
+// Splits one SVG path 'd' string on every top-level M/m (subpath start), returning an array of
+// independently-parseable fragments. CONFIRMED live (real "Vector 4" diagnostic data) that Figma
+// can put MULTIPLE disconnected "M" moves inside a SINGLE node.vectorPaths[i].data string --
+// `node.vectorPaths.length` staying 1 does NOT mean the data is one real subpath. A real example:
+// "M 308.5 0 L 308.5 115.5 L 142 282 M 142 282 L 142 150.5 M 142 282 L 0 282 L 0 150.5" (three
+// disconnected/branching line segments, one Figma vector layer). The earlier fix only split on
+// vectorPaths ARRAY length, which never triggers for this shape -- always call this first, on
+// every vectorPaths[i].data, regardless of how many array entries there are; a genuinely simple
+// single-subpath entry just comes back as a one-element array, unchanged. No regex assumption
+// about M vs m matters here (both start a new subpath, per the SVG spec) -- just split before each.
+function splitSvgPathIntoSubpaths(d) {
+  if (!d || typeof d !== "string") return [];
+  var parts = d.split(/(?=[Mm])/).map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+  return parts.length > 0 ? parts : [d];
+}
+
 // Applies a Figma absoluteTransform matrix to every anchor/handle coordinate,
 // baking a node's own rotation/scale/flip directly into its path geometry.
 function transformPathPoints(points, m) {
@@ -1219,16 +1349,17 @@ async function waExtractFills(node) {
   return result;
 }
 
-async function waExtractStrokes(node) {
+async function waExtractStrokes(node, scale) {
   if (!("strokes" in node) || !Array.isArray(node.strokes) || node.strokes.length === 0) return [];
   var strokeWeight = ("strokeWeight" in node && typeof node.strokeWeight === "number") ? node.strokeWeight : 1;
+  var s = (typeof scale === "number" && scale > 0) ? scale : 1;
   var result = [];
   for (var i = 0; i < node.strokes.length; i++) {
     var stroke = node.strokes[i];
     if (!stroke.visible || stroke.type !== "SOLID") continue;
     result.push({
       color: { r: stroke.color.r, g: stroke.color.g, b: stroke.color.b, a: (stroke.opacity == null ? 1 : stroke.opacity) },
-      weight: strokeWeight,
+      weight: strokeWeight * s,
       opacity: (stroke.opacity == null ? 1 : stroke.opacity),
       styleName: await waResolvePaintStyleName(stroke, node, "strokeStyleId")
     });
@@ -1346,6 +1477,28 @@ async function extractTextDataWA(node, scaleX, scaleY) {
   var leadingTrim = "NONE";
   try { leadingTrim = String(node.leadingTrim); } catch (eTrim) {}
 
+  // Figma's text stroke (the "outline text" look -- a colored border around every glyph) is a
+  // single NODE-level setting, not per-run like fills (getStyledTextSegments has no "strokes"
+  // field for TEXT nodes -- confirmed there's no way to query it per-range), so it's read once
+  // here and applied uniformly to the whole story. This was a complete gap before: nothing in this
+  // pipeline ever read node.strokes/strokeWeight for a TEXT node, so any Figma text using this
+  // feature silently lost its outline on import. Confirmed live that Affinity's own
+  // CharacterStyleRange StrokeColor/StrokeWeight IS honored (a real rendered outline, not ignored
+  // like the shortened-arrowhead-name class of bug) -- this only needed the read added on our side.
+  var strokeColor = null, strokeWeightPt = 0;
+  try {
+    if (Array.isArray(node.strokes) && node.strokes.length > 0) {
+      var ts = null;
+      for (var tsi = 0; tsi < node.strokes.length; tsi++) {
+        if (node.strokes[tsi] && node.strokes[tsi].visible !== false && node.strokes[tsi].type === "SOLID") { ts = node.strokes[tsi]; break; }
+      }
+      if (ts && ts.color) {
+        strokeColor = { r: ts.color.r, g: ts.color.g, b: ts.color.b, a: (ts.opacity == null ? 1 : ts.opacity) };
+        strokeWeightPt = (typeof node.strokeWeight === "number" ? node.strokeWeight : 1) * scaleX;
+      }
+    }
+  } catch (eStroke) {}
+
   return {
     characters: node.characters,
     segments: segments,
@@ -1354,8 +1507,82 @@ async function extractTextDataWA(node, scaleX, scaleY) {
     autoResize: String(node.textAutoResize),
     autoLineHeightPt: autoLineHeightPt,
     leadingTrim: leadingTrim,
-    lineBreakIndices: lineBreakIndices
+    lineBreakIndices: lineBreakIndices,
+    strokeColor: strokeColor,
+    strokeWeightPt: strokeWeightPt
   };
+}
+
+// Affinity/IDML equivalent of the Illustrator path's own detachAndOutline (processNode, below) --
+// a separate function rather than a shared refactor, since strokes needed a slightly different
+// positioning fix here (see the "Deliberately NOT restoring outlined.x/y" comment below). Handles
+// Outline Strokes only -- Outline Text was tried (figma.flatten([node]) on TEXT, since
+// outlineStroke() on a TextNode is confirmed unreliable per real developer reports) and removed
+// after live testing confirmed Affinity's IDML importer can't represent a shape with a real hole,
+// which any letter with a counter needs (see CHANGELOG.md). MUST be called on a CLONE (see the
+// export-selected call site), never the user's real node -- outlineStroke() is destructive,
+// permanently replacing the original with a vector, and this pipeline (unlike processNode) walks
+// the real node directly by default.
+function outlineNodeTreeForAffinity(n, opts) {
+  if (!n) return;
+  // Real, confirmed bug found via a live diagnostic capture: "TrimBox_stroke" showed up in the
+  // raster-fallback list, meaning this function was outlining the CropMarks/TrimBox print-registration
+  // layers -- which walkFrameElement's own children loop is supposed to skip ENTIRELY via
+  // isGuideOrMarkerNodeWA, matched by exact name. Renaming them (outlined.name = n.name + "_stroke",
+  // below) broke that name match, so the renamed copy no longer got skipped -- it got walked and,
+  // being a compound trim-border shape, rasterized to an unwanted, effectively-blank PNG on every
+  // single frame. Skip these before doing anything else, matching the existing filter exactly.
+  if (isGuideOrMarkerNodeWA(n.name)) return;
+  if (n.type === "INSTANCE") {
+    try { n = n.detachInstance(); } catch (eDetach) {}
+  }
+  // Outline Text REMOVED (2026-08-28) -- was here as figma.flatten([n]) for TEXT nodes. Tested
+  // live and confirmed Affinity's IDML importer doesn't correctly support compound shapes with
+  // real holes (multiple point-arrays get concatenated into one self-intersecting shape instead
+  // of kept as independent contours), so any letter with a counter ("o", "a", "e", ...) rendered
+  // with a visible distortion artifact. Removed rather than ship a broken-looking option -- see
+  // CHANGELOG.md for the full investigation if this needs revisiting (e.g. per-glyph splitting,
+  // rasterizing only the hole-bearing letters, was identified as a possible partial improvement
+  // but not built).
+  if ("children" in n) {
+    var children = n.children.slice();
+    for (var ci = 0; ci < children.length; ci++) {
+      outlineNodeTreeForAffinity(children[ci], opts);
+    }
+  }
+  var outlineableStrokeTypes = ["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "LINE", "BOOLEAN_OPERATION"];
+  if (opts.outlineStrokes && outlineableStrokeTypes.indexOf(n.type) !== -1 &&
+      "strokes" in n && n.strokes && n.strokes.length > 0) {
+    try {
+      if (typeof n.outlineStroke === "function") {
+        var outlined = n.outlineStroke();
+        if (outlined) {
+          if (n.parent) {
+            try {
+              var index = n.parent.children.indexOf(n);
+              if (index !== -1) n.parent.insertChild(index + 1, outlined);
+              else if (outlined.parent !== n.parent) n.parent.appendChild(outlined);
+            } catch (eInsert) {
+              if (outlined.parent !== n.parent) n.parent.appendChild(outlined);
+            }
+            // Deliberately NOT restoring outlined.x/y to n's own old x/y here (unlike the
+            // Illustrator path's detachAndOutline, which does, for its own AutoLayout-constraint
+            // reasons). CONFIRMED as a real, visible bug when copied blindly: outlineStroke()
+            // turns a thin stroke into a FILLED band that extends beyond the original path's own
+            // bounding box (by roughly the stroke weight, more with round joins/caps), so the
+            // outlined result's own natural bounding-box top-left is NOT the same point as n's
+            // old x/y -- forcing it there shifts the visible shape by (roughly) half the stroke
+            // weight. outlineStroke() already returns a node correctly positioned to match the
+            // original's real on-canvas appearance (that's the whole point of the operation); let
+            // it keep whatever position it naturally comes with.
+          }
+          outlined.name = n.name + "_stroke";
+          n.strokes = [];
+          if (!n.fills || n.fills.length === 0) n.visible = false;
+        }
+      }
+    } catch (eOutline) {}
+  }
 }
 
 // Walks one Figma node into a plain-JS element tree for the Affinity/IDML export path -- see
@@ -1364,19 +1591,34 @@ async function extractTextDataWA(node, scaleX, scaleY) {
 // local 0,0 origin). `fontMap` is a plain object used as a set of "family-style" keys seen
 // across the whole export (currently unused downstream but kept for parity with the source and
 // future font-manifest use).
-async function walkFrameElement(node, pageOrigin, fontMap) {
+async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
   if (!node.visible) return null;
 
-  var scaleX = 1, scaleY = 1;
+  // Custom Width (Size Mode -> Fixed, code.js's own computeFrameScale) used to be silently
+  // ignored here -- every Affinity/IDML export always came out at native Figma px regardless of
+  // what the user picked in the panel, a real confirmed bug (see CHANGELOG.md). pageScale is the
+  // SAME per-frame scale factor the Illustrator/SVG path already applies (frameScaleFactor).
+  // Folding it into scaleX/scaleY below reuses this function's own existing per-node scale
+  // handling instead of threading a second scale value through every call site separately --
+  // extractTextDataWA already multiplies fontSize/lineHeight/letterSpacing/paragraphSpacing/
+  // strokeWeightPt by whatever scaleX/scaleY it's given, so that path needs no change at all.
+  // NOTE: named pgScale, not ps -- this function already uses "ps" as a local parameter name for
+  // an individual parsed-subpath object inside the multiSubpaths .map()/.some() callbacks further
+  // down (real shadowing risk found and avoided while wiring this in: a same-named "ps" here would
+  // have silently multiplied coordinates by a subpath OBJECT instead of the scale number inside
+  // those callbacks).
+  var pgScale = (typeof pageScale === "number" && pageScale > 0) ? pageScale : 1;
+
+  var scaleX = pgScale, scaleY = pgScale;
   if ("absoluteTransform" in node) {
     var mScale = node.absoluteTransform;
-    scaleX = Math.sqrt(mScale[0][0] * mScale[0][0] + mScale[1][0] * mScale[1][0]);
-    scaleY = Math.sqrt(mScale[0][1] * mScale[0][1] + mScale[1][1] * mScale[1][1]);
+    scaleX = Math.sqrt(mScale[0][0] * mScale[0][0] + mScale[1][0] * mScale[1][0]) * pgScale;
+    scaleY = Math.sqrt(mScale[0][1] * mScale[0][1] + mScale[1][1] * mScale[1][1]) * pgScale;
   }
 
   var bounds = {
-    x: node.absoluteTransform[0][2] - pageOrigin.x,
-    y: node.absoluteTransform[1][2] - pageOrigin.y,
+    x: (node.absoluteTransform[0][2] - pageOrigin.x) * pgScale,
+    y: (node.absoluteTransform[1][2] - pageOrigin.y) * pgScale,
     w: node.width * scaleX,
     h: node.height * scaleY
   };
@@ -1386,11 +1628,19 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
   // an identity-looking rotation angle but still needs the rasterize-and-bake treatment below --
   // ported verbatim from scene-walker.ts's own confirmed real bug (a rotated banner rect landing
   // off-page with zero rotation applied when only the angle was checked).
+  // Rotation and flip are tracked SEPARATELY. A pure rotation is representable natively -- IDML's
+  // ItemTransform carries a real rotation matrix, which this exporter already relies on for text
+  // frames -- so a rotated rectangle/ellipse can stay live vector geometry instead of being baked.
+  // A mirror/flip (negative determinant) cannot be written as a cos/-sin/sin/cos matrix, so that
+  // still rasterizes. Previously both were lumped together and ANY rotated rect/ellipse became a
+  // PNG, which also meant a rotated shape's drop shadow silently lost its editability.
+  var hasFlip = false;
   var hasRotationOrFlip = false;
   if ("absoluteTransform" in node) {
     var mDet = node.absoluteTransform;
     var det = mDet[0][0] * mDet[1][1] - mDet[0][1] * mDet[1][0];
-    hasRotationOrFlip = det < 0 || Math.abs(rotation) > 0.05;
+    hasFlip = det < 0;
+    hasRotationOrFlip = hasFlip || Math.abs(rotation) > 0.05;
   }
 
   var opacity = ("opacity" in node) ? node.opacity : 1;
@@ -1405,22 +1655,78 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
     opacity: opacity,
     blendMode: blendMode,
     fills: await waExtractFills(node),
-    strokes: await waExtractStrokes(node),
+    strokes: await waExtractStrokes(node, scaleX),
+    // Figma's stroke-alignment (CENTER/INSIDE/OUTSIDE) was never read anywhere in this pipeline --
+    // IDML always defaulted to centered, silently mis-sizing/mis-positioning any shape using
+    // Figma's other two options (confirmed live: Affinity's own StrokeAlignment attribute is
+    // honored exactly, geometrically verified via a real PNG export at all three values -- this
+    // was purely a missing read on our side, not an Affinity import gap).
+    strokeAlign: ("strokeAlign" in node) ? node.strokeAlign : "CENTER",
     clipContent: ("clipsContent" in node) ? !!node.clipsContent : false,
-    cornerRadius: ("cornerRadius" in node) ? (typeof node.cornerRadius === "symbol" ? "mixed" : node.cornerRadius) : 0
+    cornerRadius: ("cornerRadius" in node) ? (typeof node.cornerRadius === "symbol" ? "mixed" : node.cornerRadius * scaleX) : 0 /* scaleX already includes pgScale */
   };
 
   var nodeHasMask = waHasMask(node);
   var hasMixedBorders = ("strokeWeight" in node && typeof node.strokeWeight === "symbol");
   var hasCornerRadius = ("cornerRadius" in node) && (node.cornerRadius !== 0 || typeof node.cornerRadius === "symbol");
 
-  if (node.type === "TEXT") {
+  // Drop/inner shadows ride along as real data and become live, editable Affinity layer effects
+  // (ui.html emits them as DropShadowSetting/InnerShadowSetting). Every other visible Figma effect
+  // has no IDML representation, so the node is baked to pixels below instead of losing the effect
+  // silently. See AFFINITY_LIVE_EFFECT_TYPES at the top of this file for the live-verified basis.
+  element.effects = extractEffectsWA(node, scaleX, scaleY);
+  var forceRasterForEffects = hasUnmappableEffectWA(node);
+
+  if (forceRasterForEffects) {
+    // Whole-node bake, exactly like the masked-group case below: let Figma's own renderer produce
+    // the correct pixels for a blur/noise/texture/glass/shader we cannot describe in IDML.
+    // absoluteRenderBounds (not absoluteBoundingBox) is deliberate -- it already includes the
+    // effect's own bleed, so a blur/glow isn't clipped at the shape's edge.
+    try {
+      rasterFallbackDebug.push({
+        name: node.name, type: node.type + " (effect with no IDML equivalent -- rasterized)",
+        vectorPathsCount: "n/a",
+        paths: (node.effects || []).filter(function (e) { return e && e.visible !== false; })
+          .map(function (e) { return String(e.type); })
+      });
+    } catch (eDbgFx) {}
+    try {
+      var pngBytesFx = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 4 } });
+      element.type = "image";
+      if (node.absoluteRenderBounds) {
+        element.bounds = {
+          x: (node.absoluteRenderBounds.x - pageOrigin.x) * pgScale,
+          y: (node.absoluteRenderBounds.y - pageOrigin.y) * pgScale,
+          w: node.absoluteRenderBounds.width * pgScale,
+          h: node.absoluteRenderBounds.height * pgScale
+        };
+      }
+      element.image = { buffer: toBase64(pngBytesFx), format: "png" };
+    } catch (eRasterFx) {
+      // Leave the element as its plain rect fallback rather than aborting the frame -- same
+      // deliberate per-node isolation as every other try/catch in this walker.
+    }
+  } else if (node.type === "TEXT") {
     element.type = "text";
     try {
       element.textData = await extractTextDataWA(node, scaleX, scaleY);
     } catch (eText) {
       element.textData = null;
     }
+  // REVERTED (2026-08-28): these three conditions briefly used `hasFlip` instead of
+  // `hasRotationOrFlip`, so a rotated rectangle/ellipse stayed live vector geometry (with its
+  // rotation carried in the IDML ItemTransform) rather than being rasterized. That part worked --
+  // rotated shapes kept editable geometry AND live drop shadows, verified at 0/+30/-25 degrees --
+  // but it also changed which nodes take the vector path through the rest of this walker, and a
+  // real 16-page deck came back with 35 of ~115 vector paths on one page missing and a decorative
+  // star pattern rendering as tangled fragments. An export taken BEFORE any of today's changes
+  // renders that same page perfectly, so this is a genuine regression, not a pre-existing fault
+  // (an earlier claim that it was pre-existing was based on a weak point-count heuristic and was
+  // wrong). The root cause of the dropped paths was not identified, so rather than ship a deck that
+  // renders incorrectly, rotated rect/ellipse go back to rasterizing exactly as they always did.
+  // Everything else from today stands. Re-enabling this needs the dropped-path cause found first;
+  // idmlRotationParts/`rot` in ui.html and idmlElementAabb are left in place (inert for shapes now,
+  // both still correct) so it can be switched back on cheaply once that is understood.
   } else if (node.type === "RECTANGLE" && !hasCornerRadius && !hasRotationOrFlip) {
     element.type = "rect";
   } else if (node.type === "ELLIPSE" && !hasRotationOrFlip) {
@@ -1434,15 +1740,28 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
     // whole port: it's what makes the "giant bbox rectangle" bug structurally impossible for real
     // vector content, instead of only working around it with the 35%-page-area skip heuristic.
     var usedNativeGeometry = false;
+    // Gather every real subpath fragment first, across ALL vectorPaths[] entries AND splitting
+    // each entry's own data on internal M/m boundaries (see splitSvgPathIntoSubpaths's comment --
+    // vectorPaths.length alone is not a reliable subpath count). allFragments.length === 1 is the
+    // genuinely-simple case (identical to what this block always handled); > 1 is the
+    // branching/multi-subpath case (handled further below); the array is empty only if
+    // vectorPaths itself is missing/empty, same as before.
+    var allFragments = [];
     if ((node.type === "VECTOR" || node.type === "LINE" || node.type === "STAR" || node.type === "POLYGON") &&
-        "vectorPaths" in node && Array.isArray(node.vectorPaths) && node.vectorPaths.length === 1) {
-      var parsed = parseSimpleSvgPath(node.vectorPaths[0].data);
+        "vectorPaths" in node && Array.isArray(node.vectorPaths)) {
+      for (var vpK = 0; vpK < node.vectorPaths.length; vpK++) {
+        var frags = splitSvgPathIntoSubpaths(node.vectorPaths[vpK].data);
+        for (var fk = 0; fk < frags.length; fk++) allFragments.push(frags[fk]);
+      }
+    }
+    if (allFragments.length === 1) {
+      var parsed = parseSimpleSvgPath(allFragments[0]);
       if (parsed) {
         var transformed = transformPathPoints(parsed.points, node.absoluteTransform).map(function(p) {
           return {
-            ax: p.ax - pageOrigin.x, ay: p.ay - pageOrigin.y,
-            lx: p.lx - pageOrigin.x, ly: p.ly - pageOrigin.y,
-            rx: p.rx - pageOrigin.x, ry: p.ry - pageOrigin.y
+            ax: (p.ax - pageOrigin.x) * pgScale, ay: (p.ay - pageOrigin.y) * pgScale,
+            lx: (p.lx - pageOrigin.x) * pgScale, ly: (p.ly - pageOrigin.y) * pgScale,
+            rx: (p.rx - pageOrigin.x) * pgScale, ry: (p.ry - pageOrigin.y) * pgScale
           };
         });
         element.type = "vectorpath";
@@ -1470,16 +1789,90 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
         }
       }
     }
+    // Real, confirmed case (not the "compound path" limitation this was first assumed to be): a
+    // vector layer whose real Figma topology BRANCHES -- e.g. two or more line segments sharing an
+    // endpoint, grouped as one vector layer (a diagram's depth lines is the most common real
+    // case). CORRECTED (2026-08-28): originally gated on node.vectorPaths.length > 1, but a real
+    // diagnostic capture showed Figma can report vectorPaths.length === 1 with THREE disconnected
+    // "M" moves INSIDE that one string -- so this now runs off allFragments (computed above via
+    // splitSvgPathIntoSubpaths, which splits on internal M/m boundaries regardless of array
+    // length), which is what actually reflects real subpath count. Every individual fragment is
+    // still a plain straight/curved line parseSimpleSvgPath already understands fine on its own.
+    // Tried forcing it into ONE compound IDML path first (multiple <PathPointArray> under one
+    // <GeometryPathType>) -- confirmed via a live Affinity round-trip that this does NOT keep the
+    // subpaths independent: Affinity draws a real (visually wrong) connecting line between them.
+    // The correct fix is multiple separate vector-path elements (same fill/stroke/style), which
+    // stay fully real/editable vector geometry instead of falling back to a raster PNG. Still
+    // falls back to PNG below if ANY fragment contains a command parseSimpleSvgPath can't handle
+    // (arcs, etc) -- never guess on a partial parse.
+    if (!usedNativeGeometry && allFragments.length > 1) {
+      var multiParsed = [];
+      var multiOk = true;
+      for (var vpI = 0; vpI < allFragments.length; vpI++) {
+        var parsedSub = parseSimpleSvgPath(allFragments[vpI]);
+        if (!parsedSub) { multiOk = false; break; }
+        multiParsed.push(parsedSub);
+      }
+      // SAFETY GUARD, added after a real diagnostic capture showed this branch also matching
+      // outlined-stroke results (e.g. "Vector 3_stroke", from this session's own new Outline
+      // Strokes feature): outlineStroke() turns a stroke into a FILLED band, which for anything
+      // but a dead-straight line is a compound shape -- an outer boundary plus an inner boundary
+      // describing the hollow middle, both CLOSED. Splitting that into independent filled items
+      // (this branch's whole point) would render each boundary as its OWN solid filled shape --
+      // the hole disappears and it looks like a solid blob instead of a proper stroke band. Only
+      // safe when there's no real fill AND every fragment is open (genuinely disconnected open
+      // lines, like the original "Vector 4" branching-diagram case this was built for) -- anything
+      // else falls through to the PNG rasterization below, which renders it correctly.
+      if (multiOk && multiParsed.length > 0) {
+        var hasRealFillForMulti = Array.isArray(element.fills) && element.fills.some(function(f) {
+          return f && (f.opacity == null || f.opacity > 0);
+        });
+        var anyClosedFragment = multiParsed.some(function(ps) { return ps.closed; });
+        if (!hasRealFillForMulti && !anyClosedFragment) {
+          var multiSubpaths = multiParsed.map(function(ps) {
+            var t = transformPathPoints(ps.points, node.absoluteTransform).map(function(p) {
+              return {
+                ax: (p.ax - pageOrigin.x) * pgScale, ay: (p.ay - pageOrigin.y) * pgScale,
+                lx: (p.lx - pageOrigin.x) * pgScale, ly: (p.ly - pageOrigin.y) * pgScale,
+                rx: (p.rx - pageOrigin.x) * pgScale, ry: (p.ry - pageOrigin.y) * pgScale
+              };
+            });
+            return { points: t, closed: ps.closed };
+          });
+          element.type = "vectorpath";
+          // Deliberately separate from the single-subpath `vectorGeometry.points/closed` shape
+          // (kept 100% unchanged above) rather than unifying the two -- ui.html's walkElementToItem
+          // checks multiSubpaths first and emits one real vector-path item per subpath; every
+          // existing single-subpath consumer is untouched. Per-vertex arrowhead caps are not
+          // attempted here (ambiguous across independent subpaths) -- a known, narrow, documented
+          // gap for this specific branching case only.
+          element.vectorGeometry = { multiSubpaths: multiSubpaths };
+          usedNativeGeometry = true;
+        }
+      }
+    }
     if (!usedNativeGeometry) {
+      // Diagnostic only (see rasterFallbackDebug, top of file): records exactly why native vector
+      // geometry wasn't used for this node -- vectorPaths.length and each subpath's raw data --
+      // so a real "why did this become a PNG" report can be answered from the export itself
+      // instead of guessing blind. Never allowed to affect the actual export.
+      try {
+        rasterFallbackDebug.push({
+          name: node.name, type: node.type,
+          vectorPathsCount: "vectorPaths.length=" + (Array.isArray(node.vectorPaths) ? node.vectorPaths.length : "n/a") +
+            ", real subpath fragments=" + allFragments.length,
+          paths: allFragments.map(function(f) { return String(f).slice(0, 300); })
+        });
+      } catch (eDebugCollect) {}
       try {
         var pngBytes = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 4 } });
         element.type = "image";
         if (node.absoluteRenderBounds) {
           element.bounds = {
-            x: node.absoluteRenderBounds.x - pageOrigin.x,
-            y: node.absoluteRenderBounds.y - pageOrigin.y,
-            w: node.absoluteRenderBounds.width,
-            h: node.absoluteRenderBounds.height
+            x: (node.absoluteRenderBounds.x - pageOrigin.x) * pgScale,
+            y: (node.absoluteRenderBounds.y - pageOrigin.y) * pgScale,
+            w: node.absoluteRenderBounds.width * pgScale,
+            h: node.absoluteRenderBounds.height * pgScale
           };
         }
         element.image = { buffer: toBase64(pngBytes), format: "png" };
@@ -1502,15 +1895,16 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
       // Figma's "use as mask" clipping precisely -- flatten the WHOLE container to a rasterized
       // PNG instead (adapted from the source's PDF-flatten fallback), same "let Figma's own
       // renderer bake the correct pixels" technique used for the vector fallback above.
+      try { rasterFallbackDebug.push({ name: node.name, type: node.type + " (masked group, flattened whole container)", vectorPathsCount: "n/a", paths: [] }); } catch (eDebugCollect2) {}
       try {
         var pngBytesM = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 4 } });
         element.type = "image";
         if (node.absoluteRenderBounds) {
           element.bounds = {
-            x: node.absoluteRenderBounds.x - pageOrigin.x,
-            y: node.absoluteRenderBounds.y - pageOrigin.y,
-            w: node.absoluteRenderBounds.width,
-            h: node.absoluteRenderBounds.height
+            x: (node.absoluteRenderBounds.x - pageOrigin.x) * pgScale,
+            y: (node.absoluteRenderBounds.y - pageOrigin.y) * pgScale,
+            w: node.absoluteRenderBounds.width * pgScale,
+            h: node.absoluteRenderBounds.height * pgScale
           };
         }
         element.image = { buffer: toBase64(pngBytesM), format: "png" };
@@ -1526,7 +1920,7 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
         var child = childrenNodes[ci2];
         if (isGuideOrMarkerNodeWA(child.name)) continue;
         var childEl = null;
-        try { childEl = await walkFrameElement(child, pageOrigin, fontMap); }
+        try { childEl = await walkFrameElement(child, pageOrigin, fontMap, pgScale); }
         catch (eChild) { childEl = null; }
         if (childEl) childrenElements.push(childEl);
       }
@@ -1542,7 +1936,7 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
   // true gradient anyway (flat-fill simplification above), so nothing further is lost, and this
   // plugin's OWN separate resizeImageToNative1to1/makeDpiPinPng fix (ui.html) still applies as a
   // second layer of defense for any real photographic image that can't avoid this the same way.
-  var hasImageFillWA = element.type !== "vectorpath" && waHasImageOrGradientFill(node);
+  var hasImageFillWA = element.type !== "vectorpath" && !forceRasterForEffects && waHasImageOrGradientFill(node);
   var hasRealImagePaint = waHasRealImagePaint(node);
   var isThinFrameForImageBug = Math.min(bounds.w, bounds.h) < 15;
   if (hasImageFillWA && !hasRealImagePaint && isThinFrameForImageBug &&
@@ -1557,10 +1951,10 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
       element.type = "image";
       if (node.absoluteRenderBounds) {
         element.bounds = {
-          x: node.absoluteRenderBounds.x - pageOrigin.x,
-          y: node.absoluteRenderBounds.y - pageOrigin.y,
-          w: node.absoluteRenderBounds.width,
-          h: node.absoluteRenderBounds.height
+          x: (node.absoluteRenderBounds.x - pageOrigin.x) * pgScale,
+          y: (node.absoluteRenderBounds.y - pageOrigin.y) * pgScale,
+          w: node.absoluteRenderBounds.width * pgScale,
+          h: node.absoluteRenderBounds.height * pgScale
         };
       }
       element.image = { buffer: toBase64(pngBytes2), format: "png" };
@@ -1585,6 +1979,11 @@ async function walkFrameElement(node, pageOrigin, fontMap) {
       }
     } catch (eFallback2) {}
   }
+
+  // Any element that ended up as a raster (an unsupported effect above, a masked group, an image
+  // fill, or a vector the parser couldn't handle) already has its shadows baked into those pixels
+  // by Figma's own renderer -- emitting them AGAIN as live IDML effects would visibly double them.
+  if (element.type === "image") element.effects = [];
 
   return element;
 }
@@ -1692,11 +2091,18 @@ async function processNode(node, frameIndex, config) {
     exportNode = detachAndOutline(exportNode);
   }
 
+  // Outline Text (Illustrator only -- the checkbox is hidden for Affinity, and ui.html forces the
+  // flag false for that target anyway). Figma's own exporter turns every glyph into true vector
+  // outlines here, counters included, which is exactly what the "deliver it as-is, no editing
+  // needed" case wants. It is deliberately OFF by default and mutually exclusive in spirit with the
+  // rest of this pipeline: the JSX step reconstructs real, editable Illustrator TextFrames from
+  // Figma's text metadata (mergeTextFrames), and that only works against live <text> elements --
+  // an outlined SVG has none, so ticking this trades editable text for locked vector artwork.
   var svgBytes = await exportNode.exportAsync({
-    format: "SVG", 
-    svgOutlineText: !!config.outlineText, 
-    svgIdAttribute: true, 
-    svgSimplifyStroke: false, 
+    format: "SVG",
+    svgOutlineText: !!config.outlineText,
+    svgIdAttribute: true,
+    svgSimplifyStroke: false,
   });
   
   var svgString = bytesToString(svgBytes);
@@ -1932,6 +2338,7 @@ figma.ui.onmessage = async function(msg) {
     return;
   }
   if (msg.type === "export-selected") {
+    rasterFallbackDebug = [];
     var nodes = figma.currentPage.selection.filter(function(n) {
       return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
     });
@@ -2095,24 +2502,48 @@ figma.ui.onmessage = async function(msg) {
           // frame. Illustrator/JSX mode (the `else` branch) is completely untouched.
           if (msg.exportTarget === "affinity") {
             var elementTree = null;
+            // Outline Strokes (2026-08-28): explicitly requested for Affinity too, for the "just
+            // want it as-is, no editing needed" case -- walkFrameElement normally reads the REAL
+            // selected node directly (no clone, unlike processNode above), so outlining must run
+            // on a disposable clone first, exactly like the Illustrator path already does with its
+            // own tempPage, or this would permanently destroy the user's real strokes.
+            var walkTarget = node;
+            var outlineClone = null;
+            if (msg.outlineStrokes) {
+              try {
+                outlineClone = node.clone();
+                tempPage.appendChild(outlineClone);
+                outlineClone.x = node.x;
+                outlineClone.y = node.y;
+                outlineNodeTreeForAffinity(outlineClone, { outlineStrokes: true });
+                walkTarget = outlineClone;
+              } catch (eOutlineClone) {
+                walkTarget = node; // Never let outlining failure block the export -- fall back to the real node.
+              }
+            }
             try {
-              var pageOrigin = { x: node.absoluteTransform[0][2], y: node.absoluteTransform[1][2] };
-              elementTree = await walkFrameElement(node, pageOrigin, affinityFontMap);
+              var pageOrigin = { x: walkTarget.absoluteTransform[0][2], y: walkTarget.absoluteTransform[1][2] };
+              elementTree = await walkFrameElement(walkTarget, pageOrigin, affinityFontMap, frameScaleFactor);
             } catch (eWalk) {
               elementTree = null;
             }
+            if (outlineClone) { try { outlineClone.remove(); } catch (eRemoveClone) {} }
+            // frameW/frameH scaled by the SAME frameScaleFactor Custom Width already computes
+            // (previously left raw here -- see this block's own real Affinity Custom-Width bug,
+            // CHANGELOG.md) so the IDML page size (buildIdmlPackage's widthPt/heightPt, ui.html)
+            // matches what walkFrameElement above just built its geometry at.
             figma.ui.postMessage({
               type: "frame-data", index: i,
               safeId: safeId,
-              frameW: Math.round(node.width),
-              frameH: Math.round(node.height),
+              frameW: Math.round(node.width * frameScaleFactor),
+              frameH: Math.round(node.height * frameScaleFactor),
               elementTree: elementTree,
               scaleFactor: frameScaleFactor
             });
           } else {
             var processed = await processNode(node, i, {
-              outlineText: msg.outlineText,
               outlineStrokes: msg.outlineStrokes,
+              outlineText: msg.outlineText,
               stripHidden: msg.stripHidden,
               imageDpi: msg.imageDpi,
               frameScaleFactor: frameScaleFactor,
@@ -2172,7 +2603,8 @@ figma.ui.onmessage = async function(msg) {
         fontManifest: fontManifest,
         hasMissingFonts: missingFonts.length > 0,
         frameCount: nodes.length,
-        dpiSummary: dpiSummary
+        dpiSummary: dpiSummary,
+        rasterFallbackDebug: rasterFallbackDebug
       });
     } catch(err) {
       figma.ui.postMessage({type:"error",message:"Export failed: "+err.message});

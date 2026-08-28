@@ -21,9 +21,12 @@ was deliberately deferred (see that doc for why a naive resample wouldn't help).
 **A second, independent export path now exists: native Affinity `.idml`.** Alongside the SVG+JSX/
 Illustrator pipeline above, `ui.html` also builds `Figma-Export.idml` directly — real editable text,
 named colour swatches, character styles, and linked images, opened straight in Affinity with no
-Illustrator step. It has its own bundled `AFFINITY_README.txt` and an experimental
-`Affinity_Arrange_Artboards_EXPERIMENTAL.js` for converting the multi-page Layout doc it produces
-into floating per-frame artboards. This session took its **text fidelity from "looks close" to
+Illustrator step. It has its own bundled `AFFINITY_README.txt`. The plugin's job ends at that
+`.idml` file — a fully editable, multi-page Layout document — by deliberate scope decision; a
+floating-per-frame-artboards companion script was built, tested, and then removed entirely
+(Affinity's scripting API has no swatch/character-style API at all, so a script-driven copy into a
+fresh document could never carry those NAMED references over — only the plain colour/font/size on
+each object, which was judged not worth the extra step and confusion). This session took its **text fidelity from "looks close" to
 verified-correct against a real 54-page client deck**: leading, RGB/CMYK document colour mode, blank-
 line sizing, a bare-CR-misread-as-line-break bug, and (finally) line arrowheads were all found and
 fixed — see the CHANGELOG's `[Unreleased]` entry for the full root-cause writeups. Verification

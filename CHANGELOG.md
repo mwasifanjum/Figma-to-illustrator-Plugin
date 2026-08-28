@@ -12,9 +12,10 @@ one: a native `.idml` (Figma-Export.idml) built directly in `ui.html` and opened
 (File → Open) — genuinely editable text, real named colour swatches, real character styles, and
 linked (not embedded) images, with no Illustrator step in between. Ported from a sibling project's
 scene-walker and progressively hardened against several real 54-page client-deck exports this
-session. Bundled `AFFINITY_README.txt` and an experimental `Affinity_Arrange_Artboards_EXPERIMENTAL.js`
-(floating-artboard conversion, since Affinity's Artboard tool refuses to work inside a multi-page
-Layout document) ship in every export ZIP alongside it.
+session. Bundled `AFFINITY_README.txt` ships in every export ZIP alongside it. Scope is deliberately
+fixed at the `.idml` file itself — a fully editable, multi-page Layout document with real named
+swatches and character styles intact; the plugin's job ends there (see `### Removed` below for why a
+floating-artboards companion script was tried and then dropped).
 
 ### Fixed
 - **Leading (line-height) silently ignored on every text run, document-wide**: IDML's `Leading` is a
@@ -98,15 +99,79 @@ Layout document) ship in every export ZIP alongside it.
   full 16-page export (`doc.dpi`, `TextFrameInterface.storyToDomainTransform`/`textRenderScale` read
   back via the Affinity scripting API) showed the inflation is cosmetic on real documents: Affinity's
   own `textRenderScale` is exactly the reciprocal of the inflation (`0.24` = `72/300`) and cancels it
-  out automatically, so text renders at its correct size with no extra step. The script stays bundled
-  as a harmless one-click fallback, but is no longer described as required, and the "run this first"
-  language is removed from the README and the export-complete toast.
+  out automatically, so text renders at its correct size with no extra step.
+- **FURTHER CORRECTION**: the entry above still shipped `Affinity_Reset_DPI.js` as a "harmless
+  fallback" out of caution. With the underlying inflation confirmed cosmetic on every real case seen,
+  it has no real job left to do — removed entirely (script text and ZIP bundling both deleted) rather
+  than ship a confusing "what is this for" file in every export.
+- **Named Character Styles were inert — visible in Affinity's Character Styles panel, but applying
+  one to text did nothing**: styles were written as bare `<CharacterStyle Self="..." Name="..." />`
+  shells with zero baked formatting, on the assumption (ported from a different, unrelated regression
+  involving the ROOT `NormalParagraphStyle`) that baking properties onto any style was unsafe. Every
+  run already carries its own full local formatting directly on `CharacterStyleRange`, which is why
+  text still looked correct on import — but the named style itself had nothing behind it. Confirmed
+  live with a two-run probe: a run with ONLY the style applied rendered the style's own values
+  exactly; a second run with local overrides on top still rendered the local values, proving local
+  overrides win exactly as real IDML semantics dictate — so baking `FontStyle`/`PointSize`/
+  `Tracking`/`AppliedFont`/`Leading` onto the style definition is safe and doesn't change how any
+  existing export renders, it only makes the named style itself usable. `FillColor` is deliberately
+  not baked (not part of this style's dedupe signature, so the same style can back runs of different
+  colors).
+- **A vector layer with branching topology (line segments sharing an endpoint, grouped as one Figma
+  vector layer) always rasterized to a PNG**, even though every individual segment was a plain line
+  `parseSimpleSvgPath` already understood fine. First fix gated this on `vectorPaths.length > 1` —
+  **CORRECTED** after a real diagnostic capture (see the new debug file, Added below) showed Figma
+  can report `vectorPaths.length === 1` with THREE disconnected "M" moves INSIDE that one data
+  string (the real reported case: `M 308.5 0 L 308.5 115.5 L 142 282 M 142 282 L 142 150.5 M 142 282
+  L 0 282 L 0 150.5`) — array length was never the right signal. Now every `vectorPaths[i].data` is
+  split on internal M/m boundaries first (`splitSvgPathIntoSubpaths`), so real subpath count no
+  longer depends on array length at all. Tried folding subpaths into one compound IDML path first;
+  confirmed live that Affinity does NOT keep multiple `<PathPointArray>` blocks independent — it
+  draws a real, visibly wrong connecting line between them. Fixed by emitting one separate real
+  vector-path item per subpath instead — reproduced the reported shape exactly in a live render,
+  matching the original Figma layer pixel-for-pixel. Guarded to only apply when there's no real fill
+  and every fragment is open — a FILLED compound shape with a closed inner+outer boundary (e.g. an
+  outlined stroke's own hollow band, or a letter with a counter like "o"/"a") would render as a solid
+  blob if split the same way, so that case correctly still rasterizes instead.
+- **Outline Strokes (Affinity), new this cycle: outlined result landed in the wrong position.**
+  Copied the Illustrator path's own `detachAndOutline` positioning step verbatim (`outlined.x =
+  n's old x`), which turned out to be wrong for this case: `outlineStroke()` turns a thin stroke into
+  a FILLED band that extends beyond the original path's own bounding box (by roughly the stroke
+  weight) — forcing the OLD bounding-box position onto the NEW, larger shape shifts it by that same
+  amount. Fixed by leaving whatever position `outlineStroke()` naturally returns untouched (it
+  already keeps the visual result in place, which is the whole point of the operation).
+- **Outline Strokes (Affinity) was outlining the CropMarks/TrimBox print-registration layers on
+  every single frame**, producing an unwanted, effectively-blank rasterized PNG per frame (plus,
+  since the outlining pass recurses into children, one per CropMarks tick-mark sub-vector too — the
+  real cause of "many redundant layers"). Root cause: these layers are supposed to be skipped
+  entirely (`isGuideOrMarkerNodeWA`, matched by exact name) by the normal walk, but outlining renames
+  the result (`"TrimBox" → "TrimBox_stroke"`), which broke that name match — confirmed directly via
+  the new diagnostic file showing `"TrimBox_stroke"` in the raster-fallback list, then confirmed via
+  Figma's own node data that `TrimBox`/`CropMarks` exist identically on every page. Fixed by skipping
+  guide/marker nodes at the very start of the outlining pass, before touching them at all.
+
+- **Shape stroke alignment (`strokeAlign`) never read, IDML always centered the stroke**: Figma's
+  CENTER/INSIDE/OUTSIDE stroke-alignment setting was never captured anywhere in this pipeline, so
+  every shape imported with IDML's default centered stroke regardless of what Figma actually used —
+  visibly wrong size/position for any shape using Inside or Outside. Now reads `node.strokeAlign` and
+  emits IDML's `StrokeAlignment="InsideAlignment"|"OutsideAlignment"` (omitted for the default Center
+  case). Confirmed live: built a probe with all three values, read Affinity's own
+  `LineStyleDescriptor.strokeAlignment` back via the scripting API (round-tripped exactly), then
+  independently verified against a real PNG export's pixel edges — Inside/Outside/Center all land
+  precisely on Figma's real geometry, not an approximation.
+- **Text stroke ("outline text") completely dropped**: Figma's text-level stroke (a colored border
+  around every glyph — a single node-wide setting, not per-run) was never read by `extractTextDataWA`
+  and never emitted anywhere in the IDML text-building code, so any text using this Figma feature
+  imported with no outline at all. Now captured once per text node and emitted as
+  `StrokeColor`/`StrokeWeight` on `CharacterStyleRange`. Confirmed live: a probe run with both fill
+  and stroke rendered exactly as expected in Affinity, not silently ignored.
 
 ### Added
 - Real native vector geometry for single-subpath `VECTOR`/`LINE`/`STAR`/`POLYGON` nodes — full cubic/
   quadratic bezier control-point data parsed from Figma's own SVG path data
-  (`parseSimpleSvgPath`/`transformPathPoints`, `code.js`), not an approximated bounding box. Falls
-  back to a rasterized PNG only for compound (multi-subpath) paths this parser can't fully represent.
+  (`parseSimpleSvgPath`/`transformPathPoints`, `code.js`), not an approximated bounding box. A
+  branching multi-subpath layer (see Fixed above) now emits one real vector item per subpath; only a
+  subpath containing a command the parser can't handle (arcs, etc.) still falls back to a raster PNG.
 - Text-case baking (`UPPER`/`LOWER`/`TITLE`), underline/strikethrough runs, per-paragraph
   `SpaceAfter` from Figma's real "Paragraph spacing", and `FirstBaselineOffset` (Figma's Vertical
   Trim, Standard vs. Cap-height) all now round-trip into IDML.
@@ -114,10 +179,323 @@ Layout document) ship in every export ZIP alongside it.
   hug-width/naturally-wrapping text) — mitigates, but cannot fully eliminate, wrap-point differences
   caused by IDML referencing fonts by name only (Affinity resolves e.g. "Inter" to whatever cut it has
   installed, which can measure subtly differently than Figma's own render).
+- **Outline Strokes, now for Affinity too**: previously Illustrator-only (the checkbox was visible
+  but silently did nothing when exporting to Affinity — since fixed by hiding it for that target,
+  then superseded by this). For "just want it as-delivered, no editing needed" cases, checking it
+  now converts strokes to static vector geometry on a disposable clone before the Affinity walk
+  (`outlineNodeTreeForAffinity`, `code.js`) — never on the user's real node, using the same
+  `outlineStroke()` the Illustrator path already relies on.
+- **Outline Text — tried for Affinity, then removed.** Implemented via `figma.flatten()` on a
+  disposable clone (`outlineStroke()` on a TextNode is confirmed unreliable per real developer
+  reports; `flatten()` is documented and reliable). Live-tested whether Affinity's IDML importer
+  could represent a shape with a real hole — built a probe (an outer square with an inner square cut
+  out, the same shape a letter like "O" needs) and confirmed it does NOT: multiple point-arrays get
+  concatenated into one self-intersecting shape instead of kept as independent contours, producing a
+  visible diagonal distortion artifact through the shape rather than a clean hole. Any letter with a
+  counter ("o", "a", "e", "g", ...) would render wrong, not just fall back to a PNG — removed the
+  option entirely rather than ship something that looks broken. A real, not-yet-built improvement
+  was identified: splitting text per-character before flattening, so only the individual hole-
+  bearing letters rasterize (everything else comes through as real vector) — bigger effort, deferred
+  since the current whole-block PNG fallback covers the immediate need.
+- **Raster-fallback diagnostic file**: `Affinity_Debug_RasterFallbacks.txt`, bundled only when at
+  least one element fell back to a PNG, lists each one's name, `vectorPaths.length`, and every
+  subpath's raw path data — so a real "why did this become a PNG" report can be answered directly
+  from the export instead of guessing blind.
+- **Per-target accent color**: the panel's blue accent (progress bar, focus rings, active tab,
+  Export button, step numbers, links) now switches with the selected export target — Illustrator's
+  official product orange (`#FF9A00`) for that target, and Affinity's real icon lime (`#A7F175`,
+  sampled directly from the app icon's own dominant background pixel, not eyeballed) for that one.
+  Text sitting ON the accent background (the active tab, the Export button, step numbers) uses a
+  near-black `--accent-text` instead of white — confirmed via real WCAG contrast math that white
+  text was never actually legible against either bright accent (orange ~2.9:1, lime ~1.4:1, both
+  well under the ~4.5:1 normal-text minimum), where near-black clears >6:1 on both. Text using the
+  accent as its OWN color against the regular dark panel background (`.how-to-link`, `.dpi-locate`)
+  is unaffected (both cleared >7:1 there, no change needed). Hover states use a `brightness()`
+  filter instead of a second hardcoded hex per accent, so they stay correct for whichever color is
+  active without needing a third variable.
+- **Follow-up sweep, two spots initially missed**: the `<select>` dropdown's own focus-state arrow
+  icon was still hardcoded blue -- it's a baked SVG `background-image` data-URI, which can't read
+  `var(--accent)` directly (an external SVG image resource doesn't inherit CSS custom properties or
+  `currentColor` from its host element, a real CSS limitation, not an oversight). Fixed by
+  regenerating that data-URI in JS with the real per-target color baked into its stroke
+  (`buildSelectArrowDataUri`), stored in its own `--select-arrow-accent` custom property (a custom
+  property CAN hold a whole `url(...)` value). Also added `accent-color: var(--accent)` to the
+  checkboxes, which had been rendering with the browser's own default tick color the whole time
+  (never actually pinned to the old blue, but visually read as "the same blue" as everything else).
+
+### Fixed — Outline Strokes corrupted Affinity exports (2026-08-28)
+**Root cause of the broken-pattern regression, isolated by the user** against two otherwise-identical
+exports of the same deck, which is what finally pinned it after several wrong guesses on my side:
+
+| Outline Strokes | band vector paths | blank rasters | real rasters | result |
+|---|---|---|---|---|
+| **OFF** (`17.zip`) | **117** | 31 | 4 | renders correctly |
+| **ON** (`16.zip`) | 91 | 0 | 35 | pattern visibly fragmented |
+
+`outlineStroke()` converts a stroke-only shape into a **filled compound band** — an outer contour
+plus an inner one — and Affinity's IDML importer cannot represent a shape with a real hole. That is
+the exact limitation already proven when Outline Text was removed (a probe donut imported with a
+spurious diagonal artefact instead of a clean hole). So each outlined star degrades, 26 paths are
+lost, and the masked-group flattens begin baking content that then double-draws against whatever
+vector art survived.
+
+It also buys nothing on this target: IDML carries real strokes natively
+(`StrokeColor`/`StrokeWeight`/`StrokeAlignment`, all verified working earlier), so an Affinity export
+is already "as delivered" without outlining. Outline Strokes is therefore now **Illustrator-only**,
+hidden on the Affinity tab exactly like Outline Text, and — importantly, since it is checked ON by
+default — forced `false` for Affinity in the export message regardless of the checkbox's retained
+state, so a default export is correct rather than relying on the hidden control. Fully available for
+Illustrator, where the SVG round-trip genuinely benefits. This reverses an earlier request to enable
+it for Affinity; the evidence above is why.
+
+### Reverted after a real-export bisection (2026-08-28)
+A decorative pattern lost 35 of its 126 vector paths on a real deck page, rendering as broken
+fragments. Bisecting the same page across successive exports of the same file located the change
+precisely — band vector paths went **126** (13:33, known good) → **126** (18:05, still good) →
+**91** (18:24) → **91** (18:30), while the image count stayed flat at 35 throughout. Flat images
+plus vanished paths means those 35 paths were being pushed down the raster path, coming back as
+fully transparent PNGs, and then disappearing entirely. Three changes were reverted to return
+geometry, clipping and rasterization decisions to that known-good baseline:
+- **Native rotated rectangles/ellipses** — worked in isolation (verified at 0°/+30°/−25°) but changed
+  which nodes take the vector path through the rest of the walker.
+- **Rotation-aware clip AABB** (`idmlElementAabb`) — a genuine correctness fix for rotated clipping
+  frames, but another difference from the baseline while a real content loss was unexplained.
+- **Dropping fully-transparent rasters** — proven cosmetic and *not* the cause: the known-good 13:33
+  export contains the very same 31 blank PNGs and renders perfectly. Now counted, not dropped.
+- **The shadow spread and duplicate-shadow rasterization rules** — the two changes the bisection
+  actually landed on. Both diagnoses remain correct (Affinity has no shadow-expansion term; IDML has
+  a single shadow slot per kind), but forcing those nodes to rasterize is what deleted the artwork.
+  A shadow that maps imperfectly is a far better outcome than a pattern with a third of its paths
+  missing.
+
+Everything else from the day stands: Drop/Inner shadows still import as real editable Affinity
+effects, blur/noise/texture/glass still rasterize, and all the Custom Width, unit-conversion and
+panel work is untouched. The open question gating re-enablement of any of the above is why
+`exportAsync` returns a fully transparent PNG for these particular nodes — until that is answered,
+routing anything extra down the raster path risks silently deleting content.
+
+### Fixed (follow-up)
+- **Rotated shapes could vanish entirely inside a clipping frame — regression from the rotation
+  work.** Reported as "the pattern got messed up": a full-width banner disappeared from a real
+  export, leaving the outline artwork that sat on top of it stranded on the page background. Root
+  cause: making rotated rectangles/ellipses native (rather than rasterizing them) means
+  `element.bounds` now holds the shape's own LOCAL size positioned at its rotated origin — correct
+  for drawing, since `renderShape` emits the matching rotation matrix beside it, but **not** an
+  axis-aligned box. The clip-content tests are axis-aligned and were being handed it directly. For
+  the real banner — a 192×1920 rectangle rotated 90° — that reads as `{x:1920, y:888, w:192,
+  h:1920}`, i.e. x 1920..2112 on a 1920-wide page: entirely outside it, so `idmlRectFullyOutside`
+  culled the shape and it silently disappeared. Previously rotated shapes rasterized and took their
+  bounds from `absoluteRenderBounds` (a genuine AABB), which is why this only appeared once they
+  went native. Fixed with `idmlElementAabb`, which rotates the four local corners to get the real
+  footprint (x 0..1920, y 888..1080 for that banner — exactly where it draws) and is used for clip
+  decisions only; placement still uses `bounds` + the rotation matrix, and an unrotated element
+  returns its bounds unchanged so nothing else moves. Confirmed by reproducing the drop against the
+  real banner's geometry (emitted with `clipsContent:false`, dropped with `true`) and then verifying
+  all three cases — rotated+clipped, rotated+unclipped, unrotated+clipped — emit correctly.
+  Diagnosis note: the first two hypotheses (the blank-raster skip, then the spread rule) were both
+  wrong and were ruled out against the exported files before the real cause was found.
+- **Changing the Custom Width unit silently changed the output size.** The number was left untouched,
+  so switching inch → cm turned "11 inch" into "11 cm" — a completely different physical width than
+  the one on screen a moment earlier, with nothing to signal it. The value now converts so the
+  physical width stays put: 11 in ↔ 27.94 cm ↔ 279.4 mm, round-tripping back to exactly 11. The
+  points-per-unit table deliberately mirrors `computeTargetWidthPoints` in `code.js` digit for digit
+  (including its slightly truncated mm figure) rather than using tidier constants, so the size shown
+  in the panel is always the size actually written out. Multiplier can't take part in that conversion
+  at all, since it's a ratio rather than a length: switching **to** it now resets to **1.0** (identity
+  scale — previously an unrelated width like 11 rode along and became an 11× blow-up), and switching
+  **away** from it falls back to the panel's own 11in default expressed in the new unit rather than
+  reusing the bare multiplier as a length. The input's `step`/`min` also follow the unit (1 for mm,
+  0.1 elsewhere), so the spinner moves in sensible increments. Applies to both export targets.
+  Verified live across every transition, including a user-typed value (5 cm → 50 mm → 1.97 in) and a
+  full inch→cm→mm→inch round trip. Displayed values are rounded to the unit's useful precision
+  (2 dp, 1 dp for mm), so a converted number can differ from the original by well under a tenth of a
+  point — a consequence of showing human-readable figures, not a conversion error.
+- **Three effect bugs found by testing a real Figma file in Affinity, all fixed.** Diagnosed by
+  reading the user's actually-imported document back through Affinity's scripting API rather than
+  from the screenshots alone:
+  1. **A shadow with a real spread is now rasterized, because Affinity genuinely cannot reproduce
+     one.** Two wrong attempts preceded this, both corrected by rendering rather than reasoning.
+     The original conversion was `spread / radius * 100`, which isn't a percentage of anything real:
+     on a live layer (blur 34.9, spread 79) it computed 226%, clamped to 100, and imported with
+     `intensity: 1` and its radius still at 34.9. The second attempt decomposed Figma's "expand by
+     `spread`, then blur by `radius`" onto IDML's `Size = radius + spread` /
+     `Spread = spread / (radius + spread)` — arithmetically sound, and it did import as
+     `radius 113.9pt, intensity 0.69`, but it still looked wrong. A live intensity sweep (0 / 50 /
+     100 at fixed radius, rendered and compared) showed why: Affinity's shadow has **no expansion
+     term at all** — `intensity` only trades blur for solidity *within* the same radius, and does so
+     strongly non-linearly, with 50% still reading as almost entirely soft and only ~100% going
+     solid, by which point the shape has rounded off. Figma's large solid core with a soft rim is
+     therefore not expressible as any (size, intensity) pair, so such shadows are baked to pixels
+     instead of shipping one that doesn't match. A spread too small to perceive (≤10% of the
+     shadow's total reach) still maps live, and a negative spread — which only contracts — does too,
+     so ordinary shadows (the overwhelming majority, at spread 0) keep full editability.
+  2. **Two shadows of the same kind on one layer silently lost one.** IDML gives an object exactly
+     one `DropShadowSetting` slot and one `InnerShadowSetting` slot; emitting two of the same
+     element meant the extra was dropped — confirmed on a real ellipse that had two Figma drop
+     shadows and imported carrying only one. Stacked shadows are a deliberate design choice, so a
+     missing layer is a wrong picture rather than a smaller one: such a node is now rasterized
+     whole, preserving what Figma actually showed. One drop + one inner still map live (different
+     slots), and a hidden duplicate doesn't occupy a slot.
+  3. **A rotated rectangle/ellipse always rasterized, taking its editable shadow with it.** Rotation
+     and mirror/flip were lumped into one `hasRotationOrFlip` check, so anything matching became a
+     PNG. Tracking them separately made a pure rotation representable natively (IDML's
+     `ItemTransform` carries a real rotation matrix, as this exporter already relied on for text
+     frames), and that worked in isolation — verified live at 0° / +30° / −25°, all importing as
+     vector `ShapeNode`s with correct angles and intact `OuterShadow` effects. **However it has been
+     REVERTED**: on a real 16-page deck it changed which nodes take the vector path through the rest
+     of the walker, and one page came back with 35 of ~115 vector paths missing and a decorative star
+     pattern rendering as tangled fragments. An export taken before any of the day's changes renders
+     that same page perfectly, confirming a genuine regression (an earlier claim that the artefact
+     was pre-existing rested on a weak point-count heuristic and was wrong). The cause of the dropped
+     paths was not identified, so rotated rect/ellipse rasterize again exactly as before rather than
+     ship a deck that renders incorrectly. `idmlRotationParts`/`rot` and `idmlElementAabb` are left
+     in place — inert for shapes now, both still correct — so this can be switched back on cheaply
+     once the dropped-path cause is understood.
+
+  The same live readback also confirmed two cases previously flagged as untested: effects on **text
+  frames** (`FrameTextNode`) and on **groups** (`GroupNode`) both arrive as real editable effects.
+- **Dropdowns replaced with a custom control — the open menu's hovered row was still system blue.**
+  `option:checked` correctly took the accent, but the *hovered* row stayed the OS blue no matter
+  what the CSS said: Chromium draws the open `<select>` as a native popup that ignores
+  `option:hover` entirely, and `accent-color` doesn't reach it either (confirmed in a real Figma
+  plugin window, not assumed). The only fix is to stop using that popup, so the native `<select>`
+  is now kept in the DOM as the single source of truth — hidden, but still authoritative — with a
+  styled trigger and menu drawn over it. Nothing else in the file needed changing: every `.value`
+  read, `selectedIndex`, and `change` listener behaves exactly as before, because a real `change`
+  event is dispatched on each pick. The two states are now deliberately distinct and both
+  accent-derived: the current value is the solid accent with near-black text, and hover /
+  keyboard-focus is a soft ~22% accent wash carrying white text (regenerated per target from the
+  active accent, so it can never fall back to blue). Keyboard support included (arrows, Enter,
+  Escape, outside-click). Verified live in both targets: hover reads `rgba(255,154,0,0.22)` on
+  Illustrator and `rgba(167,241,117,0.22)` on Affinity, with no blue anywhere in the open menu.
+- **"How to Use" showed the Illustrator workflow on the Affinity tab.** The panel was static
+  Illustrator markup regardless of target, so Affinity users were told to open a `.svg` and run
+  `.jsx` scripts their export doesn't even contain. Both the title and the steps are now per-target;
+  Affinity gets its own (Export → keep `.idml` and `Links/` together → `File > Open` → what you get
+  → what rasterizes and where to check it). The legend below the options is per-target for the same
+  reason: it still claimed "Effects rasterized to PNG", which is no longer true now that Drop/Inner
+  shadows arrive as live editable effects. Its "Vectors & shapes" dot was also a leftover hardcoded
+  `#4a9eff` that the earlier accent sweep missed (it sits on a `.dot`, not an interactive control)
+  and now follows the accent; the green/amber/red dots stay fixed, since those are semantic
+  pass/warn/fail colours in the DPI scan rather than brand accents.
+- **Outline Text restored for Illustrator, hidden for Affinity.** It had been removed outright,
+  which was too broad — the Affinity finding (Affinity's IDML importer can't represent a shape with
+  a real hole, so every countered letter imported visibly distorted) never applied to Illustrator,
+  where it's a genuine native capability: Figma's own `exportAsync` `svgOutlineText` flag produces
+  true vector glyphs with correct counters. The checkbox is back, unchecked by default, visible only
+  on the Illustrator tab, and `ui.html` forces the flag false for Affinity regardless of the box's
+  retained state so switching tabs with it ticked can't quietly send it to the target that renders
+  it wrong. Note it is a real trade: the JSX step rebuilds editable Illustrator TextFrames from live
+  `<text>` elements, which an outlined SVG no longer has — ticking this swaps editable text for
+  locked vector artwork, by choice.
+- **Grid Configuration (Frames per Row / Gap Spacing) was dead UI for Affinity**: spotted by a real
+  user while re-checking this session's removal work. The panel stayed visible and its values were
+  still sent regardless of export target, but the Affinity/IDML path never consumed them — the
+  shared `gridCoords` loop in `code.js` computes an x/y grid position per frame, but the Affinity
+  branch's `frame-data` message only ever carried `frameW`/`frameH`/`elementTree`/`scaleFactor`, and
+  even the chunk-splitting those two fields can trigger doesn't fragment the IDML output (frames
+  accumulate into one global array and get built into a single `.idml` regardless, one page per
+  frame). Real, used values for Illustrator's own grid canvas layout — not touched there. Now
+  hidden (`#gridConfigGroup`) whenever the Affinity tab is active, shown again for Illustrator.
+- **Custom Width sizing silently did nothing for Affinity exports — real bug, now fixed.** Spotted
+  by a real user asking to verify document sizing. `computeFrameScale` (code.js) already computes
+  the right per-frame scale factor from Size Mode/Custom Width (inch/cm/mm/multiplier), and the
+  Illustrator/SVG path already applies it — but `walkFrameElement`, which builds the ENTIRE
+  Affinity/IDML element tree, never received it at all: every position, size, corner radius, stroke
+  weight, and vector-path point came out at native Figma px regardless of what was selected, so
+  "Actual Size" (the default, scale factor 1) looked correct by coincidence while any real Custom
+  Width setting was silently ignored. Fixed by threading the scale factor through as a new
+  `pageScale` parameter, folded into the function's own existing per-node `scaleX`/`scaleY` (which
+  `extractTextDataWA` already multiplies fontSize/lineHeight/letterSpacing/paragraphSpacing/
+  strokeWeightPt by, so text needed no separate change), plus the frame's own `frameW`/`frameH`
+  now pre-scaled at the same source before being sent to the IDML page-size builder. Caught and
+  fixed a real variable-shadowing bug while wiring this in: the new scale variable was first named
+  `ps`, which collided with a pre-existing local parameter of the same name inside the
+  branching-vector-topology `.map()`/`.some()` callbacks (multi-subpath handling) — would have
+  silently multiplied coordinates by a subpath *object* instead of the scale number in that one
+  code path. Renamed to `pageScale`/`pgScale` throughout to remove the ambiguity. Verified three
+  ways: (1) called the real, patched `walkFrameElement` directly against mock Figma nodes — a plain
+  rect, a FRAME with a nested child (confirming the scale threads through recursion), and the exact
+  branching-vector case that had the shadowing bug — all produced exactly the expected scaled
+  coordinates; (2) fed matching pre-scaled data through the real, unmodified `buildIdmlPackage` to
+  produce a real `.idml`, and inspected the raw XML (`GeometricBounds`, `ItemTransform`) directly;
+  (3) loaded that `.idml` into a live Affinity instance and read back the actual page size, and the
+  placed rectangle's real position and size via script introspection — all matched the intended
+  scaled values exactly (e.g. a 0.5x scale on an 800×600 native frame containing a rect at native
+  (100,100,200,150) produced a real 400×300pt page with the rect at exactly (50,50), sized 100×75pt).
+
+- **Figma effects were silently LOST on every Affinity export — now real, editable layer effects.**
+  `walkFrameElement` never read `node.effects` at any point, so a rectangle, ellipse or text layer
+  carrying a drop shadow exported completely flat, with no shadow and no warning. Effects only
+  survived by accident, when a node happened to rasterize for some unrelated reason (image fill,
+  mask, unparseable vector) and Figma's own PNG render baked them in — which is why the same shadow
+  could appear on one layer and vanish on the next. A source comment asserting *"IDML has no
+  shadow/blur equivalent"* turned out to be wrong for shadows, and that assumption is what kept this
+  hidden. Established the real behaviour by building probe IDML packages carrying every InDesign
+  effect type, importing them into a running Affinity, and reading each node's
+  `layerEffectsInterface` back: `DropShadowSetting` → a real `OuterShadowLayerEffect`,
+  `InnerShadowSetting` → a real `InnerShadowLayerEffect`, `OuterGlowSetting`/`InnerGlowSetting`/
+  `BevelAndEmbossSetting` likewise — while `SatinSetting`, `FeatherSetting` (3 mode variants),
+  `DirectionalFeatherSetting` and `GradientFeatherSetting` all imported with **zero** effects
+  attached, silently discarded. Figma's Drop shadow and Inner shadow are now emitted as live
+  `DropShadowSetting`/`InnerShadowSetting` inside the `<TransparencySetting>` block the exporter
+  already wrote, fully editable in Affinity's FX panel. Attribute semantics were measured, not
+  assumed: `Size` → radius (exact 1:1 in points), `Distance` + `Angle` → offset (**`XOffset`/
+  `YOffset` are ignored entirely by the importer** — emitting only that pair does nothing),
+  `Opacity` 0–100 → 0–1, `Spread` → `intensity`. The angle rule was derived from a live sweep of
+  0/45/90/180/270 — InDesign's `Angle` is the direction the *light* comes from, so with Figma's
+  y-axis pointing down it is `((atan2(dy, −dx) × 180/π) + 360) mod 360`; Affinity re-expresses it
+  internally as `(180 − Angle) mod 360` and applies that itself, so it must not be pre-converted.
+  One real trap found and handled: `EffectColor` is honoured **only if the referenced swatch already
+  exists in `Graphic.xml`** — a dangling reference is silently swapped for black with no error
+  (a red shadow came back pure black until a real red swatch existed), so every effect colour is now
+  routed through the same `registerColor` registry fills and strokes use. Effects scale correctly
+  with Custom Width, since they ride on the walker's existing `scaleX`/`scaleY`.
+- **Every other Figma effect now rasterizes instead of disappearing.** Layer blur (including
+  Progressive), Background blur, Noise, Texture, Glass and Shader have no representation in the
+  interchange format at all — feather is an edge fade, not a content blur, so it is the wrong target
+  even though it is the only "soften" primitive available (and Affinity discards it regardless). Any
+  layer carrying one of these is now baked to a 4x PNG by Figma's own renderer, placed via
+  `absoluteRenderBounds` so a blur or glow's bleed isn't clipped at the shape's edge. Invisible
+  effects are correctly ignored, and a rasterized element has its live-effect list cleared so a
+  shadow that is already baked into the pixels is never *also* emitted as a live effect and drawn
+  twice. Each rasterized layer is listed with its effect types in
+  `Affinity_Debug_RasterFallbacks.txt`. Verified end-to-end through the real patched code: a frame
+  with drop-shadow / inner-shadow / blur / noise children produced two live effects with exactly the
+  intended colour, radius, offset, angle and opacity (including a genuinely red shadow) and two
+  correctly rasterized images, confirmed both by reading the imported document back through
+  Affinity's scripting API and by rendering the spread.
+- **Illustrator's export path is unchanged and still rasterizes every effect** — deliberately. Its
+  only route to live effects would be `pageItem.applyEffect()` from the companion JSX script, whose
+  XML format is undocumented and community-reverse-engineered, and which could not be executed or
+  verified here. Figma's own SVG shadow export is separately long-broken (it emits `feBlend` rather
+  than `feDropShadow`, and Illustrator shows no shadow at all), so rasterizing remains the correct
+  behaviour there until the JSX route can be tested against a real Illustrator install.
+
+### Removed
+- **Floating-artboards companion script, removed entirely (scope decision).** Built, iterated, and
+  fixed across several real bugs this session (`Affinity_Arrange_Artboards_EXPERIMENTAL.js`'s grid
+  settings being ignored; its `createArtboardRetry` x/y never actually being applied to the created
+  rectangle; its mid-flow `app.alert()` being application-modal and leaving the user stuck with no
+  way to follow its own instructions) — but on reflection, the plugin's actual job is the `.idml`
+  file itself: a fully editable, multi-page Layout document with real named colour swatches and real
+  named character styles already intact. Converting that into floating per-frame artboards would
+  always have meant a copy/paste into a fresh document, and Affinity's scripting SDK has no
+  swatch/palette or character/paragraph-style API at all, in either direction (confirmed directly
+  against the SDK) — so that fresh document could never come out with the NAMED references
+  populated no matter how the script was written, only the plain color/font/size on each object.
+  Rather than ship a convenience feature with a permanent, unfixable asterisk on it, removed it
+  completely: the script itself (`Affinity_Arrange_Artboards.js`), the export-time code that baked
+  real page dimensions/grid settings into it and bundled it into the ZIP, and the
+  "Optional: floating artboards" section of `AFFINITY_README.txt`. Anyone who wants floating
+  artboards can still select-all/copy/paste into a new document and arrange them by hand in
+  Affinity's own UI — just not as a plugin-provided script. `CONTEXT.md` updated to match.
 
 ### Known limitations
 - Font-substitution wrap-point divergence for naturally-wrapping paragraphs can still shift a word to
   the line above/below versus Figma's own render, since Affinity resolves fonts by name only.
+- A subpath containing an SVG arc (or any command outside `M/L/H/V/C/S/Q/T/Z`) still rasterizes —
+  only the branching-multi-subpath case (parseable subpaths, disconnected topology) was fixed.
 
 ## [2.10.0] - 2026-08-09
 
