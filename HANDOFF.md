@@ -1,0 +1,146 @@
+# Project Handoff & Technical Status
+
+## 🔄 Session Handoff — 2026-08-29
+
+**Start here if you're picking this project up fresh.** The section below this one
+("Project Handoff & Technical Status") is a **historical** investigation record for one specific
+text-positioning bug from an earlier session — it is not current status. For current status, read
+[CONTEXT.md](CONTEXT.md) (project state, completed work, lessons learned) and
+[CHANGELOG.md](CHANGELOG.md) (dated entries, most recent first) before touching code. This section
+is just the "what happened last, what's still open" pointer.
+
+### Where things stand
+- **Current version: v3.1.0.** Plugin was renamed from "Figma to Illustrator" to
+  **"Figma to Illustrator / Affinity"** this cycle (`manifest.json`'s `"id"` deliberately unchanged —
+  don't touch it, it's what preserves existing installs and the Community listing identity).
+- Two independent export paths ship in every ZIP: the original SVG+JSX/Illustrator pipeline, and a
+  native `.idml` for direct Affinity import. Both are considered fidelity-verified against real
+  client decks as of the commits below — see `[Unreleased]` and `[3.1.0]` in CHANGELOG.md for the
+  full root-cause writeups.
+- Local `master` is **105 commits ahead of `origin/master`**, unpushed. This is a pre-existing,
+  apparently deliberate local-only workflow — don't push without asking.
+
+### Most recent commits (newest first)
+```
+6b7c9da Update docs: v3.1.0 rebrand changelog + manifest icon limitation
+63a4bbc Rebrand to Figma to Illustrator / Affinity, v3.1.0; trim Affinity readme
+6e72d85 Affinity: export Figma LINE nodes as real geometry, not PNGs
+b7e7e00 Affinity: real editable shadows, fix Outline Strokes corrupting artwork
+```
+
+### Open / unverified — needs a real Illustrator or Affinity round-trip
+1. **Outline Text → swatch color fix is unverified.** Symptom: with "Outline Text" checked at export,
+   Illustrator applied a custom/unnamed color instead of the real Figma-named swatch after running
+   the JSX. Hypothesis: outlined glyphs are plain vector fills nested deeper than the
+   `buildTagSearchName` ancestor walk's old 5-level cap could reach; walk widened to 15 levels in
+   `ui.html`'s JSX block (commit `63a4bbc`). **Not confirmed against live Illustrator** — instead, a
+   diagnostic was added: `applyNamedStylesToAll` now returns an unnamed-vector-color count + up to 8
+   samples, surfaced in the JSX's closing "Done!" alert. **Next step: export a deck with Outline Text
+   on, run the JSX, and read that alert.** If `Unnamed vector colors: 0`, the fix worked — close it
+   out. If still >0, the samples list tells you which layer/id is losing its tag; the bug is probably
+   further upstream (the tag never reaching the SVG in the first place — check `applyAllTags` in
+   `code.js`), not the ancestor-walk depth.
+2. **Font-substitution wrap-point divergence (Affinity path)** — IDML references fonts by name only,
+   so Affinity's installed cut of e.g. "Inter" can measure subtly differently than Figma's, causing
+   rare wrap differences. Documented as a known limitation in CONTEXT.md, not yet solved.
+
+### Known limitation (don't re-attempt)
+Figma's plugin manifest has **no `"icon"` field** for regular plugins — adding one throws
+`Manifest has unexpected extra property: icon`. The icon shown in Figma's Plugins & widgets
+search/listing panel for a local/dev plugin is auto-generated from the plugin's `id` and cannot be
+customized from `manifest.json`; only Community publishing offers a real custom-icon upload. Full
+detail in the `figma-manifest-no-custom-icon` memory file and CONTEXT.md.
+
+### Housekeeping worth doing (not urgent, flagging so it isn't lost)
+- Several files referenced by CONTEXT.md/CHANGELOG.md as if they're settled project docs are
+  **untracked in git** (`git status` shows them as `??`): `docs/image_dpi_preflight.md`,
+  `docs/vertical_align_workflow.md`, `docs/multi_segment_text_corruption_fix.md`,
+  `docs/affinity_export_feasibility_and_plan.md`, `docs/pending_test_checklist_2026-08-09.md`, and
+  this very file (`HANDOFF.md`) — all have real, non-empty content, just never `git add`ed. Worth a
+  cleanup commit once someone confirms none of them are stale/superseded.
+- `Export_to_Illustrator_Figma_Plugin_v2.10.0_BACKUP/` — an untracked full backup folder from before
+  the v3.1.0 rebrand. Safe to delete once v3.1.0 is confirmed working, or leave as a rollback point —
+  hasn't been asked about yet.
+- A stale worktree was noted in an earlier session at `.claude/worktrees/agent-a63e375c9e23b4692`
+  (commit `ec92c4a`, "Plugin Name Changed", not on master) — never resolved. Worth checking whether it
+  contains work that overlaps with the v3.1.0 rename done here, or whether it's now fully superseded
+  and safe to discard.
+
+---
+
+> **STATUS: RESOLVED.** Every root cause and fix logged below shipped and is still in effect — this
+> document is kept as the original historical investigation record. For the current, consolidated
+> state of the text pipeline (including several fixes made *after* this document was written —
+> multi-segment corruption, artboard mis-assignment on grid layouts, variable fonts, multi-color
+> text, performance), start at
+> [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) instead.
+
+## 📌 Project Overview
+**Plugin Name:** Figma-to-Illustrator Plugin (`Export_to_Illustrator_Figma_Plugin/figma-plugin`)
+
+### Architecture
+1. **`code.js` (Figma Plugin Core):** Extracts frames, shapes, vectors, multi-colored text attributes, font metrics, alignment (`meta.a`), area vs point text flags (`meta.pt`), and exact local coordinates (`meta.x`, `meta.y`, `meta.w`, `meta.h`). Embeds metadata into node names (`f0_TID_...`) and bakes global JSON metadata (`BAKED_FIGMA_META`).
+2. **`ui.html` (Figma Plugin UI & JSX Generator):**
+   - Exports Figma frames to SVG using JSZip.
+   - Generates an Illustrator ExtendScript JSX file: `create-artboards-and-merge-text.jsx`.
+3. **`create-artboards-and-merge-text.jsx` (Illustrator Automation Script):**
+   - Runs inside Adobe Illustrator.
+   - Creates artboards corresponding to Figma frames.
+   - Merges fragmented SVG text nodes (`<tspan>` items imported by Illustrator as individual `PointText` items) into unified `AreaText` or `PointText` frames.
+   - Restores exact fonts, font sizes, line heights, letter spacing, colors, and justification.
+
+---
+
+## 🎯 Primary Bug Being Addressed
+**Issue Description:** Text position drifting, misplacement, and overset text (red `+` box hiding lines) for non-left-aligned text (`CENTER` and `RIGHT` paragraph justification) after running the generated JSX script in Adobe Illustrator.
+
+---
+
+## 🧠 Root Causes Discovered
+
+### 1. Illustrator SVG Import Behavior for Text
+- Figma exports multi-line text into SVG as `<text>` containing multiple `<tspan>` tags.
+- Illustrator's SVG importer converts each `<tspan>` into a **separate `PointText` frame**.
+- These `PointText` frames are added in **bottom-to-top z-order** (meaning `tfList[0]` in the script array is visually the *bottom line* of the paragraph).
+- In SVG, each `<tspan>` has an explicit `x` coordinate calculated by Figma to visually align that specific line. However, inside Illustrator, the imported `PointText` frames are set to `LEFT` alignment by default.
+
+### 2. The Overset Text Bug ("Target Audience" missing line 2)
+- **Root Cause:** In `mergeTextFrames`, the script calculated `vMinX`, `vMaxX`, `vMinY`, `vMaxY` (the paragraph bounding box) *after* merging line content into `tfList[0]` and deleting `tfList[1..N]`.
+- Because `tfList[1..N]` were already deleted, `geometricBounds` only measured `tfList[0]` (a single line). The resulting `AreaText` box height was calculated for 1 line only, causing all multi-line text to become overset (hidden under a red `+` port).
+- **Status:** **FIXED.** `vMinX/vMaxY` calculation was moved *before* the merge/deletion loop in `ui.html`.
+
+### 3. Horizontal Drifting & Text Teleportation
+- **Root Cause A (False Anchor Calculation):** Re-calculating `boxLeft` using `anchorPointX = actualLeft + (actualWidth / 2)` based on `tfList[0]`'s `geometricBounds`. Since `tfList[0]` is just one left-aligned `<tspan>` fragment whose left edge was arbitrarily offset by Figma's SVG generator, using its `actualLeft` calculated a wrong anchor point (e.g. center calculated at `699px` instead of `960px`), shifting centered text horizontally by ~250px.
+- **Root Cause B (Teleportation across Artboards):** Using Figma's `meta.x` and `meta.y` directly without activating the correct Artboard. In Illustrator ExtendScript, setting `areaFrame.left = meta.x` when `app.coordinateSystem = CoordinateSystem.ARTBOARDCOORDINATESYSTEM` evaluates `meta.x` relative to the **currently active artboard**. Because Artboard 3 was the active artboard after `doc.artboards.add()`, `meta.x = 206` for an object on Artboard 1 caused it to be drawn on Artboard 3 (teleporting all text onto the last artboard).
+- **Status:** **FIXED.** Added `activateArtboardForObject(item)` helper in `ui.html`. It converts `item.left` to global document space (`DOCUMENTCOORDINATESYSTEM`), matches it against `artboardRect` to find its true parent artboard, and calls `doc.artboards.setActiveArtboardIndex(a)`. Once the correct Artboard is active, `meta.x` and `-meta.y` map 1:1 to the Artboard!
+
+### 4. UTF-8 Character Encoding Scrambling
+- **Root Cause:** JSZip generated `create-artboards-and-merge-text.jsx` as raw UTF-8 without a Byte Order Mark (BOM). Illustrator's ExtendScript engine defaults to reading `.jsx` files using the operating system's ANSI codepage (Windows-1252), causing smart quotes (`“O”`) to be read as `â€œOâ€`. This scrambled word lengths, broke line wrap math, and corrupted text.
+- **Status:** **FIXED.** Prepended `\uFEFF` (UTF-8 BOM) to `jsxContent` before writing to `zip.file(...)`.
+
+---
+
+## 🚫 Failed Approaches & What NOT To Do
+
+1. ❌ **Do NOT rely on `pointFrame.geometricBounds` of merged SVG fragments to calculate center/right anchor points.** SVG `<tspan>` left edges are pre-offset by Figma's exporter, making `geometricBounds` misleading for multi-line centered text.
+2. ❌ **Do NOT move `AreaText` into a transformed `GroupItem` before setting `.left` and `.top`.** Illustrator double-applies transformations on nested items. Always set `.left` and `.top` AFTER moving or recalculate relative to the active Artboard.
+3. ❌ **Do NOT run `doc.artboards.add()` without tracking active artboard indexes.** `doc.artboards.add()` automatically sets the newest artboard as active, breaking any subsequent artboard-relative coordinate assignments.
+4. ❌ **Do NOT save `.jsx` files without a UTF-8 BOM (`\uFEFF`).** ExtendScript will misread multi-byte characters and smart quotes as multi-character ANSI strings, distorting text width and breaking line wrapping.
+
+---
+
+## 📁 Key File Locations
+- `Export_to_Illustrator_Figma_Plugin/figma-plugin/ui.html`: Contains all JSX script generator templates, string replacements, and metadata mapping.
+- `Export_to_Illustrator_Figma_Plugin/figma-plugin/code.js`: Figma backend node extractor and metadata tagger.
+- `Test_Export/2/figma_to_ai_log.txt`: Illustrator execution log file generated by the JSX script.
+
+---
+
+## 🧪 Next Steps for Testing & Verification
+1. Export a new ZIP package using the updated Figma plugin.
+2. Unzip and run `create-artboards-and-merge-text.jsx` in Adobe Illustrator.
+3. Verify:
+   - Are `CENTER` and `RIGHT` aligned texts positioned accurately without horizontal drift?
+   - Is multi-line text (like "Target Audience") fully visible without red overset `+` ports?
+   - Are texts staying on their respective Artboards (no teleporting)?
+   - Are smart quotes (`“ ”`) rendering correctly without `â€œ` artifacts?
