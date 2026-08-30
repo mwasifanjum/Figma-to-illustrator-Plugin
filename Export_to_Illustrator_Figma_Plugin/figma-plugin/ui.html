@@ -3905,9 +3905,7 @@ function main() {
     if (_colorDiag && _colorDiag.unnamedVectorColorCount > 0) {
         summaryMsg += "\n\nUnnamed vector colors: " + _colorDiag.unnamedVectorColorCount +
             " (fell back to a hex/CMYK-named swatch instead of a Figma style name -- expected for" +
-            "\nintentionally unstyled shapes; if this is unexpectedly high with Outline Text on," +
-            "\nplease share this list):" +
-            "\n  " + _colorDiag.unnamedVectorColorSamples.join("\n  ");
+            "\nintentionally unstyled shapes)";
     }
 
     if (hasMEFrames) {
@@ -5429,10 +5427,25 @@ function applyNamedStylesToAll(doc) {
     // of an anonymous hex/CMYK string. Colors with no style attached (or __MULTICOLOR__ per-char
     // reads, where a single node name can't carry a per-character tag) fall back to the previous
     // value-based identifier -- which still correctly de-dupes identical unnamed colors.
-    function recordColorMapping(obj, prop, tagSourceName, tagPrefix, isVectorDiag) {
+    function recordColorMapping(obj, prop, tagSourceName, tagPrefix, isVectorDiag, fallbackColor) {
         try {
             var rawCol = obj[prop];
-            if (!rawCol || rawCol.typename === "NoColor") return;
+            var styleTagName = (tagSourceName && tagPrefix) ? extractName(tagSourceName, tagPrefix) : null;
+            // A CompoundPathItem's own fillColor reads null/NoColor on fresh SVG import even though it
+            // renders with a real fill -- the fill lives on the compound's sub-paths. fallbackColor
+            // (read from sub-path 0 by the caller) supplies the real colour for that case, so the
+            // multi-colour title's per-run glyphs can still be value-recorded and redirected onto
+            // their named swatches (e.g. #F0C71C -> "Lemon Yellow", #124A45 -> "Color 4").
+            if (!rawCol || rawCol.typename === "NoColor") {
+                if (!fallbackColor || fallbackColor.typename === "NoColor") {
+                    if (styleTagName) {
+                        var _styleId0 = "STYLE:" + styleTagName;
+                        colorAssignments.push({ obj: obj, prop: prop, id: _styleId0 });
+                    }
+                    return;
+                }
+                rawCol = fallbackColor;
+            }
 
             var virtualCol = rawCol;
             // Only covert if the target file is supposed to be CMYK
@@ -5449,7 +5462,6 @@ function applyNamedStylesToAll(doc) {
             var valueId = getColorIdentifier(virtualCol);
             if (!valueId) return;
 
-            var styleTagName = (tagSourceName && tagPrefix) ? extractName(tagSourceName, tagPrefix) : null;
             var id = styleTagName ? ("STYLE:" + styleTagName) : ("VALUE:" + valueId);
 
             if (!styleTagName && isVectorDiag) {
@@ -5467,6 +5479,10 @@ function applyNamedStylesToAll(doc) {
         } catch(e) {}
     }
 
+    // Resolve a colour for a named-style id when the item's own fillColor is unreadable (outlined
+    // text glyph quirk). Look up the currently-collected STYLE: entry built from a matching shape
+    // (e.g. "f0_Rectangle 2__SWATCH_Color_4") first; else scan collected VALUE entries for any whose
+    // displayName/name matches -- those carry the numeric colour we need to create the swatch.
     // A __SWATCH_/__STROKE_ tag can legitimately land on an ANCESTOR group instead of the leaf
     // item -- confirmed via a real export: when the color belongs to a Figma FRAME (a common
     // pattern for Auto Layout "chip"/card backgrounds), Figma's SVG exporter puts the fill on an
@@ -5496,16 +5512,28 @@ function applyNamedStylesToAll(doc) {
         // LINE, then per-GLYPH compound-path groups inside the tagged text-layer group, so the
         // tag can be 2-3 levels further up than a shape's ever is, and Illustrator's SVG importer
         // may insert its own extra wrapper groups on top of that for complex glyph geometry.
-        // Widening costs nothing (more search depth only ever finds MORE valid matches, never a
-        // wrong one -- __SWATCH_/__STROKE_/__STYLE_ are namespaced tag strings, not arbitrary
-        // text, so a false-positive match this way is not a real risk) and is the leading
-        // suspect for outlined text importing with an unnamed/custom color instead of its real
-        // named swatch -- unverified without a live Illustrator round-trip (see the unmatched-
-        // color count added to the summary alert below, which will confirm whether this was it).
+        // Widening costs nothing (more search depth only ever finds MORE valid matches -- __SWATCH_/
+        // __STROKE_/__STYLE_ are namespaced tag strings, not arbitrary text).
+        // SAFETY (2026-08-29, real regression): the walk MUST stop at the first ancestor that is a
+        // real per-export Figma content node (its name carries a TID_ id). A nameless multi-colour
+        // title glyph ("<Compound Path>" with an empty ExtendScript name) otherwise keeps climbing
+        // past its own text-layer group ("f0 TID 982 4656 Subtitle", which has NO swatch) all the
+        // way to the frame's background tag (f0 13 Page 13 SWATCH White) and wrongly inherits White.
+        // The color of a multi-run text layer lives on its glyph sub-paths, not an ancestor, so it
+        // must only inherit a tag from within the SAME text-layer group -- never a frame-level one.
         while (p && depth < 15) {
             try {
                 var pname = p.name || "";
-                if (pname) out += "__ANC__" + pname;
+                if (pname) {
+                    // Stop at any real Figma content/frame boundary. Illustrator mangles the SVG
+                    // underscores into spaces ("TID_982" -> "TID 982", "Footer__SYMBOL__" -> "Footer
+                    // SYMBOL"), so match the STABLE substrings, not the separators. Covers: text
+                    // layers (TID), symbol groups (SYMBOL), frames/artboards (FRAME), and Illustrator
+                    // clip wrappers (Clip). Without this a nameless clip-rect glyph climbs to the
+                    // frame's own background tag and wrongly inherits its swatch (white box).
+                    if (/TID|SYMBOL|FRAME|Clip/.test(pname)) break;
+                    out += "__ANC__" + pname;
+                }
                 p = p.parent;
             } catch(e) { break; }
             depth++;
@@ -5521,7 +5549,46 @@ function applyNamedStylesToAll(doc) {
         var itemNameForTag = buildTagSearchName(item);
 
         if (tn === "PathItem" || tn === "CompoundPathItem") {
-            try { if (item.filled) recordColorMapping(item, "fillColor", itemNameForTag, "__SWATCH_", true); } catch(e) {}
+            // Fill must NOT be gated on item.filled. For CompoundPathItem (outlined text glyphs)
+            // ExtendScript's `.filled` is unreliable and commonly reads false even though the glyph
+            // has a real visible fill (confirmed live: every outlined text glyph imports with a
+            // correct fill but a raw RGB value, never swatch-bound, while equivalent PathItem shapes
+            // bind correctly -- the ONLY difference is that compound paths were skipped by this
+            // `filled` gate). recordColorMapping() itself returns early on NoColor and runs in a
+            // try/catch, so attempting it for a genuinely hollow item is harmless. This is what ties
+            // outlined text fills to their named swatches.
+            //
+            // CRITICAL: `.filled` must be forced TRUE *before* recordColorMapping reads fillColor.
+            // On a CompoundPathItem where `.filled` reads false, Illustrator also returns NoColor
+            // from `fillColor` -- so the read inside recordColorMapping returns early (NoColor) and
+            // NO assignment is recorded at all, which is exactly the "swatch bind check found 0
+            // compound paths" symptom. Forcing `.filled = true` first makes `fillColor` return the
+            // real colour so it can be recorded and bound.
+            //
+            // SAFETY (real regression): forcing `filled = true` must ONLY apply to genuine outlined
+            // TEXT glyphs. The SVG clip-path rect (logo) ALSO imports as a CompoundPathItem, and
+            // forcing `filled = true` on it gives it a default white fill -- the "white box behind
+            // the logo" bug. A text glyph's name always carries the TID_ / "TID " marker (set by
+            // prepareNamesSync); the clip rect never does. Gate on that.
+            var _isTextGlyph = false;
+            try { _isTextGlyph = /(^|__)TID_|TID /.test(itemNameForTag); } catch(eTG) {}
+            if (tn === "CompoundPathItem" && _isTextGlyph) {
+                try { item.filled = true; } catch(eFill) {}
+            }
+            // For a CompoundPathItem the fill lives on its sub-paths, not the wrapper. Read sub-path
+            // 0's fillColor so the (null) wrapper fillColor can be back-filled and the glyph recorded
+            // with its real colour -- this is what lets the multi-colour title's per-run glyphs get
+            // redirected onto their named swatches instead of staying as bare raw values.
+            var _cpFallbackFill = null;
+            if (tn === "CompoundPathItem") {
+                try {
+                    if (item.pathItems && item.pathItems[0]) {
+                        var _spfc = item.pathItems[0].fillColor;
+                        if (_spfc && _spfc.typename !== "NoColor") _cpFallbackFill = _spfc;
+                    }
+                } catch(eSpFb) {}
+            }
+            try { recordColorMapping(item, "fillColor", itemNameForTag, "__SWATCH_", true, _cpFallbackFill); } catch(e) {}
             try { if (item.stroked) recordColorMapping(item, "strokeColor", itemNameForTag, "__STROKE_", true); } catch(e) {}
         } else if (tn === "TextFrame") {
             textItems.push(item);
@@ -5596,6 +5663,36 @@ function applyNamedStylesToAll(doc) {
         }
     }
 
+    // The namedValueIndex is built from STYLE entries that have a colour. Outlined text glyphs
+    // recorded STYLE: assignments WITHOUT a colour (their fillColor reads null on import), so they
+    // are absent from namedValueIndex and their swatch would never be created. Resolve those
+    // colourless STYLE: entries from an existing document swatch of the same name (the matching
+    // shape already created it), so their swatch exists and Pass 3 can bind it.
+    (function () {
+        try {
+            for (var _rId in uniqueColors) {
+                if (_rId.indexOf("STYLE:") === 0) {
+                    var _rEnt = uniqueColors[_rId];
+                    if (_rEnt && !_rEnt.color) {
+                        var _rName = _rEnt.displayName || _rId.substring(6);
+                        var _rSpot = null;
+                        try { _rSpot = doc.spots.getByName(_rName); } catch(eRS) {}
+                        if (!_rSpot) { try { _rSpot = doc.swatches.getByName(_rName); } catch(eRS2) {} }
+                        if (_rSpot) {
+                            var _rc = null;
+                            try { _rc = _rSpot.color; } catch(eRC) {}
+                            if (_rc) {
+                                _rEnt.color = cloneProperColor(_rc);
+                                var _rVal = getColorIdentifier(_rEnt.color);
+                                if (_rVal && !namedValueIndex[_rVal]) namedValueIndex[_rVal] = _rId;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch(eR) {}
+    })();
+
     var swatchMap = {};
     var swatchColorCache = {}; // resolvedId -> actual Swatch.color, so a redirect never creates twice
     for (var id in uniqueColors) {
@@ -5648,10 +5745,35 @@ function applyNamedStylesToAll(doc) {
             var assignment = colorAssignments[a];
             var swatch = swatchMap[assignment.id];
             if (swatch) {
-                 assignment.obj[assignment.prop] = swatch;
+                // A CompoundPathItem (an outlined text glyph) silently refuses a SpotColor
+                // assignment when its `.filled` reads false (confirmed live: every outlined glyph
+                // kept a raw RGB fill while equivalent PathItem shapes bound correctly). Setting
+                // `.filled = true` first makes the assignment take, tying the glyph to its named
+                // swatch. Harmless for already-filled items.
+                try { assignment.obj.filled = true; } catch(eFilled) {}
+                // On a CompoundPathItem the wrapper's `fillColor` is property-only: it reads back as
+                // a SpotColor (the diagnostic confirmed) but Illustrator still renders the fill from
+                // the compound's sub-paths, so the appearance stays raw RGB. Set the fill on every
+                // sub-path too, which is what actually drives the rendered swatch on outlined text.
+                if (assignment.obj.typename === "CompoundPathItem") {
+                    try {
+                        var _subPaths = assignment.obj.pathItems;
+                        if (_subPaths) {
+                            for (var _sp = 0; _sp < _subPaths.length; _sp++) {
+                                try { _subPaths[_sp].filled = true; } catch(eSpF) {}
+                                try { _subPaths[_sp][assignment.prop] = swatch; } catch(eSp) {}
+                            }
+                        }
+                    } catch(eSub) {}
+                }
+                assignment.obj[assignment.prop] = swatch;
             }
         } catch(e) {}
     }
+
+    // (Clipping-mask white-box fix lives at the SOURCE in code.js: stripClipPathFills() removes the
+    // fill Figma puts on <clipPath> rects, so a clip mask imports fill-less and never renders a
+    // stray white box. No JSX-side clipping-mask detection is needed.)
 
     // Pass 4: Typography and Text Formatting
 
@@ -6155,8 +6277,19 @@ function rgbToCmykColor(rgb) {
 }
 
 function extractName(fullName, prefix) {
-    if (!fullName || fullName.indexOf(prefix) === -1) return null;
-    var parts = fullName.split(prefix);
+    if (!fullName) return null;
+    // Illustrator's SVG importer converts underscores in some item names into spaces (confirmed
+    // live: an id of "f0_TID_982_4655__Website__SWATCH_White" imports with the name
+    // "f0 TID 982 4655  Website  SWATCH White" for non-symbol text, while symbol/nested glyphs keep
+    // the underscores). A strict 1:1 space->underscore round-trips that back to the exact original
+    // SVG id -- preserving the "__TAG_" boundaries (each "_" became exactly one " ") -- so both
+    // encodings parse identically here. Runs MUST NOT be collapsed to a single "_" in between, or
+    // the "__" separator is lost and the tag reads as absent (the original bug: fill fell back to a
+    // raw value instead of the named swatch). Real word-spaces (e.g. "What drives us" -> import
+    // "What_drives_us") round-trip correctly too, and the captured name is re-expanded below.
+    var norm = fullName.replace(/ /g, "_");
+    if (norm.indexOf(prefix) === -1) return null;
+    var parts = norm.split(prefix);
     if (parts.length > 1) {
         var stylePart = parts[1].split("__")[0];
         return stylePart.replace(/_/g, " ");

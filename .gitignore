@@ -29,3 +29,6 @@ dist/
 .env
 *storybook.log
 storybook-static
+
+# Local dev-tooling config (Illustrator MCP entry carries a live auth token); not part of the plugin
+opencode.json

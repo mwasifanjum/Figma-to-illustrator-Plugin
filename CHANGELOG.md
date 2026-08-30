@@ -17,6 +17,69 @@ fixed at the `.idml` file itself — a fully editable, multi-page Layout documen
 swatches and character styles intact; the plugin's job ends there (see `### Removed` below for why a
 floating-artboards companion script was tried and then dropped).
 
+### Fixed — Outlined Text swatch binding (Illustrator), 4 stacked root causes + a white-box regression
+
+Working with **Outline Text** on, the flattened glyph paths imported in Illustrator with the correct
+color but as **plain raw values**, not bound to their named Figma swatches (editing a swatch did
+nothing to them). Diagosed live via a new Illustrator MCP introspecting the real document. Four
+independent root causes, all required together — full writeup in
+[outlined_text_swatch_fix.md](docs/outlined_text_swatch_fix.md):
+
+1. **The `__SWATCH_` tag never reached the text glyph in the SVG.** `applyAllTags` was keyed on the
+   ORIGINAL node's name (`"Website"`), but the SVG is exported from the clone where `prepareNamesSync`
+   renamed text to `TID_<id>__<base>` — so `id="Website"` never matched
+   `id="TID_982_4655__Website"`. `svgIdForNode` now maps a styled node to the SVG id it actually
+   exports with.
+2. **Illustrator mangles `__SWATCH_` into spaces** in some item names
+   (`f0 TID 982 4655  Website  SWATCH White`). `extractName` now normalizes 1:1 space→underscore
+   before parsing, so both encodings resolve (strict 1:1 — collapsing runs to a single `_` would
+   destroy the `__` boundary).
+3. **`CompoundPathItem.fillColor` reads `null` on fresh import** even though the glyph renders filled
+   (the fill lives on the compound's sub-paths). This silently dropped the glyph from the swatch
+   pass entirely. Pass 1 now reads a sub-path fill as a fallback; Pass 3 applies the swatch to every
+   sub-path (the wrapper's `fillColor` is property-only and doesn't drive rendering); Pass 2 resolves
+   colourless `STYLE:` entries from an existing swatch of the same name.
+4. **A nameless glyph inherited a frame-level tag** — the multi-colour title climbed to the frame's
+   `SWATCH White` tag and rendered white. `buildTagSearchName`'s ancestor walk now stops at
+   content/frame boundaries (`/TID|SYMBOL|FRAME|Clip/`, matching the stable substrings because
+   Illustrator mangles the separators).
+
+**Fixed — white box behind the AEES star logo** (a regression surfaced while fixing the above). Figma
+emits the clip-rect fill (`<clipPath><rect fill="white">`), which Illustrator honours as a rendered
+fill on the clip path. Stripped at the source with `stripClipPathFills()` — any shape fill inside a
+`<clipPath>` block is rewritten to `fill="none"`. JSX-side clip-mask detection was tried and removed
+as unreliable across installs.
+
+The unnamed-vector-color diagnostic in the closing "Done!" alert was trimmed (the verbose
+outlined-text bind-check block added while diagnosing this was removed once the fix landed).
+
+Known/accepted (not a bug): two styles/variables matching the same hex (e.g. `#F0C71C` as both
+`Color 5` and `Lemon Yellow`) de-dupe to whichever is encountered first.
+
+### Prototyped then reverted — live editable Illustrator effects, Illustrator path keeps rasterizing
+
+While fixing the outlined-text swatches, live **editable** Figma effects via Illustrator's
+`PageItem.applyEffect()` were prototyped for the Illustrator export path. The code was fully built
+out and exercised live against the deck (Drop Shadow, Inner Shadow→Inner Glow, Gaussian Blur, and a
+Noise attempt), and a live test calibrated the `csrc` colour flag, the apply-effect order, and the
+Drop Shadow **spread**. **The whole feature was then reverted** — the Illustrator path rasterizes
+every effect again — because Illustrator's effect engine cannot match Figma exactly on several axes:
+
+- **Spread**: Illustrator's Drop Shadow has no Spread field (confirmed live — the dialog shows none
+  and emitting the param is silently ignored), so spread glows can't be reproduced.
+- **Inner shadow offset**: Illustrator has no true inner shadow — only a *centred* Inner Glow, which
+  ignores X/Y offset.
+- **Multi-shadow blending**: Illustrator stacks separate coloured drop shadows; two shadows with very
+  different blur radii don't blend into Figma's smooth glow (the pink-circle case produced a hard
+  ring instead of a soft fade).
+- **Blur/offset mapping**: the same number renders differently in Illustrator's drop shadow than in
+  Figma (a measured ~2× blur-width difference), so even single shadows didn't match.
+
+Only comparing `hasComplexEffect`-drive rasterization (bake to Figma's own PNG render) is
+deterministic and matches the source exactly — the same "bake the impossible" policy the
+Affinity/IDML path already uses. If editable Illustrator effects are revisited later, this is a
+separate effort with the full map of what Illustrator can and cannot express.
+
 ## [3.1.0] - Rebrand to Figma to Illustrator / Affinity
 
 ### Changed

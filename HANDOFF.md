@@ -29,20 +29,22 @@ b7e7e00 Affinity: real editable shadows, fix Outline Strokes corrupting artwork
 ```
 
 ### Open / unverified — needs a real Illustrator or Affinity round-trip
-1. **Outline Text → swatch color fix is unverified.** Symptom: with "Outline Text" checked at export,
-   Illustrator applied a custom/unnamed color instead of the real Figma-named swatch after running
-   the JSX. Hypothesis: outlined glyphs are plain vector fills nested deeper than the
-   `buildTagSearchName` ancestor walk's old 5-level cap could reach; walk widened to 15 levels in
-   `ui.html`'s JSX block (commit `63a4bbc`). **Not confirmed against live Illustrator** — instead, a
-   diagnostic was added: `applyNamedStylesToAll` now returns an unnamed-vector-color count + up to 8
-   samples, surfaced in the JSX's closing "Done!" alert. **Next step: export a deck with Outline Text
-   on, run the JSX, and read that alert.** If `Unnamed vector colors: 0`, the fix worked — close it
-   out. If still >0, the samples list tells you which layer/id is losing its tag; the bug is probably
-   further upstream (the tag never reaching the SVG in the first place — check `applyAllTags` in
-   `code.js`), not the ancestor-walk depth.
+1. ~~**Outline Text → swatch color fix is unverified.**~~ **RESOLVED (2026-08-29).** Diagnosed live via
+   the Illustrator MCP; four stacked root causes and a white-box regression were found and fixed. The
+   earlier hypothesis (ancestor-walk depth) was wrong — the walk widening didn't fix it. Full writeup:
+   `docs/outlined_text_swatch_fix.md`, CHANGELOG `[Unreleased]`. Verified on a real deck ("Frame 85"):
+   single-colour outlined text binds to named swatches, the multi-colour title binds per-run, and the
+   white box behind the AEES logo is gone.
 2. **Font-substitution wrap-point divergence (Affinity path)** — IDML references fonts by name only,
    so Affinity's installed cut of e.g. "Inter" can measure subtly differently than Figma's, causing
    rare wrap differences. Documented as a known limitation in CONTEXT.md, not yet solved.
+
+### Implemented, then reverted (won't re-attempt without reading the note)
+- **Live editable Illustrator effects** — prototyped via `PageItem.applyEffect()` (Drop Shadow, Inner
+  Shadow→Inner Glow, Gaussian Blur, Noise) and tested live, but **reverted**: Illustrator's engine
+  can't match Figma (no spread, no true inner-shadow offset, different multi-shadow blending, ~2×
+  blur-width difference). The Illustrator path rasterizes all effects again (bake to Figma's render),
+  the only deterministic match. See CHANGELOG `[Unreleased]`.
 
 ### Known limitation (don't re-attempt)
 Figma's plugin manifest has **no `"icon"` field** for regular plugins — adding one throws

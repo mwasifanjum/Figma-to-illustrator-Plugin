@@ -32,13 +32,19 @@ function hasImageFill(node) {
   return "fills" in node && Array.isArray(node.fills) &&
     node.fills.some(function(f) { return f.type === "IMAGE"; });
 }
+
+// The Illustrator path rasterizes ANY node with a visible effect (bakes it to a PNG). Live/editable
+// effects via PageItem.applyEffect() were prototyped (drop shadow, inner shadow, Gaussian blur) but
+// rasterization was deliberately chosen back -- Illustrator's Drop Shadow can't do Figma's spread,
+// has no true inner shadow (only a centred Inner Glow), blends multi-shadow glows differently than
+// Figma, and its blur/offset don't map 1:1, so a single mix of effects never rendered identically.
+// Baking to Figma's own render is the only deterministic way to match the source exactly. This is
+// the same "bake the impossible" policy the Affinity/IDML path uses for effects it can't express.
 function hasComplexEffect(node) {
   if (!("effects" in node) || !Array.isArray(node.effects)) return false;
-  // Catch-All Approach: Rasterize if ANY visible effect exists (drop shadows, inner shadows, blurs, etc.)
-  return node.effects.some(function(e) {
-    return e.visible !== false;
-  });
+  return node.effects.some(function(e) { return e && e.visible !== false; });
 }
+
 function hasBlendMode(node) {
   if (!("blendMode" in node)) return false;
   return ["NORMAL","PASS_THROUGH"].indexOf(node.blendMode) === -1;
@@ -584,17 +590,33 @@ async function applyAllTags(svgString, frameNode) {
   // export: Figma renders a frame's own background fill as a bare, unnamed top-level <rect>;
   // without the frame itself in this list there is nothing to even attempt tagging it with.
   if (frameNode && isStyledOrVarBound(frameNode)) styledNodes.unshift(frameNode);
+  // Build the SVG id= that a styled node's exported element actually carries. The SVG is exported
+  // from the CLONE, where prepareNamesSync renamed every TEXT node to "TID_<id>__<base>" (see
+  // prepareNamesSync) while shapes keep their original name and rasterized nodes become RID_<n>.
+  // applyAllTags is handed the ORIGINAL node tree, so sn.name for a text node ("Website") is NOT the
+  // id in the SVG ("TID_982_4655__Website") -- tagging by sn.name built a needle that never matched,
+  // so text (and therefore outlined text glyphs, which are text-flattened to vectors) never received
+  // its __SWATCH_/__STYLE_/__STROKE_ tag and fell back to an unnamed value swatch. Map only the TEXT
+  // case here (the exact same formula prepareNamesSync uses); shapes are unchanged and rasterized
+  // nodes are handled separately by spliceLinkedImage (their unused tag would corrupt the image link).
+  function svgIdForNode(sn) {
+    if (sn.type === "TEXT") {
+      return "TID_" + sn.id.replace(/:/g, "_") + "__" + sn.name.replace(/[^a-zA-Z0-9_$]/g, "_");
+    }
+    return sn.name;
+  }
   for (var k = 0; k < styledNodes.length; k++) {
     var sn = styledNodes[k];
+    var svgId = svgIdForNode(sn);
     var fillName = await getStyleName(sn.fillStyleId);
     if (!fillName) fillName = await getBoundColorVariableName(sn, "fills");
-    if (fillName) addTag(sn.name, "__SWATCH_" + fillName);
+    if (fillName) addTag(svgId, "__SWATCH_" + fillName);
     var strokeName = await getStyleName(sn.strokeStyleId);
     if (!strokeName) strokeName = await getBoundColorVariableName(sn, "strokes");
-    if (strokeName) addTag(sn.name, "__STROKE_" + strokeName);
+    if (strokeName) addTag(svgId, "__STROKE_" + strokeName);
     if (sn.type === "TEXT") {
       var styleName = await getStyleName(sn.textStyleId);
-      if (styleName) addTag(sn.name, "__STYLE_" + styleName);
+      if (styleName) addTag(svgId, "__STYLE_" + styleName);
     }
   }
 
@@ -1019,6 +1041,17 @@ function fixMissingFillNone(svgStr) {
     if (rest.indexOf('stroke=') === -1) return match;
     if (rest.indexOf('stroke="none"') !== -1) return match;
     return tag + ' fill="none"' + rest;
+  });
+}
+
+// Figma emits clip-path rects (and other mask geometry) with a fill (e.g. <rect fill="white">)
+// inside <clipPath> blocks. Per SVG spec only the geometry matters for clipping, but Illustrator's
+// SVG importer honours that fill, so an outline clip (the AEES star logo) imports with a white
+// fill that renders as a stray white box behind the clipped art. Strip any fill/stroke on shapes
+// inside <clipPath> definitions so clip masks stay fill-less at the source.
+function stripClipPathFills(svgStr) {
+  return svgStr.replace(/<clipPath\b[^>]*>[\s\S]*?<\/clipPath>/g, function(clipBlock) {
+    return clipBlock.replace(/(<(?:path|rect|circle|ellipse|polygon|polyline|line)\b[^>]*?)(\sfill="[^"]*"|\sfill='[^']*')/g, '$1 fill="none"');
   });
 }
 
@@ -2138,6 +2171,7 @@ async function processNode(node, frameIndex, config) {
   var textMetaList = metaResult.metaList;
   svgString = await applyAllTags(svgString, node);
   svgString = fixMissingFillNone(svgString);
+  svgString = stripClipPathFills(svgString);
 
   if (isCloned) {
     exportNode.remove();
