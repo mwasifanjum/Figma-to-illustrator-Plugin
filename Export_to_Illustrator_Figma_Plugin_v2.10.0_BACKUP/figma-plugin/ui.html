@@ -1,0 +1,3439 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Inter, -apple-system, sans-serif; font-size: 12px; background: #1e1e1e; color: #e5e5e5; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .title-group { display: flex; align-items: baseline; gap: 8px; }
+  .brand-icon { width: 20px; height: 20px; flex-shrink: 0; align-self: center; }
+  .title { font-size: 14px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
+  .version { font-size: 10px; color: #666; font-weight: 400; }
+  .how-to-link { font-size: 11px; color: #0d99ff; text-decoration: underline; cursor: pointer; }
+  .how-to-link:hover { color: #1aa8ff; }
+  
+  /* Progress Bar */
+  .progress-container { display: none; background: #333; border-radius: 100px; height: 12px; position: relative; overflow: hidden; margin: 4px 0 8px 0; }
+  .progress-fill { background: #0d99ff; width: 0%; height: 100%; transition: width 0.3s ease; }
+  .progress-text { font-size: 10px; color: #999; text-align: center; margin-bottom: 2px; }
+
+  /* Modern Glass Modal */
+  #howToModal { 
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+    background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 1000; padding: 24px; box-sizing: border-box; align-items: center; justify-content: center; 
+  }
+  .modal-content {
+    background: #2a2a2a; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+    height: auto; max-height: 90%; overflow: hidden; color: #eee;
+    font-size: 12px; line-height: 1.5; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    animation: modalPop 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+    display: flex; flex-direction: column;
+  }
+  @keyframes modalPop {
+    from { opacity: 0; transform: scale(0.9) translateY(20px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  #howToModal.visible { display: flex; }
+  /* Only this inner area scrolls, so the scrollbar track is clipped by
+     .modal-content's own border-radius instead of squaring off the corners. */
+  .modal-scroll { overflow-y: auto; padding: 0 20px 20px; flex: 1; min-height: 0; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 20px 20px 12px; margin-bottom: 0; flex-shrink: 0; }
+  .modal-title { font-weight: 700; font-size: 15px; color: #fff; letter-spacing: -0.01em; }
+  .close-modal { width: 24px; height: 24px; border-radius: 50%; background: #3a3a3a; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; transition: 0.2s; }
+  .close-modal:hover { background: #4a4a4a; transform: rotate(90deg); }
+  
+  .step-card { 
+    background: #333; padding: 12px; border-radius: 8px; margin-bottom: 10px; 
+    border: 1px solid #444; display: flex; gap: 12px; align-items: flex-start;
+  }
+  .step-num { 
+    background: #0d99ff; color: #fff; width: 20px; height: 20px; border-radius: 4px; 
+    font-weight: 800; font-size: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .step-text b { color: #fff; display: block; margin-bottom: 2px; }
+  .step-text { color: #aaa; font-size: 11px; }
+  
+  .frame-info { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #ccc; min-height: 36px; display: flex; align-items: center; gap: 8px; }
+  .frame-info.empty { color: #666; font-style: italic; }
+  .legend { display: flex; flex-direction: column; gap: 4px; }
+  .legend-item { font-size: 10px; color: #666; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .dot.green { background: #4CAF8A; } .dot.blue { background: #4a9eff; } .dot.amber { background: #f59e0b; } .dot.red { background: #ff4b4b; }
+  .input-group { display: flex; flex-direction: column; gap: 4px; }
+  .input-label { font-size: 11px; color: #999; }
+  .input-row { display: flex; gap: 8px; align-items: center; }
+  .input-field { background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 4px; padding: 6px 10px; color: #e5e5e5; font-size: 12px; width: 80px; outline: none; }
+  .input-field:focus { border-color: #0d99ff; }
+  .input-unit { font-size: 11px; color: #666; }
+  .btn { background: #0d99ff; color: #fff; border: none; border-radius: 6px; padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.15s; }
+  .btn:hover { background: #1aa8ff; } .btn:disabled { background: #333; color: #555; cursor: not-allowed; }
+  .message { font-size: 11px; padding: 6px 10px; border-radius: 4px; display: none; }
+  .message.error { background: #3a1a1a; color: #f87171; display: block; }
+  .message.success { background: #1a3a2a; color: #4ade80; display: block; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #e5e5e5; cursor: pointer; margin-bottom: 4px; }
+  .section-title { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #333; padding-bottom: 4px; margin-top: 8px; margin-bottom: 8px; }
+  hr { border: none; border-top: 1px solid #333; margin: 4px 0; }
+
+  /* Image DPI preflight */
+  .btn-secondary { background: #2a2a2a; color: #e5e5e5; border: 1px solid #444; margin-bottom: 8px; }
+  .btn-secondary:hover { background: #333; }
+  .btn-secondary:disabled { background: #262626; color: #555; border-color: #333; }
+  #dpiModal {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 1000; padding: 24px; box-sizing: border-box; align-items: center; justify-content: center;
+  }
+  #dpiModal.visible { display: flex; }
+  .dpi-summary { display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 12px; background: #333; border: 1px solid #444; border-radius: 8px; margin-bottom: 10px; font-size: 11px; }
+  .dpi-summary-item { display: flex; align-items: center; gap: 6px; color: #bbb; }
+  .dpi-summary-item b { color: #fff; }
+  .dpi-note { font-size: 10px; color: #777; margin-bottom: 10px; line-height: 1.6; }
+  .dpi-note b { color: #aaa; }
+  .dpi-list { display: flex; flex-direction: column; gap: 8px; }
+  .dpi-row { background: #333; border: 1px solid #444; border-radius: 8px; padding: 10px; display: flex; gap: 10px; align-items: flex-start; }
+  .dpi-row.pass { border-left: 3px solid #4CAF8A; }
+  .dpi-row.warn { border-left: 3px solid #f59e0b; }
+  .dpi-row.fail { border-left: 3px solid #ff4b4b; }
+  .dpi-row.unknown { border-left: 3px solid #666; }
+  .dpi-thumb { width: 44px; height: 44px; border-radius: 4px; background: #222 center/cover no-repeat; flex-shrink: 0; border: 1px solid #4a4a4a; }
+  .dpi-body { flex: 1; min-width: 0; }
+  .dpi-name { color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dpi-frame { color: #777; font-size: 10px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dpi-metrics { color: #aaa; font-size: 10px; line-height: 1.6; }
+  .dpi-metrics .hi { color: #e5e5e5; font-weight: 600; }
+  .dpi-advice { color: #999; font-size: 10px; margin-top: 3px; line-height: 1.6; }
+  .dpi-advice b { color: #e5e5e5; }
+  .dpi-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+  .dpi-pill { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 100px; white-space: nowrap; }
+  .dpi-pill.pass { background: #16351f; color: #4ade80; }
+  .dpi-pill.warn { background: #3a2c12; color: #fbbf24; }
+  .dpi-pill.fail { background: #3a1a1a; color: #f87171; }
+  .dpi-pill.unknown { background: #3a3a3a; color: #999; }
+  .dpi-locate { font-size: 10px; color: #0d99ff; cursor: pointer; text-decoration: underline; }
+  .dpi-locate:hover { color: #1aa8ff; }
+  .dpi-empty { color: #888; font-size: 11px; padding: 20px; text-align: center; }
+  
+  /* Modern minimalist select arrow */
+  select.input-field { 
+    appearance: none; 
+    background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%23666%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); 
+    background-repeat: no-repeat; background-position: right 10px center; background-size: 10px auto; padding-right: 28px; 
+  }
+  select.input-field:focus { background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M1%201L5%205L9%201%22%20stroke%3D%22%230d99ff%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+
+  /* Hide number spinners */
+  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+  
+  html, body { height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 0; }
+  .content { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .footer { padding: 12px 16px 16px; background: #1e1e1e; border-top: 1px solid #333; }
+  .resize-handle { position: fixed; bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 100; }
+  .resize-handle::after { content: ''; position: absolute; bottom: 3px; right: 3px; width: 8px; height: 8px; border-right: 2px solid #555; border-bottom: 2px solid #555; }
+</style>
+</head>
+<body>
+<div id="howToModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div class="modal-title">How to Use Figma to Illustrator</div>
+      <div class="close-modal" id="closeModal">&times;</div>
+    </div>
+    <div class="modal-scroll">
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <div class="step-text"><b>Export</b>Select frames and click Export to download a ZIP.</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <div class="step-text"><b>Open SVG</b>Extract the ZIP and open the .svg file in Illustrator.</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">3</div>
+        <div class="step-text"><b>Run 01-create-artboards-and-merge-text.jsx</b>File &gt; Scripts &gt; Other Script... &gt; select it. Wait for the "Done!" alert.</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">4</div>
+        <div class="step-text"><b>If the alert asks for it</b>Some decks need one more manual step per frame for vertical alignment. Run 02-select-center-align.jsx and/or 03-select-bottom-align.jsx the same way (only the ones the alert actually lists) — each selects and zooms to its frames, then you set Type &gt; Area Type Options... &gt; Align as shown. Skip this step if the alert didn't mention it.</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">5</div>
+        <div class="step-text"><b>Done!</b>Verify your artboards.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="dpiModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div class="modal-title">Image DPI Preflight</div>
+      <div class="close-modal" id="closeDpiModal">&times;</div>
+    </div>
+    <div id="dpiBody" class="modal-scroll"></div>
+  </div>
+</div>
+
+<div class="content">
+  <div class="title-row">
+    <div class="title-group">
+      <svg class="brand-icon" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g clip-path="url(#clip0_brand)">
+          <rect width="128" height="128" rx="22" fill="white"/>
+          <path d="M128 0H0V128H128V0Z" fill="white"/>
+          <path d="M32.5647 111.656C31.2021 111.656 30.0342 111.177 29.0609 110.218C28.0876 109.26 27.6084 108.092 27.6234 106.715C27.6084 105.367 28.0876 104.214 29.0609 103.255C30.0342 102.297 31.2021 101.818 32.5647 101.818C33.8824 101.818 35.0278 102.297 36.0011 103.255C36.9894 104.214 37.491 105.367 37.5059 106.715C37.491 107.628 37.2514 108.459 36.7872 109.208C36.338 109.957 35.7391 110.556 34.9904 111.005C34.2567 111.439 33.4481 111.656 32.5647 111.656Z" fill="black"/>
+          <path d="M100.215 65.4106V111.409H91.8828V65.4106H100.215Z" fill="black"/>
+          <path d="M52.0231 111.409H43.1289L59.3227 65.4106H69.6096L85.8259 111.409H76.9316L64.6458 74.844H64.2864L52.0231 111.409ZM52.3151 93.3737H76.5722V100.067H52.3151V93.3737Z" fill="black"/>
+          <path d="M100.217 36.2651V42.9583H69.8457V36.2651H100.217Z" fill="black"/>
+          <path d="M27.7715 62.611V16.6123H57.2394V23.5975H36.1043V36.0854H55.2179V43.0705H36.1043V62.611H27.7715Z" fill="black"/>
+        </g>
+        <defs>
+          <clipPath id="clip0_brand">
+            <rect width="128" height="128" rx="22" fill="white"/>
+          </clipPath>
+        </defs>
+      </svg>
+      <span class="title">Figma to Illustrator</span>
+      <span class="version">v2.10.0</span>
+    </div>
+  </div>
+
+  <div id="frameInfo" class="frame-info empty">
+    <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" style="opacity: 0.6;">
+        <path d="M3.5 0V12M8.5 0V12M0 3.5H12M0 8.5H12" stroke="currentColor" stroke-width="1.2"/>
+      </svg>
+      <span id="frameName">No frames selected</span>
+    </div>
+    <div class="how-to-link" id="showHowTo">How to Use</div>
+  </div>
+  
+  <div class="section-title">Grid Configuration</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Frames per Row</div>
+      <input type="number" id="framesPerRow" class="input-field" value="5" min="1" max="100" style="width:100%">
+    </div>
+    <div class="input-group">
+      <div class="input-label">Gap Spacing (pt)</div>
+      <input type="number" id="gapSpacing" class="input-field" value="72" min="0" style="width:100%">
+    </div>
+  </div>
+
+  <div class="section-title">Sizing & Format</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Size Mode</div>
+      <select id="scaleMode" class="input-field" style="width:100%">
+        <option value="actual" selected>Actual Size (1x)</option>
+        <option value="fixed">Custom Width</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <div class="input-label">Color Mode</div>
+      <select id="colorMode" class="input-field" style="width:100%">
+        <option value="RGB">RGB (Digital)</option>
+        <option value="CMYK">CMYK (Print)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="input-group" id="widthGroup" style="margin-top: 4px; display: none;">
+    <div class="input-row">
+      <input type="number" id="widthInput" class="input-field" value="11" min="0.1" step="0.1" style="width:80px">
+      <select id="widthUnit" class="input-field" style="width:80px">
+        <option value="inch">Inches</option>
+        <option value="cm">CM</option>
+        <option value="mm">MM</option>
+        <option value="scale">Multiplier (x)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section-title">Output Processing</div>
+  <div class="grid-2">
+    <div class="input-group">
+      <div class="input-label">Image DPI (Linked)</div>
+      <select id="imageDpi" class="input-field" style="width:100%">
+        <option value="72">72 PPI (Web)</option>
+        <option value="150">150 PPI (Draft)</option>
+        <option value="300" selected>300 DPI (Print)</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <div class="input-label">&nbsp;</div>
+      <label class="checkbox-label"><input type="checkbox" id="outlineStrokes" checked> Outline Strokes</label>
+      <label class="checkbox-label"><input type="checkbox" id="outlineText"> Outline Text</label>
+      <label class="checkbox-label"><input type="checkbox" id="stripHidden" checked> Strip Hidden</label>
+    </div>
+  </div>
+  
+  <div class="legend">
+    <div class="legend-item"><div class="dot green"></div>Text layers — fully editable with Character Styles</div>
+    <div class="legend-item"><div class="dot blue"></div>Vectors & shapes — live paths & swatches</div>
+    <div class="legend-item"><div class="dot amber"></div>Images exported as linked PNGs</div>
+    <div class="legend-item"><div class="dot red"></div>Effects rasterized to PNG</div>
+  </div>
+  
+  <div id="message" class="message"></div>
+</div>
+
+<div class="footer">
+  <div id="progressArea" style="display: none; margin-bottom: 12px;">
+    <div class="progress-text" id="progressText">Processing frames...</div>
+    <div class="progress-container" style="display: block;">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+  <button id="scanDpiBtn" class="btn btn-secondary" disabled>Scan Image DPI</button>
+  <button id="exportBtn" class="btn" disabled>Export Selected as SVG</button>
+</div>
+<div class="resize-handle" id="resizeHandle"></div>
+
+<script>
+  const btn = document.getElementById("exportBtn");
+  const frameInfo = document.getElementById("frameInfo");
+  const frameName = document.getElementById("frameName");
+  const messageEl = document.getElementById("message");
+  const widthGroup = document.getElementById("widthGroup");
+  const sizeMode = document.getElementById("scaleMode");
+  const showHowTo = document.getElementById("showHowTo");
+  const closeModal = document.getElementById("closeModal");
+  const howToModal = document.getElementById("howToModal");
+  const progressArea = document.getElementById("progressArea");
+  const progressFill = document.getElementById("progressFill");
+  const progressText = document.getElementById("progressText");
+  const scanBtn = document.getElementById("scanDpiBtn");
+  const dpiModal = document.getElementById("dpiModal");
+  const dpiBody = document.getElementById("dpiBody");
+  const closeDpiModal = document.getElementById("closeDpiModal");
+
+  showHowTo.onclick = () => howToModal.classList.add("visible");
+  closeModal.onclick = () => howToModal.classList.remove("visible");
+  closeDpiModal.onclick = () => dpiModal.classList.remove("visible");
+
+  sizeMode.addEventListener('change', (e) => {
+    widthGroup.style.display = e.target.value === 'fixed' ? 'block' : 'none';
+  });
+
+  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [], fontManifest = "";
+
+  function showMessage(text, type) {
+    messageEl.className = "message " + type;
+    messageEl.textContent = text;
+    if (type === "success") setTimeout(() => { messageEl.className = "message"; }, 6000);
+  }
+  function resetBtn() {
+    btn.disabled = false;
+    btn.textContent = "Export Selected as SVG";
+    progressArea.style.display = "none";
+    scanBtn.disabled = false;
+    scanBtn.textContent = "Scan Image DPI";
+  }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; fontManifest = ""; }
+  function base64ToUint8(b64) {
+    const bin = atob(b64); const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /* ---------------- Image DPI preflight ---------------- */
+
+  let selectionSig = "";      // id list of the current frame selection
+  let lastScan = null;        // { sig, pass, warn, fail, targetDpi }
+  let scanning = false;
+  let exportArmed = false;    // second-click state for the low-DPI warning
+  let exportArmTimer = null;
+
+  // Everything a scan's numbers depend on. If any of it moves, the cached
+  // result no longer describes what Export would actually produce.
+  function currentSig() {
+    return [
+      selectionSig,
+      document.getElementById("imageDpi").value,
+      document.getElementById("scaleMode").value,
+      document.getElementById("widthInput").value,
+      document.getElementById("widthUnit").value,
+      document.getElementById("stripHidden").checked
+    ].join("|");
+  }
+
+  function disarmExport() {
+    exportArmed = false;
+    if (exportArmTimer) { clearTimeout(exportArmTimer); exportArmTimer = null; }
+    if (!btn.disabled) btn.textContent = "Export Selected as SVG";
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+  const fmtIn = v => (Math.round(v * 10) / 10).toFixed(1);
+
+  function renderDpiResult(msg) {
+    const items = msg.items || [];
+    const target = msg.targetDpi;
+    const floor = Math.ceil(target * 0.85);
+    let pass = 0, warn = 0, fail = 0, unknown = 0;
+    for (const it of items) {
+      if (it.verdict === "pass") pass++;
+      else if (it.verdict === "warn") warn++;
+      else if (it.verdict === "fail") fail++;
+      else unknown++;
+    }
+
+    let h = '<div class="dpi-summary">' +
+      '<div class="dpi-summary-item"><div class="dot green"></div><b>' + pass + '</b> good</div>' +
+      '<div class="dpi-summary-item"><div class="dot amber"></div><b>' + warn + '</b> borderline</div>' +
+      '<div class="dpi-summary-item"><div class="dot red"></div><b>' + fail + '</b> too low</div>' +
+      (unknown ? '<div class="dpi-summary-item"><b>' + unknown + '</b> unreadable</div>' : '') +
+      '</div>';
+
+    h += '<div class="dpi-note">Target <b>' + target + ' DPI</b>. Borderline is <b>' + floor + '–' + (target - 1) +
+         '</b> (85–99% of target). The figures below are what each image actually resolves to at its exported size — ' +
+         'the export always renders at ' + target + ' DPI regardless, silently upsampling anything that falls short.</div>';
+
+    if (!items.length) {
+      h += '<div class="dpi-empty">No placed images found in the selected frames.</div>';
+    } else {
+      h += '<div class="dpi-list">';
+      for (const it of items) {
+        const v = it.verdict;
+        const dpiTxt = it.effDpi === null ? "—" : Math.round(it.effDpi) + " DPI";
+        h += '<div class="dpi-row ' + v + '">';
+        h += it.thumbB64
+          ? '<div class="dpi-thumb" style="background-image:url(data:image/png;base64,' + it.thumbB64 + ')"></div>'
+          : '<div class="dpi-thumb"></div>';
+        h += '<div class="dpi-body">';
+        h += '<div class="dpi-name">' + esc(it.nodeName) + '</div>';
+        h += '<div class="dpi-frame">in ' + esc(it.frameName) + '</div>';
+        h += '<div class="dpi-metrics">' + (it.srcW
+          ? '<span class="hi">' + it.srcW + ' × ' + it.srcH + ' px</span> source → prints ' +
+            fmtIn(it.placedInW) + ' × ' + fmtIn(it.placedInH) + ' in'
+          : 'Source size unavailable') + '</div>';
+        if (v === "warn" || v === "fail") {
+          h += '<div class="dpi-advice">Needs <b>' + it.neededSrcW + ' × ' + it.neededSrcH +
+               ' px</b> to reach ' + target + ' DPI · largest safe size as-is: <b>' +
+               fmtIn(it.maxInW) + ' × ' + fmtIn(it.maxInH) + ' in</b></div>';
+        }
+        if (it.approx) {
+          h += '<div class="dpi-advice">Approximate — ' +
+               (it.fillScaleMode === "TILE" ? "tiled fill" : "rotated crop") + '.</div>';
+        }
+        h += '</div>';
+        h += '<div class="dpi-right"><div class="dpi-pill ' + v + '">' + dpiTxt + '</div>' +
+             '<div class="dpi-locate" data-node="' + esc(it.nodeId) + '">Zoom to</div></div>';
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+
+    if (msg.truncated) {
+      h += '<div class="dpi-note">Stopped at the first ' + items.length +
+           ' images. Narrow the selection to scan the rest.</div>';
+    }
+
+    dpiBody.innerHTML = h;
+    dpiBody.querySelectorAll(".dpi-locate").forEach(el => {
+      el.onclick = () => parent.postMessage(
+        { pluginMessage: { type: "focus-node", nodeId: el.getAttribute("data-node") } }, "*");
+    });
+
+    lastScan = { sig: currentSig(), pass, warn, fail, targetDpi: target };
+    dpiModal.classList.add("visible");
+  }
+
+  window.onmessage = async (event) => {
+    const msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === "selection") {
+      selectionSig = (msg.ids || []).join(",");
+      disarmExport();
+      if (msg.count > 0) {
+        frameInfo.classList.remove("empty");
+        const preview = msg.names.join(", ") + (msg.count > 3 ? " +" + (msg.count - 3) + " more" : "");
+        frameName.textContent = msg.count + " frame" + (msg.count > 1 ? "s" : "") + ": " + preview;
+        btn.disabled = false; messageEl.className = "message";
+        if (!scanning) scanBtn.disabled = false;
+      } else {
+        frameInfo.classList.add("empty");
+        frameName.textContent = "No frames selected"; btn.disabled = true;
+        scanBtn.disabled = true;
+      }
+    }
+
+    if (msg.type === "scan-progress") {
+      scanBtn.textContent = "Scanning… " + msg.done + " / " + msg.total;
+    }
+
+    if (msg.type === "scan-result") {
+      scanning = false;
+      scanBtn.disabled = false;
+      scanBtn.textContent = "Scan Image DPI";
+      renderDpiResult(msg);
+      if (msg.items && msg.items.length) {
+        const bad = msg.items.filter(i => i.verdict === "fail").length;
+        const mid = msg.items.filter(i => i.verdict === "warn").length;
+        if (bad) showMessage(bad + " image" + (bad > 1 ? "s" : "") + " below " + msg.targetDpi + " DPI", "error");
+        else if (mid) showMessage(mid + " borderline image" + (mid > 1 ? "s" : ""), "error");
+        else showMessage("All " + msg.items.length + " image" + (msg.items.length > 1 ? "s" : "") + " at " + msg.targetDpi + " DPI or better", "success");
+      } else {
+        showMessage("No placed images found in the selection", "success");
+      }
+    }
+
+    if (msg.type === "scan-error") {
+      scanning = false;
+      scanBtn.disabled = false;
+      scanBtn.textContent = "Scan Image DPI";
+      showMessage(msg.message, "error");
+    }
+
+    if (msg.type === "export-init") {
+      resetState();
+      scanBtn.disabled = true;
+      zip = new JSZip();
+      svgMeta = { folderName: msg.folderName };
+      progressArea.style.display = "block";
+      progressFill.style.width = "0%";
+    }
+
+    if (msg.type === "export-chunk-start") {
+      svgDefs = []; svgGroups = [];
+      svgMeta.chunkW = msg.totalW; 
+      svgMeta.chunkH = msg.totalH; 
+      svgMeta.chunkFileName = msg.fileName;
+      svgMeta.scaleFactor = msg.scaleFactor || 1;
+      svgMeta.totalW = msg.totalW; // For message display
+      svgMeta.totalH = msg.totalH;
+    }
+
+    if (msg.type === "progress") {
+      const pct = Math.round((msg.current / msg.total) * 100);
+      progressFill.style.width = pct + "%";
+      progressText.textContent = msg.message;
+      btn.textContent = "Exporting (" + pct + "%)";
+    }
+
+    if (msg.type === "export-complete") {
+      fontManifest = msg.fontManifest;
+      if (msg.hasMissingFonts) {
+        showMessage("⚠️ Missing fonts detected. Check fonts.txt in ZIP.", "error");
+      }
+    }
+
+    if (msg.type === "status") { btn.disabled = true; btn.textContent = msg.message; }
+
+    if (msg.type === "frame-data") {
+      if (!svgMeta || !zip) return;
+
+      const prefix = 'f' + msg.index + '_';
+      const scaleFactor = msg.scaleFactor || 1;
+      // Store scaleFactor for __FIGMA_SCALE__ tag (use the first frame's value)
+      if (!svgMeta.scaleFactor || svgMeta.scaleFactor === 1) svgMeta.scaleFactor = scaleFactor;
+      const scaledOffsetX = Math.round(msg.offsetX); // Grid coordinates are already scaled
+      const scaledOffsetY = Math.round(msg.offsetY);
+      const scaledFrameW = Math.round(msg.frameW * scaleFactor);
+      const scaledFrameH = Math.round(msg.frameH * scaleFactor);
+      const combined = (msg.defs || '') + '\n' + msg.content;
+
+      // Track maximum dimensions for SVG canvas size
+      if (!svgMeta.maxScaledW) svgMeta.maxScaledW = 0;
+      if (!svgMeta.maxScaledH) svgMeta.maxScaledH = 0;
+      const frameRight = scaledOffsetX + scaledFrameW;
+      const frameBottom = scaledOffsetY + scaledFrameH;
+      if (frameRight > svgMeta.maxScaledW) svgMeta.maxScaledW = frameRight;
+      if (frameBottom > svgMeta.maxScaledH) svgMeta.maxScaledH = frameBottom;
+
+      // Collect all id values defined in this frame
+      const ids = new Set();
+      combined.replace(/\bid="([^"]+)"/g, (_, id) => ids.add(id));
+
+      function ns(str) {
+        // Prefix id definitions
+        str = str.replace(/\bid="([^"]+)"/g, (_, id) => 'id="' + prefix + id + '"');
+        // Prefix url(#...) references that exist as IDs in this frame
+        str = str.replace(/url\(#([^)]+)\)/g, (_, id) =>
+          ids.has(id) ? 'url(#' + prefix + id + ')' : 'url(#' + id + ')');
+        // Prefix xlink:href="#..." references
+        str = str.replace(/xlink:href="#([^"]+)"/g, (_, id) =>
+          ids.has(id) ? 'xlink:href="#' + prefix + id + '"' : 'xlink:href="#' + id + '"');
+        return str;
+      }
+
+      if (msg.defs) svgDefs.push(ns(msg.defs));
+
+      var parser = new DOMParser();
+      var doc = parser.parseFromString("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'>" + msg.content + "</svg>", "image/svg+xml");
+      
+      // If the parser encountered an error (e.g. invalid XML in a frame), clean it up
+      // so we don't dump the browser's red error text into the final SVG.
+      var parserError = doc.getElementsByTagName('parsererror');
+      if (parserError.length > 0) {
+        for (var pi = 0; pi < parserError.length; pi++) {
+          parserError[pi].parentNode.removeChild(parserError[pi]);
+        }
+      }
+
+      msg.content = doc.documentElement.innerHTML;
+
+      const group =
+        '<g id="' + msg.safeId + '" transform="translate(' + scaledOffsetX + ',' + scaledOffsetY + ') scale(' + scaleFactor + ')">\n' +
+        ns(msg.content) + '\n</g>';
+      svgGroups.push(group);
+
+      // Add images to zip
+      if (msg.imageFiles && msg.imageFiles.length > 0) {
+        for (const f of msg.imageFiles) {
+          zip.file(svgMeta.folderName + "/images/" + f.fileName, base64ToUint8(f.pngBase64));
+          totalImages++;
+        }
+        msg.imageFiles.length = 0;
+      }
+      
+      // Accumulate text metadata from each frame
+      if (msg.textMeta && msg.textMeta.length > 0) {
+        allFigmaMeta = allFigmaMeta.concat(msg.textMeta);
+      }
+
+      if (msg.debugInfo) {
+        allDebugLogs.push(msg.debugInfo);
+      }
+    }
+
+    if (msg.type === "export-chunk-end") {
+      if (!svgMeta || !zip) return;
+
+      const canvasW = svgMeta.chunkW;
+      const canvasH = svgMeta.chunkH;
+
+      const mergedDefs = '<defs>\n' + svgDefs.map(d => d.replace(/^<defs[^>]*>|<\/defs>$/g,'')).join('\n') + '\n</defs>';
+
+      const svgOut =
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' +
+        ' width="' + canvasW + '" height="' + canvasH + '"' +
+        ' viewBox="0 0 ' + canvasW + ' ' + canvasH + '">\n' +
+        mergedDefs + '\n' +
+        svgGroups.join('\n') + '\n</svg>';
+
+      function fixSvgFontFamilies(svgStr) {
+        // Replace ALL text element font-family attributes with Arial placeholder.
+        // This prevents Illustrator's native SVG importer from creating broken axis/weight
+        // bindings on ANY font (variable or static weight fonts like Reddit Sans Condensed).
+        // The JSX script (Pass 4) will then cleanly assign the exact font family and weight
+        // for 100% of text frames using exact 1:1 metadata matching.
+        return svgStr.replace(/(<(?:text|tspan)[^>]*>)/gi, function(fullTag) {
+          var familyMatch = fullTag.match(/font-family="([^"]+)"/i);
+          if (!familyMatch) return fullTag;
+          
+          var family = familyMatch[1];
+          
+          // Replace font-family with Arial and strip font-weight
+          var updatedTag = fullTag.replace('font-family="' + family + '"', 'font-family="Arial"');
+          updatedTag = updatedTag.replace(/\sfont-weight="[^"]*"/gi, '');
+          updatedTag = updatedTag.replace(/font-weight:\s*[^;"]*;?/gi, '');
+          
+          return updatedTag;
+        });
+      }
+
+      const cleanSvgString = svgOut.replace(/\u2028|\u2029/g, '&#13;').replace(/[\u200B\uFEFF]/g, '');
+      const postProcessedSvg = fixSvgFontFamilies(cleanSvgString);
+
+      const safeSvgOut = postProcessedSvg.replace(/="[^"]*"/g, function(m) {
+        return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+      });
+
+      zip.file(svgMeta.folderName + "/" + svgMeta.chunkFileName, safeSvgOut);
+      svgDefs = []; svgGroups = []; // Clear for next chunk
+    }
+
+    if (msg.type === "export-complete") {
+      if (!zip) return;
+      btn.textContent = "Packaging...";
+
+      // Bundle the Illustrator post-processing script inside the ZIP
+      // Bake the Figma metadata directly into the JSX as a variable
+      let jsxContent = document.getElementById('jsx-script').textContent;
+      if (jsxContent) {
+        let metaJSON = JSON.stringify(allFigmaMeta, null, 2);
+        // Escape EVERY non-ASCII character to a \uXXXX sequence so the generated .jsx is
+        // pure ASCII. ExtendScript decodes \uXXXX escapes correctly no matter what encoding
+        // (or codepage) it reads the file with, which is what prevents smart quotes such as
+        // "O" from being mis-read as "\u00e2\u20ac\u0153O\u00e2\u20ac". This also covers the invisible U+2028/U+2029
+        // line separators that otherwise crash ExtendScript.
+        metaJSON = metaJSON.replace(/[\u0080-\uffff]/g, function (ch) {
+          return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
+        });
+        
+        const scaleVal = svgMeta.scaleFactor || 1;
+        const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\n';
+        // Insert right after #target illustrator
+        jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
+        const bom = "\uFEFF";
+        zip.file(svgMeta.folderName + "/01-create-artboards-and-merge-text.jsx", bom + jsxContent);
+
+        // Companion selector scripts for the CENTER/BOTTOM vertical-align guided fix (see main()
+        // STEP 6b in the JSX above): Illustrator's Area Type vertical-alignment setting can't be
+        // changed via scripting on at least one real install, so the main script tags the
+        // affected frames' NAMES with a marker instead of pre-selecting them (pre-selecting would
+        // either conflict with the ME composer step's own pre-selection, or -- since alert() is
+        // application-modal and blocks all Illustrator UI interaction until dismissed -- leave no
+        // actual window for the user to use the Type menu before the script's next action ran).
+        // These tiny scripts run SEPARATELY, after the main script has fully exited, when
+        // Illustrator's UI is genuinely free: they just find every text frame whose name contains
+        // the marker, select them all, and stop -- giving the user a normal, uninterrupted moment
+        // to open Type > Area Type Options and apply the setting themselves.
+        function buildSelectByMarkerScript(marker, label) {
+          return bom + [
+            '#target illustrator',
+            'function collectAll(container, out) {',
+            '    try {',
+            '        for (var i = 0; i < container.pageItems.length; i++) {',
+            '            var item = container.pageItems[i];',
+            '            try { if (item.typename) out.push(item); } catch(e) {}',
+            '            if (item.typename === "GroupItem") collectAll(item, out);',
+            '        }',
+            '    } catch(e) {}',
+            '    if (container.typename === "Document") {',
+            '        for (var l = 0; l < container.layers.length; l++) collectAll(container.layers[l], out);',
+            '    }',
+            '}',
+            'if (app.documents.length === 0) {',
+            '    alert("No active document. Open the Illustrator file first, then run this script.");',
+            '} else {',
+            '    var doc = app.activeDocument;',
+            '    var all = [];',
+            '    collectAll(doc, all);',
+            '    var matches = [];',
+            '    for (var i = 0; i < all.length; i++) {',
+            '        try {',
+            '            if (all[i].typename === "TextFrame" && (all[i].name || "").indexOf("' + marker + '") !== -1) {',
+            '                matches.push(all[i]);',
+            '            }',
+            '        } catch(e) {}',
+            '    }',
+            '    if (matches.length === 0) {',
+            '        alert("No ' + label + ' frames found (marker: ' + marker + ').\\n\\nEither this was already run, or the main script found none in this document.");',
+            '    } else {',
+            '        app.selection = null;',
+            '        for (var j = 0; j < matches.length; j++) {',
+            '            try {',
+            '                var mItem = matches[j];',
+            '                try { mItem.locked = false; } catch(eUnlock) {}',
+            '                try { mItem.hidden = false; } catch(eUnhide) {}',
+            '                var mAnc = mItem.parent;',
+            '                var mDepth = 0;',
+            '                while (mAnc && mDepth < 20) {',
+            '                    try { if (mAnc.locked) mAnc.locked = false; } catch(eAncLock) {}',
+            '                    try { if (mAnc.hidden) mAnc.hidden = false; } catch(eAncHide) {}',
+            '                    try { mAnc = mAnc.parent; } catch(eAncWalk) { break; }',
+            '                    mDepth++;',
+            '                }',
+            '                mItem.selected = true;',
+            '            } catch(e) {}',
+            '        }',
+            '        try { app.executeMenuCommand("fitall"); } catch(e) {}', // view-only zoom to show every artboard, so the selection is visible on canvas -- no Layers-panel hunting
+            '        var actuallySelected = 0;',
+            '        try { actuallySelected = app.activeDocument.selection.length; } catch(eCount) {}',
+            '        alert(actuallySelected + " ' + label + ' frame(s) selected \\u2014 the view has zoomed out so you can see them highlighted on canvas (look for the selection outline; you don\'t need the Layers panel).\\n\\nNow: Type > Area Type Options... > Align: ' + label + ' > OK.");',
+            '    }',
+            '}',
+            ''
+          ].join('\r\n');
+        }
+        zip.file(svgMeta.folderName + "/02-select-center-align.jsx", buildSelectByMarkerScript('__NEEDS_CENTER_ALIGN__', 'Center'));
+        zip.file(svgMeta.folderName + "/03-select-bottom-align.jsx", buildSelectByMarkerScript('__NEEDS_BOTTOM_ALIGN__', 'Bottom'));
+      }
+
+      // Add Font Manifest
+      if (fontManifest) {
+        zip.file(svgMeta.folderName + "/fonts.txt", fontManifest);
+      }
+
+      try {
+        const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = svgMeta.folderName + ".zip";
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a); URL.revokeObjectURL(url);
+        showMessage("✓ " + (msg.frameCount || "All") + " frames — " + totalImages + " images linked", "success");
+      } catch(err) { showMessage("Zip failed: " + err.message, "error"); }
+
+      resetState(); resetBtn();
+    }
+
+    if (msg.type === "error") { showMessage(msg.message, "error"); resetState(); resetBtn(); }
+  };
+
+  // Resize handle
+  const resizeHandle = document.getElementById("resizeHandle");
+  let resizing = false, startX, startY, startW, startH;
+  resizeHandle.addEventListener("mousedown", (e) => {
+    resizing = true;
+    startX = e.clientX; startY = e.clientY;
+    startW = window.innerWidth; startH = window.innerHeight;
+    e.preventDefault();
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!resizing) return;
+    const w = Math.max(280, startW + (e.clientX - startX));
+    const h = Math.max(200, startH + (e.clientY - startY));
+    parent.postMessage({ pluginMessage: { type: "resize", width: Math.round(w), height: Math.round(h) } }, "*");
+  });
+  document.addEventListener("mouseup", () => { resizing = false; });
+
+  scanBtn.addEventListener("click", () => {
+    if (scanning) return;
+    scanning = true;
+    scanBtn.disabled = true;
+    scanBtn.textContent = "Scanning…";
+    messageEl.className = "message";
+    parent.postMessage({
+      pluginMessage: {
+        type: "scan-images-dpi",
+        targetDpi: parseInt(document.getElementById("imageDpi").value) || 300,
+        scaleMode: document.getElementById("scaleMode").value,
+        widthVal: parseFloat(document.getElementById("widthInput").value) || 11,
+        widthUnit: document.getElementById("widthUnit").value,
+        stripHidden: document.getElementById("stripHidden").checked
+      }
+    }, "*");
+  });
+
+  // Any setting that feeds the DPI math invalidates a pending "Export Anyway".
+  ["imageDpi", "scaleMode", "widthInput", "widthUnit", "stripHidden"].forEach(id => {
+    document.getElementById(id).addEventListener("change", disarmExport);
+  });
+
+  btn.addEventListener("click", () => {
+    // If the last scan still describes this exact setup and found failures,
+    // make the first click a warning rather than an export.
+    if (!exportArmed && lastScan && lastScan.fail > 0 && lastScan.sig === currentSig()) {
+      exportArmed = true;
+      btn.textContent = "Export Anyway";
+      showMessage(lastScan.fail + " image" + (lastScan.fail > 1 ? "s are" : " is") +
+        " below " + lastScan.targetDpi + " DPI. Click again to export regardless.", "error");
+      exportArmTimer = setTimeout(disarmExport, 8000);
+      return;
+    }
+    disarmExport();
+    messageEl.className = "message";
+    parent.postMessage({
+      pluginMessage: {
+        type: "export-selected",
+        scaleMode: document.getElementById("scaleMode").value,
+        widthVal: parseFloat(document.getElementById("widthInput").value) || 11,
+        widthUnit: document.getElementById("widthUnit").value,
+        framesPerRow: parseInt(document.getElementById("framesPerRow").value) || 5,
+        gapSpacing: parseFloat(document.getElementById("gapSpacing").value) || 72,
+        imageDpi: parseInt(document.getElementById("imageDpi").value) || 300,
+        colorMode: document.getElementById("colorMode").value,
+        outlineStrokes: document.getElementById("outlineStrokes").checked,
+        outlineText: document.getElementById("outlineText").checked,
+        stripHidden: document.getElementById("stripHidden").checked
+      } 
+    }, "*");
+  });
+</script>
+<script type="text/plain" id="jsx-script">
+// 01-create-artboards-and-merge-text.jsx
+// Step 1: Document CMYK configuration & Import Setup
+// Step 2: Creates artboards & layer organization from Figma frame groups
+// Step 3: Merges split text frames and applies alignment
+// Step 4: Reconstructs named styles, swatches, and Symbol Masters
+
+#target illustrator
+function logMsg(msg) {}
+
+
+// Populated once in main() via a live read; activateArtboardForObject reuses this plain JS array
+// instead of re-reading the (expensive, host-app-round-trip) .artboardRect property on every call.
+var CACHED_ARTBOARD_RECTS = null;
+// Tracks the last artboard we actually switched to, so repeated calls for items that are already
+// on the current artboard (the common case -- most consecutive calls belong to the same frame)
+// skip the setActiveArtboardIndex call entirely instead of re-issuing a same-index no-op.
+var LAST_ACTIVATED_ARTBOARD_IDX = -1;
+
+// Ensure the Active Artboard is the one containing the item, so that local coordinates align
+function activateArtboardForObject(item) {
+    if (!item) return;
+    try {
+        var prevSystem = app.coordinateSystem;
+        // CRITICAL: artboardRect (like .left/.top) is reported relative to whichever artboard
+        // is CURRENTLY ACTIVE when app.coordinateSystem is ARTBOARDCOORDINATESYSTEM -- it is
+        // NOT an absolute document-space rect in that mode. mergeTextFrames sets
+        // ARTBOARDCOORDINATESYSTEM globally, so reading item bounds and artboardRect under two
+        // different coordinate systems (as before) compared an absolute point against
+        // artboard-relative rects and could never match. CACHED_ARTBOARD_RECTS was captured
+        // under DOCUMENTCOORDINATESYSTEM up front (see main()), so only the item's own bounds
+        // need the temporary switch here.
+        app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+        var gb = item.geometricBounds; // [left, top, right, bottom] in document space
+        app.coordinateSystem = prevSystem;
+
+        var globalLeft = (gb[0] + gb[2]) / 2;
+        var globalTop = (gb[1] + gb[3]) / 2;
+
+        var rects = CACHED_ARTBOARD_RECTS;
+        var numArtboards = rects ? rects.length : app.activeDocument.artboards.length;
+
+        // Match BOTH axes -- decks laid out as a grid (multiple columns AND rows) have
+        // several artboards sharing the same X range (one per column) or the same Y range
+        // (one per row). Checking X alone always resolves to the first artboard in that
+        // column, i.e. row 1, silently collapsing every row onto a single artboard.
+        var bestIdx = -1, bestArea = Infinity;
+        for (var a = 0; a < numArtboards; a++) {
+            var rect = rects ? rects[a] : app.activeDocument.artboards[a].artboardRect; // fallback if cache missing
+            if (globalLeft >= rect[0] && globalLeft <= rect[2] &&
+                globalTop <= rect[1] && globalTop >= rect[3]) {
+                var area = (rect[2] - rect[0]) * (rect[1] - rect[3]);
+                if (area < bestArea) { bestArea = area; bestIdx = a; } // smallest match wins on overlap
+            }
+        }
+        if (bestIdx !== -1 && bestIdx !== LAST_ACTIVATED_ARTBOARD_IDX) {
+            app.activeDocument.artboards.setActiveArtboardIndex(bestIdx);
+            LAST_ACTIVATED_ARTBOARD_IDX = bestIdx;
+        }
+    } catch(e) {}
+}
+
+function main() {
+    // Basic setup and config defaults
+    var doc = null;
+    var docValid = false;
+    var allGroups = [];
+
+    logMsg("Script started.");
+
+    // Simple bounds check for valid config block
+    var hasConfig = false;
+    var configNode = null;
+    try {
+        if (app.documents.length === 0) {
+            alert("No active document found.\n\nPlease drag the exported SVG file into Illustrator to open it, then run this script.");
+            return;
+        }
+        
+        doc = app.activeDocument;
+        for (var i = 0; i < doc.pageItems.length; i++) {
+            if (doc.pageItems[i].typename === "GroupItem") {
+                allGroups.push(doc.pageItems[i]);
+            }
+        }
+    } catch(e) {
+        logMsg("Error initializing document: " + e.message);
+    }
+
+    // ─── STEP 1: Detect CMYK Config via Filename ───
+    // Color mode encoded in filename (_CMYK / _RGB suffix). Conversion deferred to
+    // end of script so a menu-command failure can't corrupt earlier processing state.
+    var docName = ""; try { docName = doc.name || ""; } catch(e) {}
+    var isCmyk = docName.toUpperCase().indexOf("CMYK") !== -1;
+    var isOutlineStrokes = docName.toUpperCase().indexOf("_OL") !== -1;
+
+    // Strip any legacy config marker groups (from older exports) as a safety net
+    removeConfigMarkers(doc);
+
+    // ─── STEP 2: Create Artboards & Sort Layers ───
+    var frameGroups = [];
+    
+    // First pass: look for groups with FRAME__ prefix (new export format)
+    var hasPrefixedFrames = false;
+    for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
+        var item = doc.layers[0].pageItems[i];
+        if (item.typename === "GroupItem" && item.name.indexOf("FRAME__") === 0) {
+            hasPrefixedFrames = true;
+            break;
+        }
+    }
+
+    // Build frame list — use prefix detection if available, else fall back to ALL GroupItems
+    for (var i = 0; i < doc.layers[0].pageItems.length; i++) {
+        var item = doc.layers[0].pageItems[i];
+        // Skip config marker groups
+        if (item.name && item.name.indexOf("__CONFIG_") === 0) continue;
+        
+        var isFrame = hasPrefixedFrames
+            ? (item.typename === "GroupItem" && item.name.indexOf("FRAME__") === 0)
+            : (item.typename === "GroupItem");
+
+        if (isFrame) {
+            var rawName = item.name.replace(/^FRAME__/, "").replace(/__SYMBOL__$/, "");
+            var frameData = { item: item, width: 0, height: 0, x: 0, y: 0, found: false, name: rawName };
+            
+            if (item.pageItems.length > 0) {
+                var clipGroup = item.pageItems[0];
+                if (clipGroup.typename === "GroupItem" && clipGroup.pageItems.length > 0) {
+                    var clipPathItem = clipGroup.pageItems[clipGroup.pageItems.length - 1];
+                    if (clipPathItem.typename === "PathItem") {
+                        var bounds = clipPathItem.geometricBounds;
+                        frameData.x = bounds[0]; frameData.y = bounds[3];
+                        frameData.width = bounds[2] - bounds[0]; frameData.height = bounds[1] - bounds[3];
+                        frameData.found = true;
+                    }
+                }
+            }
+            if (!frameData.found) {
+                var bounds = item.geometricBounds;
+                frameData.width = bounds[2] - bounds[0]; frameData.height = bounds[1] - bounds[3];
+                frameData.x = bounds[0]; frameData.y = bounds[3];
+            }
+            // Only add frames with real dimensions
+            if (frameData.width > 0 && frameData.height > 0) {
+                frameGroups.push(frameData);
+            }
+        }
+    }
+
+    if (frameGroups.length === 0) return alert("No Figma frames detected.\n\nMake sure you're using the SVG exported from the Figma plugin.");
+
+    frameGroups.sort(function (a, b) {
+        var yDiff = Math.abs(a.y - b.y);
+        if (yDiff > 100) return b.y - a.y;
+        return a.x - b.x;
+    });
+
+    var firstFrame = frameGroups[0];
+    
+    // Illustrator canvas limit is ±16383pt — clamp artboard rects to prevent 'AOoC' Error 1200
+    var CANVAS_MAX = 16383;
+    function clampRect(left, top, right, bottom) {
+        return [
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, left)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, top)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, right)),
+            Math.max(-CANVAS_MAX, Math.min(CANVAS_MAX, bottom))
+        ];
+    }
+    
+    try {
+        doc.artboards[0].artboardRect = clampRect(firstFrame.x, firstFrame.y + firstFrame.height, firstFrame.x + firstFrame.width, firstFrame.y);
+    } catch(e) {
+        // Fallback: reset artboard to a safe default size at origin
+        doc.artboards[0].artboardRect = clampRect(0, firstFrame.height, firstFrame.width, 0);
+    }
+    doc.artboards[0].name = firstFrame.name;
+    
+    // Distribute into dedicated Layers intelligently
+    var bgLayer = doc.layers[0];
+    bgLayer.name = firstFrame.name + " Content";
+    firstFrame.item.move(bgLayer, ElementPlacement.PLACEATEND);
+    try { firstFrame.item.name = firstFrame.name; } catch(e) {} // strip FRAME__ prefix
+
+    for (var i = 1; i < frameGroups.length; i++) {
+        var frame = frameGroups[i];
+        try {
+            doc.artboards.add(clampRect(frame.x, frame.y + frame.height, frame.x + frame.width, frame.y));
+        } catch(e) {
+            // If artboard creation fails, try at origin offset
+            try { doc.artboards.add(clampRect(0, (i + 1) * frame.height, frame.width, i * frame.height)); } catch(e2) {}
+        }
+        try { doc.artboards[i].name = frame.name; } catch(e) {}
+
+        var newLayer = doc.layers.add();
+        newLayer.name = frame.name + " Content";
+        frame.item.move(newLayer, ElementPlacement.PLACEATEND);
+        try { frame.item.name = frame.name; } catch(e) {} // strip FRAME__ prefix
+    }
+    app.redraw();
+
+    // Cache every artboard's rect ONCE, read under DOCUMENTCOORDINATESYSTEM so it's absolute
+    // (see the note in activateArtboardForObject). `.artboardRect` is a host-app round-trip, not
+    // a plain JS property read; re-reading it live for every artboard on every text block would
+    // add up. This turns that into a one-time cost regardless of how much it actually mattered.
+    try {
+        var _prevSysForCache = app.coordinateSystem;
+        app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+        CACHED_ARTBOARD_RECTS = [];
+        for (var _ai = 0; _ai < doc.artboards.length; _ai++) {
+            CACHED_ARTBOARD_RECTS.push(doc.artboards[_ai].artboardRect);
+        }
+        app.coordinateSystem = _prevSysForCache;
+    } catch(eCacheAB) { CACHED_ARTBOARD_RECTS = null; }
+
+    // ─── STEP 3: Merge Text Frames ───
+    mergeTextFrames(doc);
+
+    // ─── STEP 4: Reconstruction ───
+    cleanupUnwantedSwatches(doc);
+    applyNamedStylesToAll(doc);
+    convertFigmaSymbols(doc);
+
+    // ─── STEP 4b: Outline Strokes ───
+    // Handled natively in Figma before export via outlineStroke() API
+
+    // ─── STEP 4c: Variable Font Replacement Pass ───
+    // Variable fonts are imported as Arial placeholder to avoid Illustrator's broken
+    // SVG variable font axis binding. Now replace Arial with the correct variable font.
+    var varFontFixed = 0;
+    var varFontDebug = "";
+    try {
+        // Build a lookup of metadata entries that have variable fonts
+        var varFontMetas = [];
+        for (var vfi = 0; vfi < BAKED_FIGMA_META.length; vfi++) {
+            var vfm = BAKED_FIGMA_META[vfi];
+            if (vfm.ff && vfm.fs) {
+                varFontMetas.push(vfm);
+            }
+        }
+        varFontDebug += "VarFont metas: " + varFontMetas.length;
+        
+        if (varFontMetas.length > 0) {
+            // Collect ALL text frames from entire document tree
+            var allItems3 = [];
+            collectAllItems(doc, allItems3);
+            var allTextFrames = [];
+            for (var vfa = 0; vfa < allItems3.length; vfa++) {
+                if (allItems3[vfa].typename === "TextFrame") {
+                    allTextFrames.push(allItems3[vfa]);
+                }
+            }
+            varFontDebug += ", TextFrames: " + allTextFrames.length;
+            
+            var arialCount = 0;
+            for (var vtf = 0; vtf < allTextFrames.length; vtf++) {
+                try {
+                    var tf2 = allTextFrames[vtf];
+                    if (!tf2 || !tf2.textRange || tf2.textRange.characters.length === 0) continue;
+                    
+                    // Check current font of this text frame
+                    var curFontName = "";
+                    try { curFontName = tf2.textRange.characterAttributes.textFont.name || ""; } catch(e) {}
+                    
+                    // Target any text frame using Arial (our placeholder for variable fonts)
+                    if (curFontName.toLowerCase().indexOf("arial") === -1) continue;
+                    arialCount++;
+                    
+                    // Try findMeta first
+                    var tfName2 = ""; try { tfName2 = tf2.name || ""; } catch(e) {}
+                    var varMeta = findMeta(tfName2, "");
+                    if (!varMeta) {
+                        var p2 = tf2.parent, d2 = 0;
+                        while (p2 && d2 < 12) {
+                            try {
+                                var pn2 = p2.name || "";
+                                varMeta = findMeta(pn2, "");
+                                if (varMeta) break;
+                                p2 = p2.parent;
+                            } catch(e) { break; }
+                            d2++;
+                        }
+                    }
+                    
+                    // If findMeta failed, try position-based matching
+                    if (!varMeta) {
+                        var tfBounds = tf2.geometricBounds; // [left, top, right, bottom]
+                        var tfLeft = tfBounds[0];
+                        var tfTop = tfBounds[1];
+                        var bestDist = 999999;
+                        for (var vmi = 0; vmi < varFontMetas.length; vmi++) {
+                            var vm = varFontMetas[vmi];
+                            var mx = vm.x * GLOBAL_FIGMA_SCALE;
+                            var my = vm.y * GLOBAL_FIGMA_SCALE;
+                            var dist = Math.abs(tfLeft - mx) + Math.abs(tfTop + my); // top is positive in AI
+                            if (dist < bestDist) {
+                                bestDist = dist;
+                                varMeta = vm;
+                            }
+                        }
+                    }
+                    
+                    // Still no match? Use the first variable font metadata as fallback
+                    if (!varMeta && varFontMetas.length > 0) {
+                        varMeta = varFontMetas[0];
+                    }
+                    
+                    if (varMeta && varMeta.ff && varMeta.fs) {
+                        var targetVarFont = getExactFont(varMeta.ff, varMeta.fs);
+                        if (targetVarFont) {
+                            // Apply to each character individually. Cache the characters
+                            // collection + its length once (neither changes here) instead of
+                            // re-resolving .textRange.characters[.length] -- real host round-trips
+                            // -- on every loop iteration.
+                            var tf2Chars = tf2.textRange.characters;
+                            var tf2CharCount = tf2Chars.length;
+                            for (var chi = 0; chi < tf2CharCount; chi++) {
+                                try {
+                                    tf2Chars[chi].characterAttributes.textFont = targetVarFont;
+                                } catch(e) {}
+                            }
+                            varFontFixed++;
+                        }
+                    }
+                } catch(e) {}
+            }
+            varFontDebug += ", Arial: " + arialCount;
+        }
+    } catch(e) { varFontDebug += " ERR:" + e; }
+
+    // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
+    var cmykError = "";
+    var docValid = false;
+    try { docValid = (app.documents.length > 0 && doc && doc.documentColorSpace !== null); } catch(e) {}
+
+    if (isCmyk && docValid && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
+        try {
+            app.activeDocument = doc;
+            app.executeMenuCommand('doc-color-cmyk');
+        } catch(e) { cmykError = String(e); }
+        // Re-acquire doc reference only if documents still exist
+        docValid = false;
+        try { if (app.documents.length > 0) { doc = app.activeDocument; docValid = true; } } catch(e) {}
+    }
+
+    var modeStr = "?";
+    var styleCount = 0;
+    if (docValid) {
+        try { modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB"; } catch(e) {}
+        try { styleCount = doc.characterStyles.length; } catch(e) {}
+    }
+
+    // ─── STEP 6: ME Composer Instruction ───
+    // Select all complex-script text frames and instruct the user.
+    var hasMEFrames = selectMEComposerFrames();
+    var meCount = _meComposerFrames.length;
+
+    // ─── STEP 6b: CENTER/BOTTOM Area Type vertical-align guided fix ───
+    // Can't be set via scripting on this Illustrator install (see applyVerticalAlignment).
+    // IMPORTANT: alert() is application-modal -- it blocks ALL Illustrator UI interaction (menus
+    // included) until dismissed. An earlier version of this tried firing a SECOND alert
+    // immediately after the first was dismissed, intending that gap as the user's window to
+    // actually go make the Area Type Options change -- but there was no real gap: the next line
+    // of script ran immediately, so the user could act during neither alert. The only point in
+    // the whole script where Illustrator's UI is actually free for interaction is AFTER the
+    // script fully exits (i.e., after the final "Done!" alert is dismissed) -- which is also true
+    // of the pre-selection this step would leave behind: it can only leave ONE final selection
+    // state, and selecting CENTER frames here would silently clobber the ME composer step's
+    // pre-selection above if a deck has both. So NEITHER group is selected inline here -- both
+    // are tagged by name instead, and two small companion scripts bundled alongside this JSX
+    // (02-select-center-align.jsx / 03-select-bottom-align.jsx -- numbered so their place in the
+    // workflow after this script is obvious) find and select each group in their own separate
+    // run, whenever the user gets to them.
+    var centerCount = _vAlignCenterFrames.length;
+    for (var vci = 0; vci < _vAlignCenterFrames.length; vci++) {
+        try {
+            var vcFrame = _vAlignCenterFrames[vci];
+            if (isValid(vcFrame)) vcFrame.name = (vcFrame.name || "") + "__NEEDS_CENTER_ALIGN__";
+        } catch(e) {}
+    }
+    var bottomCount = _vAlignBottomFrames.length;
+    for (var vbi = 0; vbi < _vAlignBottomFrames.length; vbi++) {
+        try {
+            var vbFrame = _vAlignBottomFrames[vbi];
+            if (isValid(vbFrame)) vbFrame.name = (vbFrame.name || "") + "__NEEDS_BOTTOM_ALIGN__";
+        } catch(e) {}
+    }
+
+    var summaryMsg = "Done!\n\nArtboards: " + frameGroups.length +
+          "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
+          "\nDoc color mode: " + modeStr +
+          "\nCharacter styles: " + styleCount +
+          "\nSpot swatches: " + (function(){try{if(docValid)return doc.spots.length; return "?";}catch(e){return "?";}})()+
+          (cmykError ? "\nCMYK conv error: " + cmykError : "");
+
+    if (hasMEFrames) {
+        summaryMsg += "\n\n── ACTION REQUIRED ──" +
+            "\n" + meCount + " text frame(s) with Bangla/Arabic/Indic script detected." +
+            "\nThey have been PRE-SELECTED for you." +
+            "\n\nPlease follow these steps to fix rendering:" +
+            "\n  1. Go to the Paragraph panel" +
+            "\n  2. Click the Hamburger menu (top-right)" +
+            "\n  3. Select \"Middle Eastern & South Asian Every-line Composer\"" +
+            "\n\n(This is an Adobe API limitation \u2014 the composer" +
+            "\n cannot be set automatically via scripting.)";
+    }
+
+    if (centerCount > 0 || bottomCount > 0) {
+        summaryMsg += "\n\n── ACTION REQUIRED: Vertical Align ──" +
+            "\nIllustrator's Area Type vertical-alignment setting can't be changed via" +
+            "\nscripting on this install, so these need one manual step each. The companion" +
+            "\nscript below selects AND zooms the view to show them highlighted on canvas" +
+            "\n— no need to hunt through the Layers panel." +
+            (centerCount > 0 ? "\n\n  " + centerCount + " frame(s) need Align: Center" +
+                "\n  Run 02-select-center-align.jsx (File > Scripts > Other Script...," +
+                "\n  found next to this file), then Type > Area Type Options >" +
+                "\n  Align: Center > OK." : "") +
+            (bottomCount > 0 ? "\n\n  " + bottomCount + " frame(s) need Align: Bottom" +
+                "\n  Run 03-select-bottom-align.jsx the same way, then Type >" +
+                "\n  Area Type Options > Align: Bottom > OK." : "");
+    }
+
+
+    alert(summaryMsg);
+}
+
+function detectColorModeConfig(container, mode) {
+    var marker = "__CONFIG_COLOR_MODE_" + mode + "__";
+    if (container.typename === "Document") {
+        for (var l = 0; l < container.layers.length; l++) {
+            if (detectColorModeConfig(container.layers[l], mode)) return true;
+        }
+        return false;
+    }
+    try {
+        for (var i = 0; i < container.pageItems.length; i++) {
+            var item = container.pageItems[i];
+            try { if ((item.name || "") === marker) return true; } catch(e) {}
+            if (item.typename === "GroupItem") {
+                if (detectColorModeConfig(item, mode)) return true;
+            }
+        }
+    } catch(e) {}
+    return false;
+}
+
+function removeConfigMarkers(container) {
+    if (container.typename === "Document") {
+        for (var l = 0; l < container.layers.length; l++) removeConfigMarkers(container.layers[l]);
+        return;
+    }
+    try {
+        for (var i = container.pageItems.length - 1; i >= 0; i--) {
+            var item = container.pageItems[i];
+            var nm = ""; try { nm = item.name || ""; } catch(e) {}
+            if (nm.indexOf("__CONFIG_COLOR_MODE_") !== -1) {
+                try { item.remove(); } catch(e) {}
+                continue;
+            }
+            if (item.typename === "GroupItem") removeConfigMarkers(item);
+        }
+    } catch(e) {}
+}
+
+// ─── FIGMA METADATA EXTRACTOR ───
+var FIGMA_META_MAP = {};
+// Precomputed once alongside FIGMA_META_MAP: {key, boundaryKey, bracketKey} per entry, so
+// findMeta's substring-scan fallback doesn't rebuild "key + \"__\"" / "\"[\" + key + \"]\"" for
+// every key on every single call (it previously did, on top of scanning the map itself).
+var FIGMA_META_KEY_LIST = [];
+var GLOBAL_FIGMA_SCALE = 1;
+
+function extractFigmaMeta(doc) {
+    // Metadata is now baked directly into the JSX as BAKED_FIGMA_META
+    // No need to scan text frames — Illustrator strips display:none SVG elements
+    try {
+        if (typeof BAKED_FIGMA_META !== 'undefined' && BAKED_FIGMA_META.length > 0) {
+            logMsg("BAKED_FIGMA_META has " + BAKED_FIGMA_META.length + " entries");
+            for (var j = 0; j < BAKED_FIGMA_META.length; j++) {
+                var d = BAKED_FIGMA_META[j];
+                var key = d.k || d.n || "";
+                if (key) {
+                    FIGMA_META_MAP[key] = d;
+                    FIGMA_META_KEY_LIST.push({ key: key, boundaryKey: key + "__", bracketKey: "[" + key + "]" });
+                }
+            }
+        } else {
+            logMsg("WARNING: BAKED_FIGMA_META is empty or undefined!");
+        }
+    } catch(e) { logMsg("ERROR extracting meta: " + e.message); }
+
+    try {
+        if (typeof BAKED_FIGMA_SCALE !== 'undefined') {
+            GLOBAL_FIGMA_SCALE = BAKED_FIGMA_SCALE || 1;
+            logMsg("GLOBAL_FIGMA_SCALE = " + GLOBAL_FIGMA_SCALE);
+        }
+    } catch(e) {}
+}
+
+function mergeTextFrames(doc) {
+    app.coordinateSystem = CoordinateSystem.ARTBOARDCOORDINATESYSTEM;
+    extractFigmaMeta(doc);
+    var allGroups = [];
+    var tidAncFlags = [];
+    collectGroups(doc, allGroups, tidAncFlags);
+    for (var i = allGroups.length - 1; i >= 0; i--) {
+        // Isolate each group: an unexpected exception while processing ONE group must never
+        // abort the rest of the document. Before this guard, any single uncaught error here
+        // (e.g. a metadata lookup miss) silently killed processing for every remaining group,
+        // leaving most of the deck's text unmerged/unstyled or entirely missing.
+        try { processGroup(allGroups[i], doc, tidAncFlags[i]); }
+        catch (eGroup) { logMsg("  processGroup FATAL for group '" + (allGroups[i] && allGroups[i].name) + "': " + eGroup.message); }
+    }
+
+    // SECOND PASS: Force-apply alignment to ALL text frames matching metadata.
+    logMsg("\n=== SECOND PASS: Apply styles to ALL text frames ===");
+    var allTFs = [];
+    function collectAllTFs(cont) {
+        for (var i = 0; i < cont.textFrames.length; i++) allTFs.push(cont.textFrames[i]);
+        for (var j = 0; j < cont.groupItems.length; j++) collectAllTFs(cont.groupItems[j]);
+    }
+    
+    try {
+        for (var li = 0; li < doc.layers.length; li++) collectAllTFs(doc.layers[li]);
+        logMsg("Total text frames found: " + allTFs.length);
+        
+        for (var ti = 0; ti < allTFs.length; ti++) {
+            var tf = allTFs[ti];
+            if (!isValid(tf)) continue;
+            var parentName = "";
+            try { parentName = tf.parent.name || ""; } catch(e) {}
+            var meta = findMeta(tf.name || "", parentName);
+
+            if (meta) {
+                applyParagraphJustification(tf, meta);
+            }
+            applyComposer(tf, meta);
+        }
+    } catch(e) { logMsg("SECOND PASS ERROR: " + e.message); }
+}
+
+function convertFigmaSymbols(doc) {
+    var allGroups = [];
+    collectGroups(doc, allGroups, []); // TID-ancestor flags not needed here
+    var symbolMap = {}; 
+    for(var i=allGroups.length-1; i>=0; i--) {
+        var g = allGroups[i];
+        if (g.name && g.name.indexOf("__SYMBOL__") !== -1) {
+            var sname = g.name.replace("__SYMBOL__", "");
+            try {
+                if (!symbolMap[sname]) {
+                    var newSym = doc.symbols.add(g);
+                    newSym.name = sname;
+                    symbolMap[sname] = newSym;
+                    var instance = doc.symbolItems.add(newSym);
+                    instance.position = [g.left, g.top];
+                    instance.move(g.parent, ElementPlacement.PLACEBEFORE);
+                    g.remove();
+                } else {
+                    var instance = doc.symbolItems.add(symbolMap[sname]);
+                    instance.position = [g.left, g.top];
+                    instance.move(g.parent, ElementPlacement.PLACEBEFORE);
+                    g.remove();
+                }
+            } catch(e) {}
+        }
+    }
+}
+
+// ─── UTILITIES & LOGIC ───
+
+function isValid(item) {
+    try { var t = item.typename; return true; } catch (e) { return false; }
+}
+
+// hasTidAncFlags is a parallel array to `result`: hasTidAncFlags[i] tells processGroup whether
+// result[i] has a TID-bearing ancestor, WITHOUT processGroup needing to walk back up the parent
+// chain itself (that upward walk, run once per group across ~1600+ mostly-irrelevant SVG-import
+// artifact wrapper groups on a large deck, was the single largest cost in the whole script).
+// This traversal already visits every ancestor before its descendants (result.push happens before
+// the recursive call), so the exact same "has a TID ancestor" boolean hasTidAncestor() used to
+// compute via an expensive backward walk can instead be computed forward, for free, as we descend.
+function collectGroups(container, result, hasTidAncFlags, inheritedHasTidAnc) {
+    inheritedHasTidAnc = inheritedHasTidAnc || false;
+    try {
+        for (var i = 0; i < container.pageItems.length; i++) {
+            var item = container.pageItems[i];
+            if (!isValid(item)) continue;
+            if (item.typename === "GroupItem") {
+                result.push(item);
+                hasTidAncFlags.push(inheritedHasTidAnc);
+                var ownNameIsTid = false;
+                try {
+                    var nm = unescapeAIName(item.name || "");
+                    ownNameIsTid = nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0;
+                } catch(eNm) {}
+                collectGroups(item, result, hasTidAncFlags, inheritedHasTidAnc || ownNameIsTid);
+            }
+        }
+    } catch(e) {}
+    try {
+        if (container.typename === "Document") {
+            for(var l=0; l < container.layers.length; l++){
+                collectGroups(container.layers[l], result, hasTidAncFlags, false);
+            }
+        }
+    } catch(e) {}
+}
+
+// getAlignFromName and fitAreaTextToAlignment have been removed and replaced by FIGMA_META_MAP driven assignment.
+
+function unescapeAIName(name) {
+    if (!name) return "";
+    // First unescape Illustrator's XML encoding (_x5F_ = _, _x3B_ = ;, etc)
+    var s = name.replace(/_x5F_/g, "_").replace(/_x3B_/g, "_").replace(/_x(?:[0-9A-Fa-f]{2})_/g, "_");
+    // Then normalize literal semicolons, colons, and SPACES to underscore.
+    // (Illustrator often converts underscores to spaces when wrapping <text id> elements into groups)
+    s = s.replace(/[:; ]/g, "_");
+    return s;
+}
+
+// findMeta is a pure function of (tfName, groupName) -- memoize it. Large decks call it on the
+// order of thousands of times (once per group, again per fragment within a group, again in later
+// passes), and the SAME raw (tfName, groupName) pair recurs constantly -- e.g. every SVG-import
+// artifact group with an empty/generic name previously paid for a full miss-scan every time it was
+// asked about. Caching by the raw input pair makes every repeat lookup O(1) after the first.
+var FIND_META_CACHE = {};
+
+function findMeta(tfName, groupName) {
+    var cacheKey = tfName + "" + groupName;
+    if (FIND_META_CACHE.hasOwnProperty(cacheKey)) return FIND_META_CACHE[cacheKey];
+
+    var nm = unescapeAIName(tfName);
+    var groupNm = unescapeAIName(groupName);
+    var result = null;
+
+    // Fast path: an exact match (nm === key / groupNm === key) is the common case. A direct hash
+    // lookup resolves it in O(1) instead of scanning the whole map.
+    if (nm && FIGMA_META_MAP.hasOwnProperty(nm)) {
+        result = FIGMA_META_MAP[nm];
+    } else if (groupNm && FIGMA_META_MAP.hasOwnProperty(groupNm)) {
+        result = FIGMA_META_MAP[groupNm];
+    } else {
+        // Boundary-key/bracket-key substring scan, unchanged in logic -- but iterating the
+        // precomputed FIGMA_META_KEY_LIST instead of rebuilding "key + \"__\"" / "\"[\" + key +
+        // \"]\"" for every key on every call (see extractFigmaMeta).
+        for (var ki = 0; ki < FIGMA_META_KEY_LIST.length; ki++) {
+            var entry = FIGMA_META_KEY_LIST[ki];
+            if ((nm && (nm.indexOf(entry.boundaryKey) > -1 || nm.indexOf(entry.bracketKey) > -1)) ||
+                (groupNm && groupNm.indexOf(entry.boundaryKey) > -1)) {
+                result = FIGMA_META_MAP[entry.key];
+                break;
+            }
+        }
+    }
+
+    FIND_META_CACHE[cacheKey] = result;
+    return result;
+}
+
+function hasTidAncestor(item) {
+    var p = null;
+    try { p = item.parent; } catch(e) { return false; }
+    while (p && p.typename !== "Layer" && p.typename !== "Document") {
+        var nm = ""; try { nm = unescapeAIName(p.name || ""); } catch(e) {}
+        if (nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0) return true;
+        try { p = p.parent; } catch(e) { break; }
+    }
+    return false;
+}
+
+function processGroup(group, doc, hasTidAnc) {
+    if (!isValid(group)) return;
+
+    var groupName = group.name || ""; // read once, reused below instead of re-reading .name live
+    var tfMetaBase = findMeta("", groupName);
+    if (!tfMetaBase && hasTidAnc) {
+        // Skip processing this group. It is an artificial sub-group created by Illustrator
+        // inside a Figma text node group. Let the parent TID group handle its contents.
+        // (hasTidAnc is precomputed once in collectGroups -- see the note there -- instead of
+        // calling hasTidAncestor()'s ancestor-chain walk here on every one of the (often 1000+)
+        // SVG-import artifact groups in a large deck; that walk was the single largest cost in
+        // the whole script.)
+        return;
+    }
+
+    // Group frames by their Figma metadata ID so fragments of the same text are merged
+    var frames = [];
+    collectTextFrames(group, frames);
+
+    var framesByMeta = {};
+    for (var fi = 0; fi < frames.length; fi++) {
+        var tf = frames[fi];
+        if (tf.kind === TextType.AREATEXT) continue;
+
+        // Find meta for this individual frame.
+        // We use tfMetaBase (from group name) as a fallback since tf.name might be stripped.
+        var tfMeta = findMeta(tf.name || "", groupName);
+        var k = (tfMeta && tfMeta.k) ? tfMeta.k : ("unknown_" + fi);
+
+        if (tfMeta && tfMeta.k) {
+            if (!framesByMeta[k]) framesByMeta[k] = { meta: tfMeta, frames: [] };
+            framesByMeta[k].frames.push(tf);
+        } else {
+            framesByMeta[k] = { meta: null, frames: [tf] };
+        }
+    }
+
+    for (var key in framesByMeta) {
+        // Isolate each metadata-group: one bad/unmatched text frame must never abort merging
+        // for the rest of this group (or, via the outer loop's own guard, the rest of the doc).
+        try {
+            var mData = framesByMeta[key];
+            var tfList = mData.frames;
+
+            // Illustrator's importer may split styled text into multiple TextFrames in unpredictable order.
+            // Sort them intuitively (top-to-bottom, then left-to-right) so they merge correctly.
+            tfList.sort(function (a, b) {
+                try {
+                    var yDiff = b.top - a.top; 
+                    if (Math.abs(yDiff) > 5) return yDiff;
+                    return a.left - b.left;
+                } catch(e) { return 0; }
+            });
+            
+            logMsg("  MetaGroup [" + key + "]: " + tfList.length + " frames");
+            var tMeta = mData.meta;
+
+            var targetTf = tfList[0];
+            activateArtboardForObject(targetTf);
+
+            // Calculate bounds BEFORE merging and removing frames!
+            var vMinX = Infinity, vMaxX = -Infinity, vMinY = Infinity, vMaxY = -Infinity;
+            for (var mfk = 0; mfk < tfList.length; mfk++) {
+                try {
+                    var mgb = tfList[mfk].geometricBounds;
+                    if (mgb[0] < vMinX) vMinX = mgb[0];
+                    if (mgb[1] > vMaxY) vMaxY = mgb[1];
+                    if (mgb[2] > vMaxX) vMaxX = mgb[2];
+                    if (mgb[3] < vMinY) vMinY = mgb[3];
+                } catch(e) {}
+            }
+            var tBounds = null;
+            if (vMinX !== Infinity && vMaxX !== -Infinity) {
+                tBounds = { left: vMinX, top: vMaxY, width: vMaxX - vMinX, height: vMaxY - vMinY };
+            }
+
+            var targetTf = tfList[0];
+            var lastTopTf = targetTf.top;
+            // Accumulates how much taller this merged frame's real content is than meta.h alone
+            // accounts for, purely from the gap-leading fix below (a header-to-body transition
+            // needing MORE than one normal line's worth of leading makes the merged text
+            // genuinely taller than a plain per-line estimate) -- fed into rebuildAsAreaText's box
+            // height so the box grows by exactly this much instead of guessing at a bigger generic
+            // buffer. Real, known extra height beats a generic percentage margin.
+            var extraGapHeight = 0;
+            // Cumulative count of "\r" characters inserted so far for THIS key's merge, in
+            // Figma-original-index space (see _segmentIndexShifts declaration for why). Reset per
+            // key, same lifetime as extraGapHeight above.
+            var cumShift = 0;
+            // BUGFIX (2026-08), found from real per-character data, then GENERALIZED after a
+            // second real test broke it again: a gap between two fragments of DIFFERENT font size
+            // (a real Figma style-RUN boundary -- numeral -> header, or header -> body) is, in
+            // real decks, virtually always a spot where Figma's OWN text already had a literal
+            // newline character: the designer pressed Enter to put e.g. "01" and "Radical
+            // Integrity" in the same node on separate lines. That literal newline IS counted in
+            // Figma's segment.start/end indices, but Illustrator's SVG import silently drops it
+            // when it splits the node into separate per-line TextFrames (there's nothing left to
+            // carry it). So the synthetic "\r" we insert here REPLACES that dropped character 1:1
+            // -- net shift is 0, not +1 -- for every SUCH boundary, not just the first one for the
+            // key. (First attempt at this fix only special-cased the very FIRST gap, which happened
+            // to be right for a 2-segment block but broke a 3-segment block: numeral -> header ->
+            // body has TWO real run boundaries, and the second one -- header -> body -- still got
+            // the old, wrong, always-add-1 treatment, corrupting exactly the same way: the body's
+            // first word inherited the header's size instead of its own.) A gap between two
+            // fragments of the SAME size, by contrast, is virtually always a pure soft-wrap
+            // continuation of one run with no Figma-side newline at all -- those stay a full +1.
+            var lastFragmentSize = 0;
+            try { lastFragmentSize = safeNumber(targetTf.textRange.characterAttributes.size); } catch(eInitSize) {}
+            for (var fj = 1; fj < tfList.length; fj++) {
+                var srcTf = tfList[fj];
+                try {
+                    var topDiff = Math.abs(lastTopTf - srcTf.top);
+                    if (topDiff > 5) {
+                        // Merged-buffer character count BEFORE this gap's "\r"(s) get inserted --
+                        // used below to compute where this insertion falls in Figma-ORIGINAL index
+                        // space (merged count so far minus shift already accumulated from earlier
+                        // insertions), for _segmentIndexShifts.
+                        var preInsertCharCount = 0;
+                        try { preInsertCharCount = targetTf.textRange.characters.length; } catch(ePreIns) {}
+
+                        // Prefer srcTf's OWN as-imported font size (real, per-FRAGMENT ground
+                        // truth, still intact at this point since none of our processing has
+                        // touched it yet) over tMeta.s -- for a mixed-size node (getRangeFontSize
+                        // falling back to just the FIRST character's size, e.g. a stylistically
+                        // bigger "01" numeral) tMeta.s doesn't represent EITHER the header's or the
+                        // body's real size, so the same wrong estimate got reused for every gap in
+                        // the node regardless of which fragment is actually involved. tMeta.lh is
+                        // often intentionally -1 for these nodes too (code.js explicitly lets
+                        // Illustrator's own Auto leading handle genuinely mixed-lineHeight blocks
+                        // at the CHARACTER level -- a reasonable choice there, but useless here,
+                        // where an actual number is needed to convert a pixel gap into a newline
+                        // count), so this never had a reliable fallback for merge gaps specifically.
+                        var srcOwnSize = 0;
+                        try { srcOwnSize = safeNumber(srcTf.textRange.characterAttributes.size); } catch(eSrcSize) {}
+                        var estLineHeight = (srcOwnSize > 0)
+                            ? (srcOwnSize * 1.25)
+                            : ((tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE));
+                        var newlinesCount = Math.max(1, Math.round(topDiff / estLineHeight));
+
+                        // A real style-run boundary: this fragment's own size differs from the
+                        // PREVIOUS fragment's size (0.5pt tolerance for float noise). See the note
+                        // above _for the full reasoning -- this replaces the old "only the first
+                        // gap" heuristic, which missed later run boundaries in 3+ segment blocks.
+                        var isRunBoundary = Math.abs(srcOwnSize - lastFragmentSize) > 0.5;
+                        lastFragmentSize = srcOwnSize;
+
+                        // Net shift for THIS gap: a run-boundary gap replaces a dropped Figma
+                        // newline (net 0 for its first "\r"; any additional \r's beyond that, for
+                        // an unusually large boundary gap, are still real additions). A same-size
+                        // gap is a pure soft-wrap reconstruction -- full newlinesCount, unchanged.
+                        var netShiftDelta = isRunBoundary ? Math.max(0, newlinesCount - 1) : newlinesCount;
+
+                        // Record the shift BEFORE inserting: originalIndexBoundary is where this
+                        // insertion point falls in Figma-original-index space (merged count so far
+                        // minus shift already recorded from earlier insertions this key).
+                        if (tMeta && tMeta.k && netShiftDelta > 0) {
+                            try {
+                                _segmentIndexShifts.push({
+                                    key: tMeta.k,
+                                    originalIndex: preInsertCharCount - cumShift,
+                                    shiftDelta: netShiftDelta
+                                });
+                            } catch(eShiftPush) {}
+                        }
+                        cumShift += netShiftDelta;
+
+                        var insPt2 = targetTf.textRange.insertionPoints[targetTf.textRange.insertionPoints.length - 1];
+                        var breaks = "";
+                        for (var b = 0; b < newlinesCount; b++) breaks += "\r";
+                        insPt2.contents = breaks;
+
+                        // REVERTED (2026-08): tried setting the INSERTED break character(s)' own
+                        // leading to make the gap add up to topDiff exactly -- confirmed via real
+                        // re-export that this has ZERO visual effect (the computed values were
+                        // correct, e.g. breakLeading=8.65, but the rendered gap didn't change at
+                        // all). That disproves the assumption: a line's leading is governed by
+                        // that line's OWN first character, not by the break character that merely
+                        // terminates the PREVIOUS line -- so setting attributes on the \r itself
+                        // was never going to do anything. The real fix has to target the leading of
+                        // whatever character actually starts the new (body) line, which doesn't
+                        // exist yet at this point -- srcTf hasn't been merged in. See below, right
+                        // after moveTextPreservingColor actually appends it.
+                        //
+                        // BUGFIX (2026-08), from real measurement, generalized alongside the shift
+                        // fix above: for a run-boundary gap (e.g. numeral -> header, or header ->
+                        // body) with a single ordinary line break (newlinesCount === 1), topDiff is
+                        // NOT a clean leading value -- it's the raw top-to-top distance between two
+                        // SEPARATE, DIFFERENTLY-SIZED point-text frames (e.g. 36pt numeral vs 30pt
+                        // header), and each frame's own "top" is measured relative to that frame's
+                        // OWN font metrics, so a bigger incoming/outgoing font size inflates topDiff
+                        // by its own extra ascender/cap-height -- it does not represent the true
+                        // inter-line gap once both lines share one flowing text frame. Measured real
+                        // case: topDiff=46.15 but the actual pixel-perfect leading was 38,
+                        // essentially exactly estLineHeight (37.50, the incoming line's OWN natural
+                        // single-line height) -- not topDiff at all. For this case, use the incoming
+                        // line's own natural leading directly instead of deriving it from topDiff.
+                        // Any additional/blank lines (newlinesCount > 1, still real extra vertical
+                        // space Figma intended) still use the topDiff-based formula, unchanged --
+                        // no real data yet to say that case is wrong too.
+                        var gapTargetLeading = (isRunBoundary && newlinesCount === 1)
+                            ? estLineHeight
+                            : Math.max(0, topDiff - ((newlinesCount - 1) * estLineHeight));
+
+                        // How much taller this makes the merged text than a plain per-line
+                        // estimate would predict: gapTargetLeading is what the body's first line
+                        // actually needs, vs estLineHeight (one normal line) it would have gotten
+                        // by default -- the difference is real extra height meta.h alone can't
+                        // know about, since meta.h reflects Figma's OWN bounding box, computed
+                        // under Figma's own (correct) layout, not this script's line-by-line
+                        // reconstruction of it.
+                        extraGapHeight += Math.max(0, gapTargetLeading - estLineHeight);
+                    }
+                    lastTopTf = srcTf.top;
+                    var preAppendCharCount = 0;
+                    try { preAppendCharCount = targetTf.textRange.characters.length; } catch(ePreCount) {}
+                    moveTextPreservingColor(srcTf, targetTf);
+                    // REVERTED applying this directly here (2026-08): confirmed via code inspection
+                    // that Pass 4's per-segment "Step D & E" loop (main(), later in this same
+                    // script) unconditionally overwrites character leading across its whole segment
+                    // range for any multi-segment item, and runs AFTER this merge pass -- so
+                    // whatever gets set here is silently clobbered moments later regardless of
+                    // which character it targets (confirmed by two separate real-export tests that
+                    // both had zero visible effect). Recording it instead, for Pass 4 itself to
+                    // apply as the LAST write once it's actually done with its own segment loop.
+                    if (topDiff > 5 && tMeta && tMeta.k) {
+                        try {
+                            _gapLeadingFixes.push({ key: tMeta.k, charIndex: preAppendCharCount, leading: gapTargetLeading });
+                        } catch(eGapPush) {}
+                    }
+                    try { srcTf.locked = false; } catch(eL) {}
+                    try { srcTf.move(srcTf.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
+                    try { srcTf.remove(); } catch(eR) {}
+                } catch(e) {}
+            }
+
+            // Feed the accumulated extra height into tMeta itself -- rebuildAsAreaText (called a
+            // few lines below with this SAME tMeta object) reads meta.extraGapHeight to size the
+            // box for exactly the extra height these merge-gap fixes actually need, instead of
+            // guessing at a bigger generic buffer.
+            if (extraGapHeight > 0 && tMeta) {
+                try { tMeta.extraGapHeight = extraGapHeight; } catch(eExtraGap) {}
+            }
+
+            try {
+                var tRange = targetTf.textRange;
+                // Cheap whole-string pre-check (ONE host call) before paying for the exhaustive
+                // per-character scan below (TWO .contents reads per character, backwards over the
+                // whole merged paragraph) -- double spaces are rare, so this skips the entire loop
+                // for the common case where there's nothing to clean up. Falls through to the
+                // EXACT original character-level removal, unchanged, whenever one is actually found
+                // -- this only skips work, it never changes what gets removed.
+                var fullTextForSpaceCheck = "";
+                try { fullTextForSpaceCheck = tRange.contents; } catch(eFT) {}
+                if (fullTextForSpaceCheck.indexOf("  ") > -1) {
+                    for (var ci = tRange.characters.length - 1; ci >= 1; ci--) {
+                        if (tRange.characters[ci].contents === " " && tRange.characters[ci-1].contents === " ") {
+                            tRange.characters[ci].remove();
+                        }
+                    }
+                }
+            } catch(e) {}
+
+            if (tMeta && tMeta.pt === 1) {
+                applyParagraphJustification(targetTf, tMeta);
+                if (!tMeta.segments || tMeta.segments.length <= 1) {
+                    applyFontFromMeta(targetTf, tMeta);
+                }
+                try { if (tMeta.k) targetTf.name = "[" + tMeta.k + "]"; } catch(e) {}
+                try { targetTf.name = targetTf.name + "__MULTICOLOR__"; } catch(e) {}
+            } else {
+                var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
+                // tMeta can legitimately be null here (metadata lookup miss on an unmatched
+                // text frame) -- must check it before touching tMeta.segments, or this throws
+                // and (previously, with no error isolation anywhere in this call chain) silently
+                // aborted merging for every remaining group in the document.
+                if (!tMeta || !tMeta.segments || tMeta.segments.length <= 1) {
+                    applyFontFromMeta(areaFrame, tMeta);
+                }
+                try {
+                    var newName = (tMeta && tMeta.k) ? "[" + tMeta.k + "]" : (areaFrame.name || "");
+                    areaFrame.name = newName + "__MULTICOLOR__";
+                } catch(e) {}
+            }
+        } catch (eKey) {
+            logMsg("  MetaGroup [" + key + "] FATAL: " + eKey.message);
+        }
+    }
+}
+
+function collectTextFrames(container, result) {
+    for (var i = 0; i < container.pageItems.length; i++) {
+        var item = container.pageItems[i];
+        if (!isValid(item)) continue;
+        if (item.typename === "TextFrame") result.push(item);
+        else if (item.typename === "GroupItem") collectTextFrames(item, result);
+    }
+}
+
+function getOrCreateCharacterStyle(doc, name, fontF, fontS, fontSz) {
+    try {
+        var cs = doc.characterStyles.getByName(name);
+        return cs;
+    } catch(e) {}
+    try {
+        var cs2 = doc.characterStyles.add(name);
+        try {
+            var aFont = textFontFromFamilyAndStyle(fontF, fontS);
+            if (aFont) cs2.characterAttributes.textFont = aFont;
+        } catch(e2) {}
+        try { if (fontSz) cs2.characterAttributes.size = fontSz; } catch(e3) {}
+        return cs2;
+    } catch(e) {}
+    return null;
+}
+
+function cloneColor(c) {
+    if (!c) return null;
+    if (c.typename === "RGBColor") {
+        var nc = new RGBColor(); nc.red = c.red; nc.green = c.green; nc.blue = c.blue; return nc;
+    }
+    if (c.typename === "CMYKColor") {
+        var nc2 = new CMYKColor(); nc2.cyan = c.cyan; nc2.magenta = c.magenta; nc2.yellow = c.yellow; nc2.black = c.black; return nc2;
+    }
+    if (c.typename === "GrayColor") {
+        var nc3 = new GrayColor(); nc3.gray = c.gray; return nc3;
+    }
+    return c;
+}
+
+// Cheap value comparison on already-cloned, in-memory color objects (no host round-trip -- these
+// are plain local values, not live document references). Used to detect a uniformly-colored
+// character range before choosing a bulk vs. per-character color assignment.
+// Small tolerance instead of exact equality: SVG-imported color channel values commonly carry
+// tiny floating-point noise per character (e.g. 254.9999997 vs 255.0) even when the color is
+// visually/semantically uniform. Comparing with === made the uniformity check below almost never
+// trigger on real SVG-imported text, silently falling back to the slow per-character path every
+// time -- defeating the whole point of detecting uniform color runs.
+var COLOR_EPS = 0.05;
+function _chEq(a, b) { return Math.abs(a - b) < COLOR_EPS; }
+function colorsEqual(a, b) {
+    if (a === b) return true;
+    if (!a || !b || a.typename !== b.typename) return false;
+    if (a.typename === "RGBColor") return _chEq(a.red, b.red) && _chEq(a.green, b.green) && _chEq(a.blue, b.blue);
+    if (a.typename === "CMYKColor") return _chEq(a.cyan, b.cyan) && _chEq(a.magenta, b.magenta) && _chEq(a.yellow, b.yellow) && _chEq(a.black, b.black);
+    if (a.typename === "GrayColor") return _chEq(a.gray, b.gray);
+    return false;
+}
+
+// skipWriteBack: pass true when the caller is about to immediately overwrite destTf's contents
+// wholesale (e.g. rebuildAsAreaText replacing SVG-merged text with meta.chars) -- in that case,
+// writing the preserved colors onto destTf here is 100% wasted work (it gets wiped moments later),
+// so skip it and let the caller reuse the RETURNED color array to repaint the NEW content once,
+// instead of writing here, then re-reading the same colors right back off destTf, then writing them
+// again. Always returns the color array so either caller can reuse it.
+function moveTextPreservingColor(srcTf, destTf, skipWriteBack) {
+    if (!isValid(srcTf) || !isValid(destTf)) return null;
+
+    var srcChars = null, srcLen = 0;
+    try { srcChars = srcTf.textRange.characters; srcLen = srcChars.length; } catch(e) {}
+
+    var oldColors = [];
+    var oldContents = "";
+    try { oldContents = srcTf.contents; } catch(e) {}
+
+    for (var i = 0; i < srcLen; i++) {
+        var c = null;
+        try { c = cloneColor(srcChars[i].characterAttributes.fillColor); } catch(e) {}
+        oldColors.push(c);
+    }
+    
+    var lenBefore = 0;
+    try { lenBefore = destTf.textRange.characters.length; } catch(e) {}
+    
+    try {
+        srcTf.textRange.move(destTf, ElementPlacement.PLACEATEND);
+    } catch (errMove) {
+        try {
+            var insPt = destTf.textRange.insertionPoints[destTf.textRange.insertionPoints.length - 1];
+            insPt.contents = oldContents;
+        } catch (errIns) {
+            try { destTf.contents += oldContents; } catch (errC) {}
+        }
+    }
+    
+    if (skipWriteBack) return oldColors;
+
+    var destChars = null, lenAfter = 0;
+    try { destChars = destTf.textRange.characters; lenAfter = destChars.length; } catch(e) {}
+
+    for (var i = 0; i < oldColors.length; i++) {
+        var cIdx = lenBefore + i;
+        if (cIdx < lenAfter && oldColors[i]) {
+            try { destChars[cIdx].characterAttributes.fillColor = oldColors[i]; } catch(e) {}
+        }
+    }
+    return oldColors;
+}
+
+function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
+    if (!isValid(pointFrame)) return pointFrame;
+    
+    // Robust padding to prevent Illustrator's overset text due to font metric differences. 
+    // Because we anchor the box via alignment math below, this padding safely expands 
+    // outward from the text without shifting its baseline or origin.
+    var PAD_W = 20; 
+    var PAD_H = 30;
+
+    var actualLeft = trueVisualBounds ? trueVisualBounds.left : pointFrame.left;
+    var actualWidth = trueVisualBounds ? trueVisualBounds.width : safeNumber(pointFrame.width);
+
+    var boxLeft = actualLeft;
+    var boxTop = trueVisualBounds ? trueVisualBounds.top : pointFrame.top;
+    var boxWidth = actualWidth + 2;
+    var boxHeight = trueVisualBounds ? trueVisualBounds.height : safeNumber(pointFrame.height);
+    if (boxHeight === 0) boxHeight = 12;
+    boxHeight += 12;
+    
+    // ----- META DATA OVERRIDE -----
+    if (meta) {
+        var metaWidth = (meta.w * GLOBAL_FIGMA_SCALE);
+
+        // EXPERIMENT (2026-08), round 2: box sized to Figma's declared width/height with the
+        // OLD aggressive buffers gone (was: +4pt width [+1pt JUSTIFIED], +40pt for huge RIGHT
+        // headers, height padding up to 20% of box height) -- those were never needed to keep the
+        // box's own position/size correct (verified via the H-ALIGN DIAG real-data test), they
+        // were just accidentally masking a WIDTH-driven wrap mismatch: Figma's plugin API never
+        // exposes its own soft-wrap points (only explicit line breaks), so any width slack could
+        // make Illustrator wrap a line differently than Figma did, cascading vertically through
+        // every line below it.
+        //
+        // Going fully to zero (round 1 of this experiment) then surfaced a REAL, separate issue:
+        // some fixed-size boxes overset by a small amount regardless of alignment -- confirmed via
+        // real measured fixes across very different sizes (60pt/36pt/~11pt text, TOP-aligned in at
+        // least two of the three), all landing in a tight 0.68%-0.91% of box height band. That's a
+        // small font-metric rounding tolerance between Figma's and Illustrator's text engines, not
+        // the same thing as the width/wrap issue -- HEIGHT never affects where a line wraps, only
+        // WIDTH does, so restoring a small height cushion is safe and can't reintroduce the wrap
+        // mismatch. Using 2% (floor 2pt), comfortably above the observed 0.68-0.91% band.
+        //
+        // JUSTIFIED text got the opposite finding: a real measured case needed the box slightly
+        // NARROWER than Figma's declared width to reproduce Figma's same per-line word wrapping --
+        // plausible if Illustrator's font rendering measures characters marginally narrower than
+        // Figma's for that font, letting one extra word fit per line unless the box is tightened
+        // back down. First pass used 0.7% (383.8457 -> 381.1874); re-measured across THREE separate
+        // manual attempts (one per vertical-align row, same font/width/text) and landed on
+        // 379.37/379.91/380.63 -- word-wrap doesn't consult vertical alignment at all, so that
+        // ~1.3pt spread is almost certainly measurement noise from nudging the width by hand three
+        // times, not a real per-alignment difference. Averaging gives a firmer target: 379.97,
+        // a 1.01% shrink -- bumped up from 0.7% to match. Still only ONE font/size actually
+        // measured (just re-measured with more care), so this remains a starting hypothesis, not a
+        // settled constant -- this codebase has learned before (the abandoned half-leading TOP-gap
+        // approximation) that font-metric corrections don't always scale the way one test case
+        // suggests. Re-verify on a different font/size before trusting it fully.
+        //
+        // All knobs live in ONE place so any of this is a one-line revert if new data disagrees:
+        var WIDTH_BUFFER = (meta.a === "JUSTIFIED") ? -(metaWidth * 0.0101) : 0;
+        var BIG_RIGHT_HEADER_WIDEN = 0; // was: 40, only for RIGHT text at 100pt+ -- no overset reported there yet
+        var HEIGHT_BUFFER_PCT = 0.02;   // 2% of box height, floor 2pt -- covers the observed 0.68-0.91% band
+
+        boxWidth = metaWidth + WIDTH_BUFFER;
+
+        boxHeight = meta.h * GLOBAL_FIGMA_SCALE;
+        // Real, known extra height from the merge-gap fix (processGroup, see extraGapHeight) --
+        // a header-to-body transition needing more than one normal line's worth of leading makes
+        // this merged text genuinely taller than meta.h (Figma's own bounding box) alone predicts,
+        // since meta.h reflects FIGMA's layout, not this script's line-by-line reconstruction of
+        // it. Folded into the base height (not treated as generic padding) since it's a real,
+        // computed requirement, not a safety margin -- the small HEIGHT_BUFFER below still applies
+        // on top of it same as always.
+        if (meta.extraGapHeight > 0) { boxHeight += meta.extraGapHeight; }
+        var baseHeightForVAlign = boxHeight; // Figma's intended height, BEFORE any padding is added
+        var HEIGHT_BUFFER = Math.max(2, boxHeight * HEIGHT_BUFFER_PCT);
+        boxHeight += HEIGHT_BUFFER;
+
+        // Targeted Safety: Widen big, right-aligned headers (100pt+) ONLY if they are truly huge
+        if (meta.a === "RIGHT" && meta.s >= 100) {
+            boxWidth += BIG_RIGHT_HEADER_WIDEN;
+        }
+
+        // The absolute most reliable way to position the Area Text is to use Figma's exact
+        // original X and Y coordinates (relative to the frame). Since the active Artboard
+        // perfectly bounds the frame, we can just use these coordinates directly!
+        if (typeof meta.x === "number") {
+            boxLeft = meta.x * GLOBAL_FIGMA_SCALE;
+
+            // Shift boxLeft back by however much extra width was actually added above this
+            // frame's own metaWidth (the standard 1-4px overset buffer, PLUS the +40 big-RIGHT-
+            // header widening above, if it applied) so the box's intended edge/center -- not just
+            // its raw metaWidth-based edge/center -- stays exactly where Figma put it. A hardcoded
+            // -4 here (matching only the standard buffer) silently ignored the +40 widening for
+            // big RIGHT headers, leaving their box's right edge -- and therefore the right-hugging
+            // text -- 40pt further right than Figma's original position.
+            var extraW = boxWidth - metaWidth;
+            if (meta.a === "CENTER") {
+                boxLeft -= extraW / 2;
+            } else if (meta.a === "RIGHT") {
+                boxLeft -= extraW;
+            }
+        }
+
+        if (typeof meta.y === "number") {
+            // In Illustrator, Y goes negative downwards from the Artboard origin
+            var anchorTopY = -(meta.y * GLOBAL_FIGMA_SCALE);
+            var extraH = boxHeight - baseHeightForVAlign; // total padding added beyond Figma's own box height
+
+            // CRITICAL: how this padding is distributed must match meta.v (Figma's vertical
+            // alignment). Illustrator positions the paragraph WITHIN the box according to
+            // verticalJustification, so always growing the box downward-only (old behavior)
+            // silently drags a CENTER- or BOTTOM-aligned paragraph's visual position down with
+            // it -- even though the box's own top-left coordinate is exactly correct. This was
+            // the real source of the persistent "drift" on every multi-line CENTER/RIGHT text
+            // block in this deck (they all happen to use v=CENTER).
+            if (meta.v === "CENTER") {
+                // Grow symmetrically (half up, half down) so the box's vertical CENTER --
+                // and therefore the centered paragraph inside it -- stays exactly where
+                // Figma put it.
+                boxTop = anchorTopY + (extraH / 2);
+            } else if (meta.v === "BOTTOM") {
+                // Grow upward only so the box's BOTTOM edge (and the bottom-anchored text)
+                // stays fixed.
+                boxTop = anchorTopY + extraH;
+            } else {
+                // TOP (default): the box's TOP edge must stay fixed at anchorTopY regardless of
+                // extraH -- any buffer should only extend the box further DOWNWARD past the last
+                // line, never shift the top edge. (Do NOT copy BOTTOM's "+ extraH" here: that
+                // keeps the BOTTOM edge fixed and shifts the top down instead -- backwards for
+                // this case, and would reintroduce the exact drift this session has been fixing,
+                // the moment HEIGHT_BUFFER above is ever restored to a non-zero value.)
+                //
+                // NOTE on Figma's "Standard" vs "Cap height to baseline" vertical trim: an earlier
+                // version of this fix tried to reproduce the gap Figma's "Standard" trim reserves
+                // above the first line by shifting boxTop down by an approximated half-leading
+                // value. Measured against real exported boxes, that approximation didn't scale
+                // consistently across different fonts/sizes (real font ascent/cap-height metrics
+                // aren't derivable from just fontSize/lineHeight) -- e.g. it undershot badly on some
+                // boxes and overshot on others. areaTypeOptions.firstBaseline turned out to be
+                // unavailable on this Illustrator install entirely (confirmed via reflection --
+                // see applyVerticalAlignment), so that path was abandoned too. For a standalone
+                // (non-Auto-Layout) hug-height box the residual gap measured small enough (~1.5-2.5pt
+                // even at a 96pt heading) to leave at 0 rather than another unverified guess.
+                boxTop = anchorTopY;
+
+                // Auto Layout hug-height TOP text got a DIFFERENT, real, data-backed finding: real
+                // measured gaps of 2.50/2.70/2.71/2.71pt at 16/32/60/100pt -- flat across a 6x size
+                // range, not scaling with font size the way the abandoned half-leading guess did
+                // (a genuine cap-height/ascent gap would scale with size; this doesn't, which is
+                // exactly why it reads as a different, simpler phenomenon rather than the same one
+                // that failed to generalize before). Scoped tightly to what was actually measured --
+                // Auto Layout child (meta.al === 1) AND hug-height (meta.vt === 1, i.e. the
+                // cap-height-trim correction above actually ran) AND TOP align -- so this can't
+                // touch the non-Auto-Layout case that was already confirmed fine. CENTER/BOTTOM
+                // Auto Layout hug-height boxes are NOT covered here -- no data yet; verify those
+                // separately before extending this constant to them.
+                if (meta.al === 1 && meta.vt === 1) {
+                    boxTop += 2.7;
+                }
+            }
+        }
+    }
+    // ------------------------------
+
+    var areaFrame = null;
+    var textPath = null;
+    try {
+        var parentGroup = pointFrame.parent;
+        // Create the text path globally
+        textPath = doc.pathItems.rectangle(boxTop, boxLeft, boxWidth, boxHeight);
+        textPath.stroked = false; textPath.filled = false;
+
+        areaFrame = doc.textFrames.areaText(textPath);
+        try { areaFrame.name = pointFrame.name; } catch (e) { }
+
+        // Z-order: move the new frame right before the original point frame to maintain stacking
+        try { areaFrame.move(pointFrame, ElementPlacement.PLACEBEFORE); } catch(e) {}
+
+        // CRITICAL FIX: Moving the frame into a transformed group causes Illustrator to double-apply the translation.
+        // But since .left and .top always represent GLOBAL coordinates, setting them AFTER the move forces
+        // Illustrator to correctly calculate the inverse transform and snap the frame to the perfect global position!
+        try {
+            areaFrame.left = boxLeft;
+            areaFrame.top = boxTop;
+        } catch(e) {}
+
+        // If meta.chars exists, the content gets fully replaced a few lines below -- writing
+        // preserved colors onto areaFrame now would just be immediately wiped by that replace.
+        // Skip that wasted write-back and reuse the SAME color array moveTextPreservingColor
+        // already read from pointFrame, instead of writing it here, re-reading it right back off
+        // areaFrame (the old savedCharColors loop), and then writing it again after the replace --
+        // three full character-by-character passes over the paragraph collapsed into one.
+        var hasFigmaChars = !!(meta && meta.chars && meta.chars.length > 0);
+        var savedCharColors = moveTextPreservingColor(pointFrame, areaFrame, hasFigmaChars) || [];
+
+        try { pointFrame.locked = false; } catch(eL) {}
+        try { pointFrame.remove(); } catch(eRemove) {}
+
+        // Use the exact Figma text (with correct line breaks) instead of the
+        // reconstructed text from fragmented SVG merging.
+        if (hasFigmaChars) {
+            // Normalize Figma's line-break variants so the poured text reproduces how Figma
+            // ACTUALLY renders/wraps, instead of blindly turning every control char into a hard
+            // break (which produced extra lines -> overset -> apparent "drift" for wrapped text).
+            //   - CRLF, LF, U+2028 (line separator) and U+2029 (paragraph sep) are REAL breaks.
+            //   - a LONE CR (U+000D not part of a CRLF) is rendered by Figma as a space, NOT a
+            //     break; Figma then auto-wraps the paragraph. So it must become a space here and
+            //     let Illustrator re-wrap inside the box (whose width mirrors Figma's).
+            // Order matters: unify real breaks to \n FIRST, then any remaining \r is a lone CR.
+            // Built via String.fromCharCode + split/join (NOT a regex literal) so the .jsx source
+            // never contains a raw U+2028/U+2029 byte. Those code points are hard LineTerminators
+            // in the ECMAScript grammar -- a raw one inside a regex/string literal in the SOURCE
+            // splits the token there and throws "Error 8: Syntax error" in ExtendScript. Building
+            // the search string at runtime via fromCharCode keeps the .jsx file itself pure ASCII.
+            var LINE_SEP = String.fromCharCode(0x2028);
+            var PARA_SEP = String.fromCharCode(0x2029);
+            var figmaText = meta.chars;
+            figmaText = figmaText.replace(/\r\n/g, "\n");     // CRLF -> single break
+            figmaText = figmaText.split(LINE_SEP).join("\n");   // Figma line separator -> break
+            figmaText = figmaText.split(PARA_SEP).join("\n");   // paragraph separator -> break
+            figmaText = figmaText.replace(/\r/g, " ");            // leftover LONE CR -> space (not a break)
+            figmaText = figmaText.replace(/\n/g, "\r");         // real breaks -> CR for Illustrator
+            logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
+            try {
+                areaFrame.contents = figmaText;
+                // Re-apply fill colors to all characters to preserve multi-colored text.
+                // If every saved color is actually the same (the common, non-multicolor case),
+                // apply it once to the whole range instead of walking every character -- each
+                // character write is a genuine host round-trip, and this loop (run once per
+                // area-text block, over the FULL paragraph) was most of rebuildAsAreaText's cost.
+                // Falls back to the original per-character loop for real multi-color text, or if
+                // the bulk assignment throws for any reason.
+                if (savedCharColors && savedCharColors.length > 0) {
+                    var firstColor = savedCharColors[0];
+                    var allColorsSame = !!firstColor;
+                    for (var uc = 1; allColorsSame && uc < savedCharColors.length; uc++) {
+                        if (!colorsEqual(firstColor, savedCharColors[uc])) allColorsSame = false;
+                    }
+                    var bulkColorOk = false;
+                    if (allColorsSame) {
+                        try { areaFrame.textRange.characterAttributes.fillColor = firstColor; bulkColorOk = true; } catch(eBulkColor) {}
+                    }
+                    if (!bulkColorOk) {
+                        var newChars = areaFrame.textRange.characters;
+                        var newCharCount = newChars.length; // cache once, not re-read every iteration
+                        var lastColor = savedCharColors[savedCharColors.length - 1];
+                        for (var rc = 0; rc < newCharCount; rc++) {
+                            var cColor = (rc < savedCharColors.length) ? savedCharColors[rc] : lastColor;
+                            if (cColor) {
+                                try { newChars[rc].characterAttributes.fillColor = cColor; } catch(e) {}
+                            }
+                        }
+                    }
+                }
+            } catch(eChars) { logMsg("    rebuildAsAreaText chars ERROR: " + eChars.message); }
+        }
+
+        if (meta) {
+            applyParagraphJustification(areaFrame, meta);
+        }
+
+        if (meta) {
+            applyVerticalAlignment(areaFrame, meta.v, meta.vt);
+        }
+
+        applyComposer(areaFrame, meta);
+
+        return areaFrame;
+    } catch (e) {
+        if (isValid(areaFrame)) try { areaFrame.remove(); } catch (e2) { }
+        if (isValid(textPath)) try { textPath.remove(); } catch (e2) { }
+    }
+    
+    // Fallback
+    areaFrame = pointFrame;
+    try { areaFrame = pointFrame.convertPointObjectToAreaObject(); } catch (e) { }
+    try { areaFrame.left = boxLeft; areaFrame.top = boxTop; } catch (e) { }
+    if (meta) {
+        applyParagraphJustification(areaFrame, meta);
+        applyVerticalAlignment(areaFrame, meta.v, meta.vt);
+    }
+    applyComposer(areaFrame, meta);
+    return areaFrame;
+}
+
+function applyPointTextConversion(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return textFrame;
+    if (meta.pt === 1 && textFrame.kind === TextType.AREATEXT) {
+        var oldTop = textFrame.top;
+        var oldLeft = textFrame.left;
+
+        try {
+            var ptFrame = textFrame.convertAreaObjectToPointObject();
+            if (ptFrame && ptFrame.kind === TextType.POINTTEXT) {
+                try { ptFrame.top = oldTop; ptFrame.left = oldLeft; } catch(ePos) {}
+                return ptFrame;
+            }
+        } catch(e) {}
+
+        // Fallback: If native command fails, re-create natively as Point Text
+        try {
+            if (textFrame.kind === TextType.AREATEXT) {
+                var parent = textFrame.parent;
+                var ptFrame2 = parent.textFrames.add();
+                ptFrame2.top = textFrame.top;
+                ptFrame2.left = textFrame.left;
+                try { textFrame.textRange.duplicate(ptFrame2, ElementPlacement.PLACEATEND); } catch(eDup) {
+                    ptFrame2.contents = textFrame.contents;
+                }
+                
+                try { ptFrame2.name = textFrame.name; } catch(eN) {}
+                try { textFrame.locked = false; } catch(eL) {}
+                try { textFrame.move(textFrame.layer, ElementPlacement.PLACEATEND); } catch(eM) {}
+                try { textFrame.remove(); } catch(eR) {}
+                return ptFrame2;
+            }
+        } catch(eFallback) {}
+    }
+    return textFrame;
+}
+
+function applyFontFromMeta(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return;
+    // This function is only ever called for UNIFORM text (the caller checks
+    // !meta.segments || meta.segments.length <= 1 first) -- the whole frame is meant to get one
+    // font and one size. So try a single range-wide assignment first: one host call instead of one
+    // per character, which -- even after caching .characters.length -- was still ~14s of the whole
+    // pipeline's runtime, the single largest remaining cost, because setting an attribute on each
+    // character is inherently a separate round-trip no amount of caching avoids. Only fall back to
+    // the per-character loop if the bulk assignment actually throws (true mixed-formatting edge
+    // case metadata didn't predict) -- lazily fetching the characters collection at that point, so
+    // the common (bulk-succeeds) case never pays for it at all.
+    var afmChars = null, afmCharCount = 0;
+    function afmEnsureChars() {
+        if (afmChars) return;
+        try { afmChars = textFrame.textRange.characters; afmCharCount = afmChars.length; } catch(e) {}
+    }
+
+    // Apply the base font from metadata (ff + fs)
+    if (meta.ff && meta.fs) {
+        try {
+            var baseFont = getExactFont(meta.ff, meta.fs);
+            if (!baseFont) {
+                MISSING_FONTS[meta.ff + " " + meta.fs] = true;
+            } else {
+                try {
+                    textFrame.textRange.characterAttributes.textFont = baseFont;
+                } catch(eBulkFont) {
+                    afmEnsureChars();
+                    for (var ci = 0; ci < afmCharCount; ci++) {
+                        try {
+                            afmChars[ci].characterAttributes.textFont = baseFont;
+                        } catch(e) {}
+                    }
+                }
+            }
+        } catch(e) {}
+    }
+    // Apply font size from metadata
+    if (meta.s > 0) {
+        var fSize = meta.s * GLOBAL_FIGMA_SCALE;
+        try {
+            textFrame.textRange.characterAttributes.size = fSize;
+        } catch(eBulkSize) {
+            afmEnsureChars();
+            for (var ci = 0; ci < afmCharCount; ci++) {
+                try {
+                    afmChars[ci].characterAttributes.size = fSize;
+                } catch(e) {}
+            }
+        }
+    }
+}
+
+function applyParagraphJustification(textFrame, meta) {
+    if (!isValid(textFrame) || !meta) return;
+    logMsg("    applyParagraphJustification: meta.k=" + meta.k + " a=" + meta.a + " s=" + meta.s + " lh=" + meta.lh + " ls=" + meta.ls + " pt=" + meta.pt + " ff=" + meta.ff + " fs=" + meta.fs);
+    var align = meta.a;
+    var just = Justification.LEFT;
+    if (align === "CENTER") just = Justification.CENTER;
+    else if (align === "RIGHT") just = Justification.RIGHT;
+    else if (align === "JUSTIFIED") just = Justification.FULLJUSTIFYLASTLINELEFT;
+    else just = Justification.LEFT;
+    
+    if (textFrame.kind === TextType.POINTTEXT) {
+        // Narrow correction: auto-width ("Hug contents") RIGHT-aligned Point Text can come out
+        // of Illustrator's own SVG import at a slightly wrong X. For text-anchor="end" glyphs,
+        // Illustrator has to back-calculate the visual left edge from the exported anchor X minus
+        // its OWN measured width of the whole string -- any tiny difference between Figma's and
+        // Illustrator's font metrics shows up directly as a left-edge error, and that error scales
+        // with the string's rendered width, so it's invisible on short text but visible on big
+        // auto-width headlines. Figma's own absolute bounding box (meta.x, from
+        // tn.absoluteBoundingBox in code.js) is reliable ground truth for this, so use it to
+        // correct ONLY this specific combination. Every other case (LEFT/CENTER point text,
+        // fixed-width RIGHT point text) keeps trusting the as-imported SVG position exactly like
+        // before -- that is what the vast majority of point text needs, and is why locking to the
+        // as-imported position was the fix for the general CENTER/RIGHT jump bug in the first place.
+        var useMetaX = (meta.a === "RIGHT" && meta.aw === 1 && typeof meta.x === "number");
+
+        // Second, narrower correction found via real measurement (2026-08): auto-height,
+        // FIXED-width CENTER Point Text with non-zero letter-spacing measured a real ~16pt
+        // horizontal drift, with NOTHING in this script's own processing responsible for it --
+        // FIX DIAG data proved re-applying tracking via characterAttributes.tracking does NOT
+        // change the rendered width at all (widthBefore === widthAfter, exactly), which rules out
+        // any post-hoc width-based recentering and points at Illustrator's OWN SVG import
+        // mis-computing text-anchor="middle" centering specifically for unusual negative tracking,
+        // before this script ever touches the frame. Since the as-imported position itself is
+        // wrong, the fix has to be the same kind used for RIGHT above -- trust Figma's own
+        // ground-truth box metadata instead. Scoped to non-zero letter-spacing ONLY, so the
+        // "vast majority" of CENTER point text (zero tracking, already confirmed accurate via
+        // as-imported position) is completely untouched.
+        var useMetaXCenter = (meta.a === "CENTER" && meta.ls !== 0 &&
+            typeof meta.x === "number" && typeof meta.w === "number");
+
+        // CRITICAL: activate the artboard BEFORE capturing visualLeft/visualTop, not after. This
+        // function's whole trick is capturing the as-imported position and restoring that EXACT
+        // same value later, which only works if nothing changes the active artboard in between --
+        // ARTBOARDCOORDINATESYSTEM makes .left/.top relative to whichever artboard is active. An
+        // earlier version of this fix activated the artboard AFTER capturing visualTop, which was
+        // fine in the merge first pass (processGroup already activates the correct artboard before
+        // ever calling this), but broke Second Pass / Pass4 -- there, this function runs doc-wide
+        // over every text frame with no per-item activation, so whatever artboard was left active
+        // by the PREVIOUS frame in that loop (an entirely different slide) is what visualTop got
+        // captured against; activating the correct artboard afterward then re-interpreted that same
+        // number under a different artboard when restoring, teleporting the item vertically. This
+        // is why only auto-width RIGHT text (e.g. page numbers) drifted, and only far off-screen.
+        if (useMetaX || useMetaXCenter) activateArtboardForObject(textFrame);
+
+        var visualLeft = textFrame.left;
+        var visualTop = textFrame.top;
+
+        if (useMetaX) {
+            visualLeft = meta.x * GLOBAL_FIGMA_SCALE;
+        } else if (useMetaXCenter) {
+            // Figma's box CENTER (x + w/2) is reliable ground truth regardless of whatever width
+            // Illustrator's own SVG import rendered -- recenter the as-imported text (whatever its
+            // width actually is) around that true center instead of trusting the import's own
+            // (apparently sometimes wrong, for this combination) left edge.
+            var trueCenterX = (meta.x + meta.w / 2) * GLOBAL_FIGMA_SCALE;
+            visualLeft = trueCenterX - (safeNumber(textFrame.width) / 2);
+        }
+
+        try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+        try {
+            for (var i = 0; i < textFrame.paragraphs.length; i++) {
+                var p = textFrame.paragraphs[i];
+                p.paragraphAttributes.justification = just;
+                p.paragraphAttributes.hyphenation = false;
+                if (meta.ps > 0) {
+                    p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
+                }
+            }
+        } catch(e) {}
+
+        // PointText visual bounds jump in Illustrator whenever justification is assigned.
+        // Because applyParagraphJustification runs in multiple passes, this jump would accumulate.
+        // Unconditionally restoring the visualLeft and visualTop keeps the visual position 100% locked!
+        try {
+            textFrame.left = visualLeft;
+            textFrame.top = visualTop;
+        } catch(e) {}
+    } else {
+        try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
+        try { 
+            for (var i = 0; i < textFrame.paragraphs.length; i++) {
+                var p = textFrame.paragraphs[i];
+                p.paragraphAttributes.justification = just; 
+                p.paragraphAttributes.hyphenation = false; // Fix: Disable hyphenation globally
+                // Universal Paragraph Spacing Fix
+                if (meta.ps > 0) {
+                    p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
+                }
+            }
+        } catch (e) { }
+    }
+
+    // Universal Leading & Tracking Fix: Enforce Figma's specific typography
+    var hasMulti = (meta && meta.segments && meta.segments.length > 1);
+    // hasMulti means this merged frame mixes multiple distinct font runs (e.g. a larger header
+    // segment merged with a smaller body-paragraph segment) -- meta.lh/meta.s/meta.ls here only
+    // reflect ONE of those segments (whichever the metadata lookup happened to key on), not each
+    // segment's own value. fSize was already correctly guarded against bulk-applying that single
+    // segment's size across the whole mixed-size range; lh (leading) and trackingInt were NOT --
+    // meaning a mixed-size frame's leading got silently overwritten everywhere with just the
+    // header's line-height, throwing off spacing right at the header-to-body transition while each
+    // segment's own font/size (left alone, correctly) stayed as originally imported. Guarding all
+    // three the same way lets a multi-segment frame keep trusting each segment's own as-imported
+    // leading/tracking, exactly like it already does for font size.
+    if ((meta.lh > 0 && !hasMulti) || (meta.ls !== 0 && !hasMulti) || (meta.s > 0 && !hasMulti)) {
+        var lh = (meta.lh > 0 && !hasMulti) ? (meta.lh * GLOBAL_FIGMA_SCALE) : 0;
+        var trackingInt = (meta.ls !== 0 && !hasMulti) ? Math.round(meta.ls) : 0;
+        var fSize = (meta.s > 0 && !hasMulti) ? (meta.s * GLOBAL_FIGMA_SCALE) : 0;
+        try {
+            var charAttr = textFrame.textRange.characterAttributes;
+            if (lh > 0) {
+                charAttr.autoLeading = false;
+                charAttr.leading = lh;
+            }
+            if (trackingInt !== 0) charAttr.tracking = trackingInt;
+            if (fSize > 0) charAttr.size = fSize;
+        } catch(e) {
+            // Mixed styles throw errors on unified characterAttributes assignment. Fallback to words/characters.
+            try {
+                for (var i = 0; i < textFrame.words.length; i++) {
+                    var wAttr = textFrame.words[i].characterAttributes;
+                    try {
+                        if (lh > 0) {
+                            wAttr.autoLeading = false;
+                            wAttr.leading = lh;
+                        }
+                        if (trackingInt !== 0) wAttr.tracking = trackingInt;
+                        if (fSize > 0) wAttr.size = fSize;
+                    } catch(we) {
+                        for (var c = 0; c < textFrame.words[i].characters.length; c++) {
+                            try {
+                                var cAttr = textFrame.words[i].characters[c].characterAttributes;
+                                if (lh > 0) {
+                                    cAttr.autoLeading = false;
+                                    cAttr.leading = lh;
+                                }
+                                if (trackingInt !== 0) cAttr.tracking = trackingInt;
+                                if (fSize > 0) cAttr.size = fSize;
+                            } catch(ce) {}
+                        }
+                    }
+                }
+            } catch(e2) {}
+        }
+    }
+
+    // Re-finalize useMetaXCenter's position AFTER tracking above has actually settled. The early
+    // restore in the point-text branch above uses textFrame.width at THAT point in time -- fine on
+    // the merge-time call (tracking is already baked in from SVG import there, confirmed via real
+    // measurement: width doesn't change), but Pass 4 (main()'s doc-wide typography pass) calls
+    // this function a SECOND time after doc.characterStyles[0].applyTo() has already reset this
+    // text's tracking to 0/default, temporarily WIDENING it -- so the early restore, measured
+    // before this block re-applies the real tracking value, uses that too-wide width and lands in
+    // the wrong place. Recomputing here, after tracking is back to its real value and the width
+    // has settled back down, fixes both call sites with the same trueCenterX ground truth.
+    if (typeof useMetaXCenter !== "undefined" && useMetaXCenter) {
+        try {
+            var finalCenterWidth = safeNumber(textFrame.width);
+            textFrame.left = trueCenterX - (finalCenterWidth / 2);
+        } catch(eFinalCenter) {}
+    }
+
+    // NOTE: multi-segment (mixed font-run) frames intentionally get NO per-segment leading/
+    // tracking application here -- that's Pass 4's job (main()'s doc-wide "Step D & E: Apply
+    // Character Styles per Segment or Frame"), which runs AFTER this function on every text item
+    // and would finalize/overwrite anything applied here anyway. The real bug this frame's
+    // mixed-size line-height problem traced back to was upstream in code.js: Figma's default
+    // "Auto" line-height (the common case -- most text never gets an explicit override) wasn't
+    // being converted to a real per-segment value at all, so every "Auto" segment silently fell
+    // back to the outer meta.lh (effectively another segment's value, typically the header's) in
+    // Pass 4's own per-segment logic. Fixed at the source instead of duplicating a second
+    // per-segment mechanism here that could drift out of sync with Pass 4's.
+}
+
+// Illustrator's scripting DOM doesn't expose AreaTypeOptions on this install (confirmed via
+// direct introspection: textFrame.textPath.areaTypeOptions and textFrame.areaTypeOptions both
+// resolve to `undefined`, while frame.kind/textPath.typename resolve fine -- so it's genuinely
+// absent, not a naming or scoping issue). The setting IS reachable via a raw Action Manager event
+// ("adobe_frameAlignment"), and an automation of that was fully built and debugged (a hand-built
+// .aia loader, byte-matched to a real recorded reference file) -- but is NOT used here. See below.
+//
+// REVERTED (2026-08): actually invoking this action via app.doScript() on a real production deck
+// caused catastrophic, document-wide layout corruption -- far beyond the targeted text frame,
+// text scattered/overlapping across multiple slides. The action-loading mechanism itself was
+// finally working (confirmed via isolated tests: file writes, app.loadAction() succeeds, no
+// dialog), but "adobe_frameAlignment" replayed via doScript() evidently has a much larger blast
+// radius in this context than just setting one frame's vertical alignment -- possibly operating
+// on more than the explicitly selected frame, or interacting badly with Illustrator's undo/state
+// stack when invoked repeatedly across many frames in one script run. Not safe to use as-is.
+// Back to a no-op for the actual alignment change: CENTER/BOTTOM area-text vertical positioning
+// otherwise relies entirely on rebuildAsAreaText's box-position math (extraH distribution based
+// on meta.v), same as always. Since scripting the real "Align: Center/Bottom" setting isn't safe
+// on this install (see above), the best available fallback is collecting the affected frames so
+// main() can tag them by name for the bundled companion selector scripts (see STEP 6b in main())
+// -- not pre-selecting them directly here, since only one selection state can be "final" when a
+// script exits, and this would silently clobber the ME composer step's own pre-selection if a
+// deck has both.
+var _vAlignCenterFrames = [];
+var _vAlignBottomFrames = [];
+
+// Header-to-body merge-gap leading fixes, collected during the Pass 1 merge (processGroup) and
+// applied at the very END of Pass 4 for each matching item -- NOT during Pass 1 itself. Pass 4's
+// own per-segment "Step D & E" loop unconditionally overwrites character leading across its whole
+// (segment-index-based) range for any multi-segment item, and it runs AFTER Pass 1 -- so anything
+// this special gap-leading value set during the merge just gets silently clobbered by Pass 4's
+// generic per-segment value moments later. Confirmed via two separate real-export tests (setting
+// the break character's leading, then the body's own first character's leading -- both had zero
+// visible effect). Deferring this to run after Pass 4 instead means it's the LAST write, so it
+// actually sticks. Character indices are stable across this gap (Pass 4 only changes character
+// ATTRIBUTES, never inserts/removes characters), so the index captured during the merge is still
+// valid once Pass 4 gets there.
+var _gapLeadingFixes = []; // { key: <Figma node key>, charIndex: <int>, leading: <pt> }
+
+// ROOT CAUSE (2026-08), found from the user's own "ran it twice and it was almost right" clue:
+// meta.segments[].start/end are Figma-NATIVE character indices (straight from
+// getStyledTextSegments() in code.js -- see segments.push there). Figma soft-wraps body text
+// with NO literal newline characters, so a segment spanning e.g. chars 20-120 assumes those
+// exact indices still hold in the FINAL merged Illustrator character array. But the merge loop
+// right above inserts extra "\r" characters at every fragment gap >5pt -- including gaps BETWEEN
+// a body paragraph's own wrapped-line fragments, not just at header->body transitions -- so the
+// merged array ends up with MORE characters than Figma's original count, and every real character
+// after the first insertion point is shifted right by however many "\r"s got inserted before it.
+// Pass 4 (below) was applying seg.start/seg.end directly as raw indices into that shifted array,
+// so every segment after the first gap got the WRONG character range -- explaining both "the
+// first line after a gap is wrong" and "fixing the first one fixes everything after it" (a
+// constant, cumulative index offset, not independent per-line errors). Each entry here records,
+// in Figma-original-index space, how many extra characters got inserted at that point; Pass 4
+// sums matching entries to convert a Figma-native seg.start/seg.end into the correct merged index.
+var _segmentIndexShifts = []; // { key: <Figma node key>, originalIndex: <int>, shiftDelta: <int> }
+
+// Converts a Figma-native character index (meta.segments[].start/end) into the correct index into
+// the final MERGED Illustrator character array, by adding every recorded shift for this key whose
+// insertion point was at or before origIdx. Entries are recorded in ascending originalIndex order
+// during the merge, but that's not relied on here -- this just sums whatever matches. Used only as
+// resolveSegmentStarts' fallback now (see below) for the rare segment its content search can't find.
+function adjustSegIndexForShift(key, origIdx) {
+    var shift = 0;
+    if (!key) return origIdx;
+    for (var i = 0; i < _segmentIndexShifts.length; i++) {
+        var s = _segmentIndexShifts[i];
+        if (s.key === key && s.originalIndex <= origIdx) shift += s.shiftDelta;
+    }
+    return origIdx + shift;
+}
+
+// SUPERSEDES the arithmetic shift-tracking above (2026-08): that approach requires correctly
+// guessing, for every single merge-time "\r" insertion, whether it replaces a Figma newline the
+// SVG import silently dropped (net 0) or is a pure synthetic addition (net +1) -- first "only the
+// first gap", then "gaps between different-sized fragments", and BOTH heuristics were disproven by
+// real multi-segment exports (a 3-segment block where the SECOND real boundary needed a THIRD,
+// different rule no size/position heuristic predicted). Heuristics keep breaking because they're
+// guessing at something we don't have to guess: meta.chars (already sent by code.js, in the SAME
+// Figma-native index space as meta.segments[].start/end) is the segment's OWN literal text. Instead
+// of counting insertions, just search the ACTUAL merged text for each segment's own opening
+// characters and use wherever it's actually found -- correct regardless of how many "\r"s got
+// inserted, at which boundaries, or how many segments/sizes a block has, because it never has to
+// know. Falls back to the old arithmetic method only if a segment's snippet is too short/blank to
+// search for, or genuinely isn't found (should be rare -- keeps this from being a regression risk
+// on the odd node the content search doesn't suit).
+function resolveSegmentStarts(meta, mergedText) {
+    var starts = [];
+    var searchFrom = 0;
+    for (var i = 0; i < meta.segments.length; i++) {
+        var seg = meta.segments[i];
+        var snippet = "";
+        if (meta.chars && typeof seg.start === "number" && typeof seg.end === "number") {
+            try {
+                snippet = meta.chars.substring(seg.start, seg.end);
+                // Strip leading whitespace/newlines -- Figma's OWN literal break characters (if
+                // any) at a run boundary aren't reliably preserved as-is through the SVG import,
+                // but the first real visible character of the run is.
+                snippet = snippet.replace(/^\s+/, "").substring(0, 16);
+            } catch(eSnippet) {}
+        }
+        var foundIdx = -1;
+        if (mergedText && snippet && snippet.length >= 2) {
+            foundIdx = mergedText.indexOf(snippet, searchFrom);
+        }
+        if (foundIdx > -1) {
+            starts.push(foundIdx);
+            searchFrom = foundIdx + 1; // next segment must start at or after this one
+        } else {
+            // Fallback: the old arithmetic estimate. Still clamp to searchFrom so a bad fallback
+            // value can't jump backward before an already-resolved segment.
+            var fallback = adjustSegIndexForShift(meta.k, seg.start);
+            starts.push(Math.max(fallback, searchFrom));
+            searchFrom = starts[i] + 1;
+        }
+    }
+    return starts;
+}
+
+function applyVerticalAlignment(textFrame, vAlign, vt) {
+    if (!isValid(textFrame) || !vAlign) return;
+    try {
+        if (textFrame.kind !== TextType.AREATEXT) return; // only area text has this dialog at all
+        if (textFrame.__vAlignQueued) return; // avoid duplicate entries across multiple passes
+        if (vAlign === "CENTER") { _vAlignCenterFrames.push(textFrame); textFrame.__vAlignQueued = true; }
+        else if (vAlign === "BOTTOM") { _vAlignBottomFrames.push(textFrame); textFrame.__vAlignQueued = true; }
+    } catch(e) {}
+}
+
+// ME Composer — Complex Script Detection & Frame Collection
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIRMED ADOBE API LIMITATION: The Middle Eastern composer CANNOT be set
+// via ExtendScript. Paragraph styles also can't carry the composer, and they
+// auto-initialize with default black fillColor which destroys text colors.
+//
+// Strategy: Detect complex-script frames → collect → pre-select at end of
+// script → instruct user to click ONE menu item.
+// ─────────────────────────────────────────────────────────────────────────────
+var _meComposerFrames = [];
+
+function textFrameHasComplexScript(textFrame) {
+    try {
+        var content = textFrame.textRange.contents || "";
+        for (var ci = 0; ci < content.length; ci++) {
+            var code = content.charCodeAt(ci);
+            if (
+                (code >= 0x0600 && code <= 0x06FF) || // Arabic
+                (code >= 0x0750 && code <= 0x077F) || // Arabic Supplement
+                (code >= 0x08A0 && code <= 0x08FF) || // Arabic Extended-A
+                (code >= 0x0980 && code <= 0x09FF) || // Bengali / Bangla
+                (code >= 0x0900 && code <= 0x097F) || // Devanagari
+                (code >= 0x0A00 && code <= 0x0A7F) || // Gurmukhi
+                (code >= 0x0590 && code <= 0x05FF) || // Hebrew
+                (code >= 0xFB50 && code <= 0xFDFF) || // Arabic Pres. Forms-A
+                (code >= 0xFE70 && code <= 0xFEFF)    // Arabic Pres. Forms-B
+            ) { return true; }
+        }
+    } catch(e) {}
+    return false;
+}
+
+function applyComposer(textFrame, meta) {
+    if (!isValid(textFrame)) return;
+    if (textFrameHasComplexScript(textFrame)) {
+        _meComposerFrames.push(textFrame);
+        // Try setting everyLineComposer on each paragraph — when Illustrator's
+        // "Show Indic Options" preference is enabled, this boolean may activate
+        // the Middle Eastern & South Asian Every-line Composer engine.
+        try {
+            for (var i = 0; i < textFrame.paragraphs.length; i++) {
+                try {
+                    textFrame.paragraphs[i].paragraphAttributes.everyLineComposer = true;
+                } catch(e) {}
+            }
+        } catch(e) {}
+    }
+}
+
+function selectMEComposerFrames() {
+    if (_meComposerFrames.length === 0) return false;
+    try {
+        app.selection = null;
+        for (var i = 0; i < _meComposerFrames.length; i++) {
+            try { if (isValid(_meComposerFrames[i])) _meComposerFrames[i].selected = true; } catch(e) {}
+        }
+    } catch(e) {}
+    return true;
+}
+
+// fitAreaTextToAlignment removed
+
+function safeNumber(value) { return (typeof value !== "number" || isNaN(value)) ? 0 : value; }
+
+function centerArtwork(layer) {
+    if (layer.pageItems.length === 0) return;
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var i = 0; i < layer.pageItems.length; i++) {
+        var bounds = layer.pageItems[i].geometricBounds;
+        if (bounds[0] < minX) minX = bounds[0]; if (bounds[2] > maxX) maxX = bounds[2];
+        if (bounds[3] < minY) minY = bounds[3]; if (bounds[1] > maxY) maxY = bounds[1];
+    }
+    var currentCX = (minX + maxX) / 2;
+    var currentCY = (minY + maxY) / 2;
+    for (var j = 0; j < layer.pageItems.length; j++) {
+        try { layer.pageItems[j].translate(-currentCX, -currentCY); } catch (e) { }
+    }
+}
+
+function cleanupUnwantedSwatches(doc) {
+    // Disabled in v2.9.6 to prevent deletion of valid Figma pattern/image swatches
+}
+
+function getColorIdentifier(color) {
+    if (!color) return null;
+    if (color.typename === "RGBColor") {
+        return rgbToHex(color);
+    } else if (color.typename === "CMYKColor") {
+        return cmykToString(color);
+    } else if (color.typename === "SpotColor") {
+        return color.spot.name;
+    }
+    return null;
+}
+
+function applyNamedStylesToAll(doc) {
+    var docName = ""; try { docName = doc.name || ""; } catch(e) {}
+    var isTargetCmyk = docName.toUpperCase().indexOf("CMYK") !== -1;
+
+    var allItems = [];
+    collectAllItems(doc, allItems);
+    var uniqueColors = {};
+    var colorAssignments = [];
+    var textItems = [];
+
+    // Pass 1: Parse Colors & Build Assignments without mutating objects
+    function recordColorMapping(obj, prop) {
+        try {
+            var rawCol = obj[prop];
+            if (!rawCol || rawCol.typename === "NoColor") return;
+
+            var virtualCol = rawCol;
+            // Only covert if the target file is supposed to be CMYK
+            if (isTargetCmyk && virtualCol.typename === "RGBColor") {
+                virtualCol = rgbToCmykColor(virtualCol);
+            }
+            if (isTargetCmyk && virtualCol.typename === "CMYKColor") {
+                virtualCol.cyan = Math.round(virtualCol.cyan);
+                virtualCol.magenta = Math.round(virtualCol.magenta);
+                virtualCol.yellow = Math.round(virtualCol.yellow);
+                virtualCol.black = Math.round(virtualCol.black);
+            }
+            
+            var id = getColorIdentifier(virtualCol);
+            if (!id) return;
+
+            if (!uniqueColors[id]) {
+                uniqueColors[id] = cloneProperColor(virtualCol);
+            }
+            
+            colorAssignments.push({ obj: obj, prop: prop, id: id });
+        } catch(e) {}
+    }
+
+    // Traverse items and record mappings securely
+    for (var i = 0; i < allItems.length; i++) {
+        var item = allItems[i];
+        if (!isValid(item)) continue;
+        var tn = ""; try { tn = item.typename; } catch(e) { continue; }
+        
+        if (tn === "PathItem" || tn === "CompoundPathItem") {
+            try { if (item.filled) recordColorMapping(item, "fillColor"); } catch(e) {}
+            try { if (item.stroked) recordColorMapping(item, "strokeColor"); } catch(e) {}
+        } else if (tn === "TextFrame") {
+            textItems.push(item);
+            var isMulti = false;
+            // "__MULTICOLOR__" is appended to EVERY processed text frame in processGroup, regardless
+            // of whether it's actually multi-colored -- it is NOT a reliable multi-color signal on
+            // its own, but it's the only safe one available here. A prior "optimization" tried to
+            // narrow this down via meta.segments.length > 1, but `segments` marks FONT/STYLE runs,
+            // not COLOR runs -- text with one font but per-word/per-character FILL COLOR variation
+            // (very common) has segments.length <= 1 and was wrongly treated as single-color. That
+            // made this read the frame's color ONCE (item.textRange.characterAttributes.fillColor)
+            // instead of per character, and that one value then got written back across the ENTIRE
+            // range as a single spot-color swatch in Pass 3 below -- permanently flattening
+            // multi-color text to one color. Always treat __MULTICOLOR__ as multi-color here; the
+            // per-character read is the only correct option.
+            try { if ((item.name || "").indexOf("__MULTICOLOR__") !== -1) isMulti = true; } catch(e) {}
+
+            if (isMulti) {
+                // If text frame is multi-color, record colors per character so we don't homogenize
+                try {
+                    var mcChars = item.textRange.characters;
+                    var mcCount = mcChars.length; // cache once, not re-read every iteration
+                    for (var c = 0; c < mcCount; c++) {
+                        var charAttr = mcChars[c].characterAttributes;
+                        if (charAttr.fillColor) recordColorMapping(charAttr, "fillColor");
+                        if (charAttr.strokeColor) recordColorMapping(charAttr, "strokeColor");
+                    }
+                } catch(e) {}
+            } else {
+                try {
+                    var attr = item.textRange.characterAttributes;
+                    if (attr.fillColor) recordColorMapping(attr, "fillColor");
+                    if (attr.strokeColor) recordColorMapping(attr, "strokeColor");
+                } catch(e) {}
+            }
+        }
+    }
+
+    // Pass 2: Generate Spot Swatches
+    var swatchMap = {};
+    for (var id in uniqueColors) {
+        try {
+            var safeId = id;
+            var existingSpot = null;
+            try { existingSpot = doc.spots.getByName(safeId); } catch(e) {}
+            
+            if (!existingSpot) {
+                var newSpot = doc.spots.add();
+                newSpot.name = safeId;
+                newSpot.color = uniqueColors[id];
+                existingSpot = newSpot;
+            }
+            var sc = new SpotColor(); sc.spot = existingSpot; sc.tint = 100;
+            swatchMap[id] = sc;
+        } catch(e) {}
+    }
+
+    // Pass 3: Apply Swatches directly using the assignments (O(1) lookup!)
+    for (var a = 0; a < colorAssignments.length; a++) {
+        try {
+            var assignment = colorAssignments[a];
+            var swatch = swatchMap[assignment.id];
+            if (swatch) {
+                 assignment.obj[assignment.prop] = swatch;
+            }
+        } catch(e) {}
+    }
+
+    // Pass 4: Typography and Text Formatting
+
+    // Clean up automatically imported SVG character styles (e.g. ArialMT 3.8pt) created by Illustrator's SVG importer
+    var initialStyles = [];
+    try {
+        for (var csIdx = 0; csIdx < doc.characterStyles.length; csIdx++) {
+            var csItem = doc.characterStyles[csIdx];
+            if (csItem && csItem.name !== "[Normal Character Style]") {
+                initialStyles.push(csItem.name);
+            }
+        }
+    } catch(e) {}
+
+    function saveColors(textItem) {
+        var colors = [];
+        try {
+            var chars = textItem.textRange.characters;
+            var count = chars.length; // cache once, not re-read every iteration
+            for (var i = 0; i < count; i++) {
+                var c = null;
+                try { c = cloneColor(chars[i].characterAttributes.fillColor); } catch(e) {}
+                colors.push(c);
+            }
+        } catch(e) {}
+        return colors;
+    }
+
+    function restoreColors(textItem, colors) {
+        if (!colors || colors.length === 0) return;
+        // If every saved color is actually the same (the common, non-multicolor case), restore it
+        // once to the whole range instead of walking every character -- each character write is a
+        // genuine host round-trip, and this runs for EVERY text item in the document (called right
+        // after applyTo() resets colors on all of them). Falls back to the original per-character
+        // loop for real multi-color text, or if the bulk assignment throws.
+        var firstColor = colors[0];
+        var allSame = !!firstColor;
+        for (var uc = 1; allSame && uc < colors.length; uc++) {
+            if (!colorsEqual(firstColor, colors[uc])) allSame = false;
+        }
+        if (allSame) {
+            try {
+                textItem.textRange.characterAttributes.fillColor = firstColor;
+                return;
+            } catch(eBulk) {}
+        }
+        try {
+            var chars = textItem.textRange.characters;
+            var count = Math.min(chars.length, colors.length);
+            for (var j = 0; j < count; j++) {
+                if (colors[j]) {
+                    try { chars[j].characterAttributes.fillColor = colors[j]; } catch(e) {}
+                }
+            }
+        } catch(e) {}
+    }
+
+    for (var ti2 = 0; ti2 < textItems.length; ti2++) {
+        var item = textItems[ti2];
+        if (!isValid(item)) continue;
+        try {
+            // Save colors ONCE at the start, before any applyTo() calls can destroy them
+            var savedColors = saveColors(item);
+            try { doc.characterStyles[0].applyTo(item.textRange); } catch(e) {}
+
+            var itemName = ""; try { itemName = item.name || ""; } catch(e) {}
+            var isMulti = itemName.indexOf("__MULTICOLOR__") !== -1;
+
+            // --- Step A: Find Figma metadata for this text frame ---
+            var meta = findMeta(itemName, "");
+            if (!meta) {
+                // Also check parent group name (Illustrator nests text inside wrapper groups)
+                var pCheck = item.parent, dCheck = 0;
+                while (pCheck && dCheck < 12) {
+                    try {
+                        var pCheckName = pCheck.name || "";
+                        meta = findMeta(pCheckName, "");
+                        if (meta) break;
+                        pCheck = pCheck.parent;
+                    } catch(e) { break; }
+                    dCheck++;
+                }
+            }
+
+            // --- Step B: Build a reliable style name from metadata ---
+            // Using Figma meta is far more reliable than reading back Illustrator's
+            // live attributes (which have been mutated by swatch conversion in Pass 3).
+            var styleName = null;
+            if (meta) {
+                // Use Figma metadata font names (e.g. "Reddit Sans Condensed Bold") instead of
+                // ArialMT from live Illustrator attrs (we replaced all fonts with Arial in SVG)
+                var metaFontName = "Font";
+                if (meta.ff && meta.fs) {
+                    metaFontName = meta.ff + " " + meta.fs;
+                } else {
+                    try { metaFontName = item.textRange.characterAttributes.textFont.name; } catch(e) {}
+                }
+                var leadStr = meta.lh > 0 ? " lh" + Math.round(meta.lh * GLOBAL_FIGMA_SCALE * 10) / 10 : "";
+                var trackStr = meta.ls !== 0 ? " tr" + Math.round(meta.ls) : "";
+                // meta.s is Figma's raw font size -- often a long float (e.g. a scaled component
+                // instance), unlike leadStr/trackStr above which were already rounded to 1 decimal.
+                // This is just the STYLE NAME text; the actual applied size elsewhere still uses
+                // full precision.
+                var sizeStr = Math.round(meta.s * 10) / 10;
+                styleName = metaFontName + " " + sizeStr + "pt" + leadStr + trackStr;
+            }
+
+            // Fallback: derive from live Illustrator attrs (legacy path, no meta available)
+            if (!styleName) {
+                var styleName2 = extractName(itemName, "__STYLE_");
+                if (!styleName2) {
+                    var p = item.parent, depth = 0;
+                    while (p && depth < 12) {
+                        try {
+                            var pname = p.name || "";
+                            if (pname.indexOf("__STYLE_") !== -1) {
+                                styleName2 = extractName(pname, "__STYLE_");
+                                if (styleName2) break;
+                            }
+                            p = p.parent;
+                        } catch(e) { break; }
+                        depth++;
+                    }
+                }
+                if (!styleName2) {
+                    if (meta && meta.ff && meta.fs) {
+                        var szStr = meta.s ? (Math.round(meta.s * 10) / 10 + "pt") : "";
+                        styleName2 = meta.ff + " " + meta.fs + (szStr ? " " + szStr : "");
+                    } else {
+                        var attr3 = item.textRange.characterAttributes;
+                        var fn3 = "Font"; try { fn3 = attr3.textFont.name; } catch(e) {}
+                        var sz3 = Math.round((attr3.size || 12) * 10) / 10;
+                        styleName2 = fn3 + " " + sz3 + "pt";
+                    }
+                }
+                styleName = styleName2;
+            }
+
+            // --- Step C: Apply typography FIRST (leading, tracking, alignment, Point Text conversion) ---
+            // Must happen before charStyle.applyTo() so values are baked INTO the style.
+            if (meta) {
+                item = applyPointTextConversion(item, meta);
+                applyParagraphJustification(item, meta);
+                applyVerticalAlignment(item, meta.v, meta.vt);
+            }
+            try {
+                if (item.paragraphs) {
+                    for (var pi = 0; pi < item.paragraphs.length; pi++) {
+                        item.paragraphs[pi].paragraphAttributes.hyphenation = false;
+                    }
+                }
+            } catch(eh) {}
+
+            // --- Step D & E: Apply Character Styles per Segment or Frame ---
+            var hasMultiSegments = (meta && meta.segments && meta.segments.length > 1);
+
+            if (hasMultiSegments) {
+                // Cache the characters collection ONCE for the whole item, reused across every
+                // segment below -- the loop was re-resolving .textRange.characters (a real host
+                // round-trip) on every single character of every segment. Rare in this deck (few
+                // multi-segment text blocks), but each one can span hundreds of characters across
+                // multiple segments, and that re-resolution alone turned out to be effectively the
+                // entire cost of this branch.
+                var msChars = null;
+                try { msChars = item.textRange.characters; } catch(eMsChars) {}
+
+                // Resolve every segment's TRUE start by searching the ACTUAL merged text for its
+                // own opening characters -- see resolveSegmentStarts for why this replaced the old
+                // arithmetic "\r"-counting approach. One segment's END is simply the NEXT segment's
+                // (found) START -- segments are contiguous and non-overlapping by construction, so
+                // there's no separate "end" search needed at all.
+                var mergedTextForSegs = "";
+                try { mergedTextForSegs = item.contents; } catch(eMergedTextForSegs) {}
+                var segStarts = resolveSegmentStarts(meta, mergedTextForSegs);
+
+                for (var sgi = 0; sgi < meta.segments.length; sgi++) {
+                    var seg = meta.segments[sgi];
+                    if (seg.ff && seg.fs) {
+                        try {
+                            var adjSegStart = segStarts[sgi];
+                            var adjSegEnd = (sgi + 1 < segStarts.length) ? segStarts[sgi + 1] : (msChars ? msChars.length : seg.end);
+                            logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s + " start=" + seg.start + "->" + adjSegStart + " end=" + seg.end + "->" + adjSegEnd);
+                            var segFont = getExactFont(seg.ff, seg.fs);
+                            var segSize = seg.s > 0 ? seg.s : meta.s;
+                            var segLh = seg.lh > 0 ? seg.lh : meta.lh;
+                            var segLs = (seg.ls !== undefined && seg.ls !== 0) ? seg.ls : meta.ls;
+                            var szStr2 = segSize ? (Math.round(segSize * 10) / 10 + "pt") : "";
+                            var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
+                            var segMeta = { ff: seg.ff, fs: seg.fs, s: segSize, lh: segLh, ls: segLs };
+                            var segCharStyle = getOrCreateCharacterStyle(doc, segStyleName, item, segMeta, isMulti);
+
+                            if (msChars) {
+                                var maxChar = Math.min(adjSegEnd, msChars.length);
+                                logMsg("      Applying segment " + sgi + " (size " + segSize + ") to chars " + adjSegStart + " to " + maxChar);
+                                var actuallyApplied = 0;
+                                // ALWAYS iterate backwards when applying character attributes in Illustrator!
+                                // Changing size/font causes text reflow, which silently invalidates subsequent character DOM objects in the loop.
+                                for (var chi = maxChar - 1; chi >= adjSegStart; chi--) {
+                                    try {
+                                        var cObj = msChars[chi];
+                                        if (segCharStyle && !hasMultiSegments) {
+                                            try { segCharStyle.applyTo(cObj, true); } catch(eCS) {}
+                                        }
+                                        if (segFont) {
+                                            // Confirmed via instrumentation: the legacy cObj.textFont assignment (in
+                                            // addition to cObj.characterAttributes.textFont right below) always
+                                            // succeeded -- never threw -- across 1143 characters. It's not a safety
+                                            // net, it's pure duplicate work: two API paths setting the same thing,
+                                            // each a full host round-trip. Removed; characterAttributes.textFont is
+                                            // the canonical, documented way to set this and is kept.
+                                            try { cObj.characterAttributes.textFont = segFont; } catch(eF2) {}
+                                        }
+                                        if (segSize > 0) {
+                                            var finalSize = parseFloat(segSize) * GLOBAL_FIGMA_SCALE;
+                                            try { cObj.characterAttributes.size = finalSize; } catch(eS1) {}
+                                        }
+                                        // Re-fetch cObj before leading/tracking: assigning .size
+                                        // above can trigger Illustrator's own reflow and invalidate
+                                        // THIS SAME character's object reference (not just later
+                                        // ones -- that's what the backward-iteration rule above
+                                        // guards against, a separate concern). If that happens, the
+                                        // .leading write below throws and gets silently swallowed
+                                        // by this same catch, while textFont/size (assigned first,
+                                        // before any invalidation) already stuck. Root-caused via a
+                                        // real, reproducible symptom: running the whole script a
+                                        // SECOND time on an already-processed (already correctly-
+                                        // sized) document consistently fixed the leading/spacing --
+                                        // a second run barely changes any sizes, so it barely
+                                        // reflows anything, so the leading write finally lands.
+                                        // Getting a fresh reference here makes the first run work
+                                        // as reliably as the second one used to.
+                                        try { cObj = msChars[chi]; } catch(eRefetch) {}
+                                        if (segLh > 0) {
+                                            try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
+                                        }
+                                        if (segLs !== undefined && segLs !== 0) {
+                                            try { cObj.characterAttributes.tracking = segLs; } catch(eT1) {}
+                                        }
+                                        actuallyApplied++;
+                                    } catch(eChar) {}
+                                }
+                                logMsg("      Successfully applied segment " + sgi + " to " + actuallyApplied + " characters.");
+                            }
+                        } catch(eSeg) {
+                             logMsg("      ERROR applying segment: " + eSeg.message);
+                        }
+                    }
+                }
+
+                // Apply any merge-gap leading fix recorded for THIS item during Pass 1 (see
+                // _gapLeadingFixes declaration near applyVerticalAlignment) -- must run AFTER the
+                // segment loop above, since that loop's own per-segment leading write would
+                // otherwise clobber it (confirmed via real-export testing). Character indices are
+                // stable across this gap: Pass 4 only ever changes character ATTRIBUTES here, never
+                // inserts or removes characters, so the index captured during the merge is still
+                // valid now.
+                if (meta && meta.k && _gapLeadingFixes.length > 0) {
+                    try {
+                        var gapChars = msChars || item.textRange.characters;
+                        // ALWAYS iterate backwards when applying character attributes in
+                        // Illustrator (same rule already documented above for the segment loop):
+                        // a leading change can reflow the text and silently invalidate character
+                        // DOM object references for indices further along. Entries for the same
+                        // node were pushed in ASCENDING charIndex order during the merge (each
+                        // later transition has a higher index than the one before it), so reading
+                        // this array backward naturally applies them in DESCENDING index order.
+                        for (var gfi = _gapLeadingFixes.length - 1; gfi >= 0; gfi--) {
+                            var gapFix = _gapLeadingFixes[gfi];
+                            if (gapFix.key !== meta.k) continue;
+                            if (gapFix.charIndex >= 0 && gapFix.charIndex < gapChars.length) {
+                                try {
+                                    // gapFix.leading is already in final Illustrator points (derived
+                                    // from topDiff/srcOwnSize, both already-scaled readbacks off real
+                                    // TextFrame properties during the merge, not raw Figma px) --
+                                    // do NOT multiply by GLOBAL_FIGMA_SCALE again here.
+                                    gapChars[gapFix.charIndex].characterAttributes.autoLeading = false;
+                                    gapChars[gapFix.charIndex].characterAttributes.leading = gapFix.leading;
+                                } catch(eGapApply) {}
+                            }
+                        }
+                    } catch(eGapFixOuter) {}
+                }
+            } else {
+                var charStyle = getOrCreateCharacterStyle(doc, styleName, item, meta, isMulti);
+                if (charStyle) {
+                    // applyTo ALWAYS resets fillColor, so skip color for all frames
+                    try { charStyle.applyTo(item.textRange, true); } catch(eApply) {}
+                }
+                if (meta && meta.ff && meta.fs) {
+                    var directFont = getExactFont(meta.ff, meta.fs);
+                    if (directFont && item.textRange && item.textRange.characters) {
+                        // This branch (hasMultiSegments === false) only ever runs for uniform text,
+                        // so try one range-wide assignment first -- one host call instead of one
+                        // per character, which was the dominant cost in this pass. Falls back to
+                        // the original per-character loop (including the legacy .textFont set) only
+                        // if the bulk assignment actually throws.
+                        var bulkFontOk = false;
+                        try { item.textRange.textFont = directFont; } catch(e0) {}
+                        try { item.textRange.characterAttributes.textFont = directFont; bulkFontOk = true; } catch(eBulkFontP4) {}
+                        if (!bulkFontOk) {
+                            var p4Chars1 = item.textRange.characters;
+                            var p4Count1 = p4Chars1.length;
+                            for (var chi = 0; chi < p4Count1; chi++) {
+                                try {
+                                    var cObj = p4Chars1[chi];
+                                    try { cObj.textFont = directFont; } catch(e0b) {}
+                                    cObj.characterAttributes.textFont = directFont;
+                                } catch(e) {}
+                            }
+                        }
+                    }
+                }
+                if (meta && meta.s > 0) {
+                    var fScaleSize = meta.s * GLOBAL_FIGMA_SCALE;
+                    if (item.textRange && item.textRange.characters) {
+                        var bulkSizeOk = false;
+                        try { item.textRange.characterAttributes.size = fScaleSize; bulkSizeOk = true; } catch(eBulkSizeP4) {}
+                        if (!bulkSizeOk) {
+                            var p4Chars2 = item.textRange.characters;
+                            var p4Count2 = p4Chars2.length;
+                            for (var chi = 0; chi < p4Count2; chi++) {
+                                try { p4Chars2[chi].characterAttributes.size = fScaleSize; } catch(eS1) {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- Step F: Re-apply leading/tracking after charStyle (in case it reset them) ---
+            if (meta && !hasMultiSegments) {
+                applyParagraphJustification(item, meta);
+            }
+
+            // --- Step G: RESTORE COLORS as the very last step ---
+            // Every applyTo() call above may have destroyed the fill colors.
+            // We saved them at the very start, so restore them now.
+            restoreColors(item, savedColors);
+
+            // --- Step H: Set Middle Eastern composer for complex scripts (Bangla, Arabic, etc.) ---
+            applyComposer(item, meta);
+
+        } catch(e) {}
+    }
+
+    // --- Step I: Alert User About Missing Fonts ---
+    var missingFontNames = [];
+    for (var mFont in MISSING_FONTS) { missingFontNames.push(mFont); }
+    if (missingFontNames.length > 0) {
+        var msg = "WARNING: The following fonts are used in your Figma design but are NOT INSTALLED on this Windows computer:\n\n";
+        msg += missingFontNames.join("\n") + "\n\n";
+        msg += "Illustrator has substituted them with a default font (e.g. Arial). This causes the text size, weight, and spacing to look incorrect.\n\n";
+        msg += "To fix this, please install these fonts (e.g., from Google Fonts) on your system, restart Illustrator, and run this script again.";
+        logMsg(msg);
+        try { alert(msg); } catch(e) {}
+    }
+
+    // Clean up automatically imported SVG character styles (e.g. ArialMT 3.8pt) created by Illustrator's SVG importer
+    // We do this at the END so that the text items have successfully un-bound from them,
+    // avoiding Illustrator's rigid lock which prevents deletion of actively applied styles.
+    try {
+        for (var i = 0; i < initialStyles.length; i++) {
+            try { doc.characterStyles.getByName(initialStyles[i]).remove(); } catch(eCS) {}
+        }
+    } catch(eClean) {}
+
+}
+
+function collectAllItems(container, result) {
+    if (container.typename === "Document") {
+        for(var l=0; l < container.layers.length; l++) {
+            collectAllItems(container.layers[l], result);
+        }
+        return;
+    }
+    for (var i = 0; i < container.pageItems.length; i++) {
+        var item = container.pageItems[i];
+        result.push(item);
+        if (item.typename === "GroupItem") collectAllItems(item, result);
+    }
+}
+
+function cloneProperColor(color) {
+    if (color.typename === "RGBColor") {
+        var r = new RGBColor(); r.red = Math.round(color.red); r.green = Math.round(color.green); r.blue = Math.round(color.blue); return r;
+    } else if (color.typename === "CMYKColor") {
+        var c = new CMYKColor(); c.cyan = Math.round(color.cyan); c.magenta = Math.round(color.magenta); c.yellow = Math.round(color.yellow); c.black = Math.round(color.black); return c;
+    }
+    return color;
+}
+
+function rgbToHex(rgbColor) {
+    function toHex(n) { var h = Math.round(n).toString(16); return h.length === 1 ? "0" + h : h; }
+    return "Hex " + (toHex(rgbColor.red) + toHex(rgbColor.green) + toHex(rgbColor.blue)).toUpperCase();
+}
+
+function cmykToString(cmykColor) {
+    return "C" + Math.round(cmykColor.cyan) + " M" + Math.round(cmykColor.magenta) + " Y" + Math.round(cmykColor.yellow) + " K" + Math.round(cmykColor.black);
+}
+
+function rgbToCmykColor(rgb) {
+    try {
+        // Attempt native high-fidelity ICC color profile conversion
+        var rgbArray = [rgb.red, rgb.green, rgb.blue];
+        var cmykArray = app.convertSampleColor(ImageColorSpace.RGB, rgbArray, ImageColorSpace.CMYK, ColorConvertPurpose.defaultpurpose);
+        var c = new CMYKColor();
+        c.cyan = Math.round(cmykArray[0]);
+        c.magenta = Math.round(cmykArray[1]);
+        c.yellow = Math.round(cmykArray[2]);
+        c.black = Math.round(cmykArray[3]);
+        return c;
+    } catch(e) {
+        // Fallback backward-compatible linear math if native API isn't supported
+        var r = rgb.red / 255, g = rgb.green / 255, b = rgb.blue / 255;
+        var k = 1 - Math.max(r, g, b);
+        var c = new CMYKColor();
+        if (k >= 1) { c.cyan = 0; c.magenta = 0; c.yellow = 0; c.black = 100; return c; }
+        c.cyan    = Math.round(((1 - r - k) / (1 - k)) * 100);
+        c.magenta = Math.round(((1 - g - k) / (1 - k)) * 100);
+        c.yellow  = Math.round(((1 - b - k) / (1 - k)) * 100);
+        c.black   = Math.round(k * 100);
+        return c;
+    }
+}
+
+function extractName(fullName, prefix) {
+    if (!fullName || fullName.indexOf(prefix) === -1) return null;
+    var parts = fullName.split(prefix);
+    if (parts.length > 1) {
+        var stylePart = parts[1].split("__")[0];
+        return stylePart.replace(/_/g, " ");
+    }
+    return null;
+}
+
+function outlineAllStrokes(doc) {
+    // Illustrator's Object > Expand converts stroke attributes to filled path shapes.
+    // svgSimplifyStroke:false only affects complex strokes in Figma; simple strokes
+    // must be expanded inside Illustrator itself.
+    try {
+        app.selection = null;
+        var allItems = [];
+        collectAllItems(doc, allItems);
+        for (var i = 0; i < allItems.length; i++) {
+            var item = allItems[i];
+            if (!isValid(item)) continue;
+            try {
+                if (item.stroked && item.strokeColor && item.strokeWeight > 0) {
+                    item.selected = true;
+                }
+            } catch(e) {}
+        }
+        var sel = null; try { sel = app.activeDocument.selection; } catch(e) {}
+        if (sel && sel.length > 0) {
+            app.executeMenuCommand('expand'); // Object > Expand — strokes become filled paths
+        }
+        app.selection = null;
+    } catch(e) {}
+}
+
+// JS-side cache so a style name already resolved earlier THIS run skips both the
+// doc.characterStyles.getByName lookup and (for genuinely new names) the doc.characterStyles.add
+// document-mutation call entirely -- both real host round-trips, called once per text block, on a
+// deck where many blocks commonly share the same font+size combo (e.g. consistent body copy).
+var STYLE_CACHE = {};
+
+function getOrCreateCharacterStyle(doc, name, sampleFrame, meta, skipColor) {
+    if (STYLE_CACHE.hasOwnProperty(name)) return STYLE_CACHE[name];
+
+    // Return existing style if already defined
+    try { var existingCS = doc.characterStyles.getByName(name); STYLE_CACHE[name] = existingCS; return existingCS; } catch (e) { }
+    var newStyle = null;
+    try { newStyle = doc.characterStyles.add(name); } catch (e) { return null; }
+    if (!newStyle) return null;
+
+    // Bake attributes into the style definition.
+    // Each attribute is wrapped independently so a failed font lookup
+    // doesn't void the entire style creation.
+    try {
+        var attr = newStyle.characterAttributes;
+        var sampleAttr = sampleFrame.textRange.characterAttributes;
+
+        // Font & Size (always bake these)
+        // Font & Size (always bake these)
+        var appliedFont = false;
+        if (meta && meta.ff && meta.fs) {
+            var tf = getExactFont(meta.ff, meta.fs);
+            if (tf) {
+                try { attr.textFont = tf; appliedFont = true; } catch(e) {}
+            }
+        }
+        if (!appliedFont) {
+            try { attr.textFont = sampleAttr.textFont; } catch(e) {}
+        }
+        
+        if (meta && meta.s > 0) {
+            try { attr.size = meta.s * GLOBAL_FIGMA_SCALE; } catch(e) {}
+        } else {
+            try { attr.size = sampleAttr.size; } catch(e) {}
+        }
+
+        // Color (skip for MULTICOLOR frames to preserve per-char colors)
+        if (!skipColor) {
+            try { attr.fillColor = sampleAttr.fillColor; } catch(e) {}
+        }
+
+        // Leading: bake Figma's exact line-height into the style
+        if (meta && meta.lh > 0) {
+            try { attr.leading = meta.lh * GLOBAL_FIGMA_SCALE; } catch(e) {}
+        }
+
+        // Tracking: bake Figma's letter-spacing into the style
+        if (meta && meta.ls !== 0) {
+            try { attr.tracking = meta.ls; } catch(e) {}
+        }
+    } catch(e) {}
+    STYLE_CACHE[name] = newStyle;
+    return newStyle;
+}
+var FONT_CACHE = {};
+var MISSING_FONTS = {};
+
+function getExactFont(ff, fs) {
+    if (!ff || !fs) return null;
+    var cacheKey = ff + "|" + fs;
+    if (FONT_CACHE[cacheKey] !== undefined) return FONT_CACHE[cacheKey];
+
+    var bestFont = null;
+    var cleanFF = ff.replace(/\s+/g, "");
+    var cleanFS = fs.replace(/\s+/g, "");
+    
+    try { bestFont = app.textFonts.getByName(cleanFF + "-" + cleanFS); } catch(e) {}
+    if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + "-" + fs); } catch(e) {} }
+    
+    // Check spaces if hyphen fails
+    if (!bestFont) { try { bestFont = app.textFonts.getByName(ff + " " + fs); } catch(e) {} }
+
+    // Deep search by explicit family and style matching (critical for Variable Fonts)
+    if (!bestFont) {
+        var targetFamily = ff.toLowerCase();
+        var targetStyle = fs.toLowerCase().replace(/\s+/g, "");
+        var targetStyle2 = fs.toLowerCase(); // with spaces
+        
+        for (var i = 0; i < app.textFonts.length; i++) {
+            try {
+                var tf = app.textFonts[i];
+                var fFamily = (tf.family || "").toLowerCase();
+                if (fFamily === targetFamily) {
+                    var fStyle = (tf.style || "").toLowerCase();
+                    if (fStyle.replace(/\s+/g, "") === targetStyle || fStyle === targetStyle2) {
+                        bestFont = tf;
+                        break;
+                    }
+                }
+            } catch(e) {}
+        }
+    }
+
+    // Fallback: search through all installed fonts for just the family
+    if (!bestFont) {
+        try { bestFont = app.textFonts.getByName(cleanFF); } catch(e) {}
+        if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Regular"); } catch(e) {} }
+        if (!bestFont) { try { bestFont = app.textFonts.getByName(cleanFF + "-Normal"); } catch(e) {} }
+    }
+
+    // 2. Deep search for variable fonts or renamed font weights (Fuzzy Scoring)
+    if (!bestFont) {
+        var targetFF = ff.toLowerCase().replace(/\s+/g, "");
+        var ffs = ff.toLowerCase().split(/\s+/);
+        
+        var bestScore = 0;
+        var fonts = app.textFonts;
+        for (var i = 0; i < fonts.length; i++) {
+            var tf = fonts[i];
+            try {
+                var nameStr = (tf.name || "").toLowerCase();
+                var familyStr = (tf.family || "").toLowerCase();
+                var styleStr = (tf.style || "").toLowerCase().replace(/\s+/g, "");
+                
+                var score = 0;
+                
+                // --- 1. Style match ---
+                var styleMatch = false;
+                if (styleStr === targetFSLower) { styleMatch = true; score += 50; }
+                else if (nameStr.indexOf("-" + targetFSLower) !== -1) { styleMatch = true; score += 40; }
+                else if (nameStr.indexOf(targetFSLower) !== -1) { styleMatch = true; score += 20; }
+                else if (isRegular && (styleStr === "regular" || styleStr === "normal" || styleStr === "book" || styleStr === "roman" || styleStr === "" || nameStr === targetFF)) {
+                    styleMatch = true; score += 30;
+                }
+                
+                if (!styleMatch) continue;
+
+                // --- 2. Family match ---
+                var familyNoSpace = familyStr.replace(/\s+/g, "");
+                if (familyNoSpace === targetFF) score += 50;
+                else if (nameStr.indexOf(targetFF) !== -1) score += 40;
+                else {
+                    var missingCoreWord = false;
+                    for (var w=0; w < ffs.length; w++) {
+                        var word = ffs[w];
+                        if (word === "variable" || word === "var") continue;
+                        if (familyStr.indexOf(word) === -1 && nameStr.indexOf(word) === -1) {
+                            missingCoreWord = true;
+                            break;
+                        }
+                    }
+                    if (missingCoreWord) continue;
+                    score += 10;
+                }
+                
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestFont = tf;
+                }
+            } catch(e) {}
+        }
+    }
+
+    FONT_CACHE[cacheKey] = bestFont;
+    return bestFont;
+}
+
+try {
+    main();
+} catch(e) {
+    try { alert("Script failed: " + e.message + " (line " + e.line + ")"); } catch(eAlert) {}
+}
+</script>
+</body>
+</html>

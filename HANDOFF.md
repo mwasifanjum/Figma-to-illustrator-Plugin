@@ -54,19 +54,16 @@ customized from `manifest.json`; only Community publishing offers a real custom-
 detail in the `figma-manifest-no-custom-icon` memory file and CONTEXT.md.
 
 ### Housekeeping worth doing (not urgent, flagging so it isn't lost)
-- Several files referenced by CONTEXT.md/CHANGELOG.md as if they're settled project docs are
-  **untracked in git** (`git status` shows them as `??`): `docs/image_dpi_preflight.md`,
-  `docs/vertical_align_workflow.md`, `docs/multi_segment_text_corruption_fix.md`,
+- **RESOLVED (2026-09-02):** the "untracked docs" bullet below was stale — all of
+  `docs/image_dpi_preflight.md`, `docs/vertical_align_workflow.md`, `docs/multi_segment_text_corruption_fix.md`,
   `docs/affinity_export_feasibility_and_plan.md`, `docs/pending_test_checklist_2026-08-09.md`, and
-  this very file (`HANDOFF.md`) — all have real, non-empty content, just never `git add`ed. Worth a
-  cleanup commit once someone confirms none of them are stale/superseded.
-- `Export_to_Illustrator_Figma_Plugin_v2.10.0_BACKUP/` — an untracked full backup folder from before
-  the v3.1.0 rebrand. Safe to delete once v3.1.0 is confirmed working, or leave as a rollback point —
-  hasn't been asked about yet.
-- A stale worktree was noted in an earlier session at `.claude/worktrees/agent-a63e375c9e23b4692`
-  (commit `ec92c4a`, "Plugin Name Changed", not on master) — never resolved. Worth checking whether it
-  contains work that overlaps with the v3.1.0 rename done here, or whether it's now fully superseded
-  and safe to discard.
+  `HANDOFF.md` are now committed.
+- `Export_to_Illustrator_Figma_Plugin_v2.10.0_BACKUP/` — **kept and tracked** (decision: leave as an
+  on-disk rollback point pre-v3.1.0). Applied on 2026-09-02.
+- `.claude/` (stale worktree `ec92c4a` "Plugin Name Changed", pre-v3.1.0, fully superseded),
+  `.screenshot-mock/`, stray root screenshots (`Slide 16_9 - *.png`, `plugin-ui-noshadow.png`,
+  `image-*.png`) and the `meta.xml`/`meta_full.xml` diagnostic dumps — **gitignored, left on disk**
+  (decision: 2026-09-02). Not tracked.
 
 ---
 

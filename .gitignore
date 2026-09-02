@@ -32,3 +32,13 @@ storybook-static
 
 # Local dev-tooling config (Illustrator MCP entry carries a live auth token); not part of the plugin
 opencode.json
+
+# Stray screenshots / diagnostic dumps (not shipped assets)
+*.png
+*.gif
+meta.xml
+meta_full.xml
+
+# Local tooling artefacts
+.claude/
+.screenshot-mock/
