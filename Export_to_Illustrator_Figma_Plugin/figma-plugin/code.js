@@ -1262,6 +1262,82 @@ function splitSvgPathIntoSubpaths(d) {
   return parts.length > 0 ? parts : [d];
 }
 
+// ---- compound-path winding normalization (2026-09-03) ----
+// IDML represents a shape with holes as ONE item whose <PathGeometry> carries MULTIPLE
+// <GeometryPathType> contours, and Affinity's importer fills them with the NONZERO winding rule
+// (all verified live in Affinity 3.2.3 via the Affinity MCP: outer + opposite-wound hole rendered
+// a clean donut; outer + two holes rendered "B"; outer + hole + island rendered a bullseye; two
+// same-direction contours filled solid). The plugin's earlier "compound shapes are impossible"
+// conclusion came from testing multiple <PathPointArray> under ONE <GeometryPathType> -- an
+// invalid structure Affinity concatenates into one self-intersecting path. With the correct
+// structure, outlined text glyphs / outlined strokes / boolean results can stay real vectors.
+
+// Signed area (shoelace, anchors only) of a closed contour. Sign encodes winding direction
+// post-transform, so mirrored/flipped nodes are measured in their final orientation.
+function waSignedAreaOfPoints(points) {
+  var a = 0;
+  for (var i = 0; i < points.length; i++) {
+    var p1 = points[i], p2 = points[(i + 1) % points.length];
+    a += p1.ax * p2.ay - p2.ax * p1.ay;
+  }
+  return a / 2;
+}
+
+// Ray-casting point-in-polygon against a contour's ANCHORS only. Good enough for glyph-style
+// nesting, where a counter sits well inside its outer contour; bezier control hulls are not
+// considered, so a pathological anchor-edge-grazing case could mis-depth by one -- which only
+// flips that contour's winding and would be visible in any real render check.
+function waPointInsideContour(pt, poly) {
+  var inside = false;
+  for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    var xi = poly[i].ax, yi = poly[i].ay, xj = poly[j].ax, yj = poly[j].ay;
+    var crosses = ((yi > pt.ay) !== (yj > pt.ay)) &&
+      (pt.ax < (xj - xi) * (pt.ay - yi) / ((yj - yi) + (yj - yi === 0 ? 1e-9 : 0)) + xi);
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+// Reverses one contour's traversal: reverse point order AND swap each point's left/right
+// handles -- reversing without swapping would turn every incoming handle into an outgoing one
+// and kink the curve at every anchor.
+function waReverseContour(contour) {
+  var pts = contour.points.slice().reverse().map(function(p) {
+    return { ax: p.ax, ay: p.ay, lx: p.rx, ly: p.ry, rx: p.lx, ry: p.ly };
+  });
+  return { points: pts, closed: contour.closed };
+}
+
+// Converts an EVEN-ODD-source compound to nonzero-correct winding: contours at even containment
+// depth get one direction, odd depth the opposite. Only called for sources whose Figma
+// windingRule is EVENODD -- for NONZERO sources the contour directions as given are already
+// correct and this function MUST NOT run: it cannot distinguish "counter nested inside a glyph"
+// from "primitive overlapping its sibling", and many geometric fonts build glyphs from
+// overlapping same-direction primitives (an "H" is stem + stem + crossbar) -- flipping the
+// crossbar turns it into a subtracting hole and the glyph renders with thin slivers (the real
+// bug this comment exists to prevent; verified by inspecting the live imported compound).
+// Depth is computed on transformed, page-space geometry, so a mirrored glyph measures with its
+// final handedness. Degenerate zero-area contours are left alone.
+function waNormalizeCompoundWinding(contours) {
+  var n = contours.length;
+  var areas = new Array(n);
+  for (var i = 0; i < n; i++) areas[i] = waSignedAreaOfPoints(contours[i].points);
+  var out = new Array(n);
+  for (var c = 0; c < n; c++) {
+    var contour = contours[c];
+    if (!isFinite(areas[c]) || Math.abs(areas[c]) < 1e-9) { out[c] = contour; continue; }
+    var depth = 0;
+    for (var o = 0; o < n; o++) {
+      if (o === c || !contours[o].points || contours[o].points.length < 3) continue;
+      if (waPointInsideContour(contour.points[0], contours[o].points)) depth++;
+    }
+    var wantPositive = (depth % 2 === 0);
+    var isPositive = areas[c] > 0;
+    out[c] = (wantPositive !== isPositive) ? waReverseContour(contour) : contour;
+  }
+  return out;
+}
+
 // Applies a Figma absoluteTransform matrix to every anchor/handle coordinate,
 // baking a node's own rotation/scale/flip directly into its path geometry.
 function transformPathPoints(points, m) {
@@ -1549,13 +1625,14 @@ async function extractTextDataWA(node, scaleX, scaleY) {
 // Affinity/IDML equivalent of the Illustrator path's own detachAndOutline (processNode, below) --
 // a separate function rather than a shared refactor, since strokes needed a slightly different
 // positioning fix here (see the "Deliberately NOT restoring outlined.x/y" comment below). Handles
-// Outline Strokes only -- Outline Text was tried (figma.flatten([node]) on TEXT, since
-// outlineStroke() on a TextNode is confirmed unreliable per real developer reports) and removed
-// after live testing confirmed Affinity's IDML importer can't represent a shape with a real hole,
-// which any letter with a counter needs (see CHANGELOG.md). MUST be called on a CLONE (see the
-// export-selected call site), never the user's real node -- outlineStroke() is destructive,
-// permanently replacing the original with a vector, and this pipeline (unlike processNode) walks
-// the real node directly by default.
+// BOTH Outline Strokes (outlineStroke(), shape/stroke types) and Outline Text (figma.flatten() --
+// outlineStroke() on a TextNode is confirmed unreliable per real developer reports, while flatten
+// produces clean closed compound glyph contours that the IDML compound emitter handles). Outline
+// Text was removed 2026-08-28 over the "IDML can't represent holes" conclusion, then re-enabled
+// 2026-09-03 once that conclusion was disproven live (see waNormalizeCompoundWinding). MUST be
+// called on a CLONE (see the export-selected call site), never the user's real node --
+// outlineStroke()/flatten() are destructive, permanently replacing the original with a vector,
+// and this pipeline (unlike processNode) walks the real node directly by default.
 function outlineNodeTreeForAffinity(n, opts) {
   if (!n) return;
   // Real, confirmed bug found via a live diagnostic capture: "TrimBox_stroke" showed up in the
@@ -1569,14 +1646,30 @@ function outlineNodeTreeForAffinity(n, opts) {
   if (n.type === "INSTANCE") {
     try { n = n.detachInstance(); } catch (eDetach) {}
   }
-  // Outline Text REMOVED (2026-08-28) -- was here as figma.flatten([n]) for TEXT nodes. Tested
-  // live and confirmed Affinity's IDML importer doesn't correctly support compound shapes with
-  // real holes (multiple point-arrays get concatenated into one self-intersecting shape instead
-  // of kept as independent contours), so any letter with a counter ("o", "a", "e", ...) rendered
-  // with a visible distortion artifact. Removed rather than ship a broken-looking option -- see
-  // CHANGELOG.md for the full investigation if this needs revisiting (e.g. per-glyph splitting,
-  // rasterizing only the hole-bearing letters, was identified as a possible partial improvement
-  // but not built).
+  // Outline Text RE-ENABLED (2026-09-03) -- figma.flatten([n]) turns a TEXT node into a VectorNode
+  // whose glyph outlines are closed compound contours (outer + counter per glyph). It was removed
+  // because Affinity's IDML importer seemingly couldn't represent a shape with a real hole -- but
+  // that test used multiple <PathPointArray> under ONE <GeometryPathType> (invalid IDML Affinity
+  // concatenates). The correct structure (multiple <GeometryPathType> under one <PathGeometry>,
+  // counters wound opposite -- see waNormalizeCompoundWinding) was verified live in Affinity 3.2.3
+  // with clean holes, "B"-style double counters, and a 3-level bullseye. flatten() is used instead
+  // of outlineStroke() here because outlineStroke on a TextNode is confirmed unreliable per real
+  // developer reports. MUST run on the disposable clone (see the export-selected call site):
+  // flatten consumes the node it is given.
+  if (opts.outlineText && n.type === "TEXT") {
+    try {
+      if (typeof figma !== "undefined" && typeof figma.flatten === "function") {
+        var textNameBeforeFlatten = n.name; // flatten() consumes n -- read the name first
+        var flattenedText = figma.flatten([n]);
+        if (flattenedText) {
+          flattenedText.name = textNameBeforeFlatten + "_outline";
+          return; // flattened vector replaces n; no children to recurse into
+        }
+      }
+    } catch (eFlatten) {
+      // Fall through and leave this text as live editable text rather than abort the export.
+    }
+  }
   if ("children" in n) {
     var children = n.children.slice();
     for (var ci = 0; ci < children.length; ci++) {
@@ -1775,16 +1868,19 @@ async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
     var usedNativeGeometry = false;
     // Gather every real subpath fragment first, across ALL vectorPaths[] entries AND splitting
     // each entry's own data on internal M/m boundaries (see splitSvgPathIntoSubpaths's comment --
-    // vectorPaths.length alone is not a reliable subpath count). allFragments.length === 1 is the
-    // genuinely-simple case (identical to what this block always handled); > 1 is the
-    // branching/multi-subpath case (handled further below); the array is empty only if
-    // vectorPaths itself is missing/empty, same as before.
+    // vectorPaths.length alone is not a reliable subpath count). Each fragment carries its
+    // entry's windingRule, because the compound branch below must PRESERVE nonzero winding
+    // verbatim but convert even-odd sources (see the compound branch's comment for the real
+    // glyph failure mode that proves this). allFragments.length === 1 is the genuinely-simple
+    // case; > 1 is the branching/multi-subpath case; the array is empty only if vectorPaths
+    // itself is missing/empty, same as before.
     var allFragments = [];
     if ((node.type === "VECTOR" || node.type === "LINE" || node.type === "STAR" || node.type === "POLYGON") &&
         "vectorPaths" in node && Array.isArray(node.vectorPaths)) {
       for (var vpK = 0; vpK < node.vectorPaths.length; vpK++) {
+        var fragRule = node.vectorPaths[vpK].windingRule; // "NONZERO" | "EVENODD" | undefined
         var frags = splitSvgPathIntoSubpaths(node.vectorPaths[vpK].data);
-        for (var fk = 0; fk < frags.length; fk++) allFragments.push(frags[fk]);
+        for (var fk = 0; fk < frags.length; fk++) allFragments.push({ d: frags[fk], rule: fragRule });
       }
     }
     // A Figma LineNode does NOT expose `vectorPaths` at all -- that property lives on VectorNode,
@@ -1803,16 +1899,16 @@ async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
     // which already reads node.strokeCap for the non-VECTOR case).
     //
     // Deliberately NOT using strokeGeometry/fillGeometry as the fallback here: strokeGeometry is
-    // the OUTLINED stroke, i.e. a closed filled band, which is exactly the compound-shape-with-a-
-    // hole that IDML cannot represent (the same limitation that made Outline Strokes corrupt
-    // artwork -- see CHANGELOG). The synthesized centerline keeps it a real open path with a real
-    // stroke weight, which is what Affinity actually wants.
+    // the OUTLINED stroke, i.e. a closed filled band. The synthesized centerline is still the
+    // better representation even now that compound bands CAN be emitted (waNormalizeCompoundWinding):
+    // a centerline keeps a real stroke weight (editable in Affinity's stroke panel) and real
+    // arrowhead caps, where a baked band would be a plain filled shape with neither.
     if (allFragments.length === 0 && node.type === "LINE" &&
         typeof node.width === "number" && isFinite(node.width) && node.width > 0) {
-      allFragments.push("M 0 0 L " + node.width + " 0");
+      allFragments.push({ d: "M 0 0 L " + node.width + " 0", rule: "NONZERO" });
     }
     if (allFragments.length === 1) {
-      var parsed = parseSimpleSvgPath(allFragments[0]);
+      var parsed = parseSimpleSvgPath(allFragments[0].d);
       if (parsed) {
         var transformed = transformPathPoints(parsed.points, node.absoluteTransform).map(function(p) {
           return {
@@ -1846,56 +1942,96 @@ async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
         }
       }
     }
-    // Real, confirmed case (not the "compound path" limitation this was first assumed to be): a
-    // vector layer whose real Figma topology BRANCHES -- e.g. two or more line segments sharing an
-    // endpoint, grouped as one vector layer (a diagram's depth lines is the most common real
-    // case). CORRECTED (2026-08-28): originally gated on node.vectorPaths.length > 1, but a real
-    // diagnostic capture showed Figma can report vectorPaths.length === 1 with THREE disconnected
-    // "M" moves INSIDE that one string -- so this now runs off allFragments (computed above via
-    // splitSvgPathIntoSubpaths, which splits on internal M/m boundaries regardless of array
-    // length), which is what actually reflects real subpath count. Every individual fragment is
-    // still a plain straight/curved line parseSimpleSvgPath already understands fine on its own.
-    // Tried forcing it into ONE compound IDML path first (multiple <PathPointArray> under one
-    // <GeometryPathType>) -- confirmed via a live Affinity round-trip that this does NOT keep the
-    // subpaths independent: Affinity draws a real (visually wrong) connecting line between them.
-    // The correct fix is multiple separate vector-path elements (same fill/stroke/style), which
-    // stay fully real/editable vector geometry instead of falling back to a raster PNG. Still
-    // falls back to PNG below if ANY fragment contains a command parseSimpleSvgPath can't handle
-    // (arcs, etc) -- never guess on a partial parse.
+    // Real, confirmed case: a vector layer whose real Figma topology BRANCHES -- e.g. two or
+    // more line segments sharing an endpoint, grouped as one vector layer (a diagram's depth
+    // lines is the most common real case). Originally gated on node.vectorPaths.length > 1, but
+    // a real diagnostic capture showed Figma can report vectorPaths.length === 1 with THREE
+    // disconnected "M" moves INSIDE that one string -- so this runs off allFragments (computed
+    // above via splitSvgPathIntoSubpaths, which splits on internal M/m boundaries regardless of
+    // array length), which is what actually reflects real subpath count. Every individual
+    // fragment is still a plain straight/curved line parseSimpleSvgPath already understands fine
+    // on its own. Falls back to PNG below if ANY fragment contains a command parseSimpleSvgPath
+    // can't handle (arcs, etc) -- never guess on a partial parse.
+    //
+    // THREE-way split (2026-09-03), after live Affinity round-trips proved the importer's real
+    // rules (see waNormalizeCompoundWinding's comment for the full experiment matrix):
+    // 1. ALL fragments CLOSED (outlined text glyphs, outlineStroke() bands, boolean results) --
+    //    ONE compound IDML item: multiple <GeometryPathType> contours under one <PathGeometry>.
+    //    NONZERO sources keep their contour directions verbatim (already correct under Affinity's
+    //    nonzero fill); EVENODD sources get depth-based winding conversion -- see the branch
+    //    body's WINDING POLICY note. This is the fix for the long-standing "compound shapes
+    //    rasterize to PNG" limitation -- the earlier "impossible" verdict came from testing
+    //    multiple <PathPointArray> under ONE <GeometryPathType>, an invalid structure Affinity
+    //    concatenates into one path.
+    // 2. ALL fragments OPEN with no fill (the original branching-diagram case) -- separate
+    //    vector-path items per fragment, exactly as before. Confirmed live: multiple OPEN
+    //    contours inside ONE filled item get connected by a fill wedge, so one-item emission is
+    //    wrong for open strokes; separate items stay correct.
+    // 3. ALL fragments OPEN with a real fill -- Figma fills open subpaths by implicit closing,
+    //    so emit them as one compound item of implicitly-closed contours (fill renders exactly;
+    //    a stroke would also trace the closing segment -- accepted, rare).
+    // MIXED open+closed still falls through to the PNG rasterization below -- no confirmed real
+    // case, and the wrong representation is worse than a correct raster.
     if (!usedNativeGeometry && allFragments.length > 1) {
       var multiParsed = [];
       var multiOk = true;
       for (var vpI = 0; vpI < allFragments.length; vpI++) {
-        var parsedSub = parseSimpleSvgPath(allFragments[vpI]);
+        var parsedSub = parseSimpleSvgPath(allFragments[vpI].d);
         if (!parsedSub) { multiOk = false; break; }
         multiParsed.push(parsedSub);
       }
-      // SAFETY GUARD, added after a real diagnostic capture showed this branch also matching
-      // outlined-stroke results (e.g. "Vector 3_stroke", from this session's own new Outline
-      // Strokes feature): outlineStroke() turns a stroke into a FILLED band, which for anything
-      // but a dead-straight line is a compound shape -- an outer boundary plus an inner boundary
-      // describing the hollow middle, both CLOSED. Splitting that into independent filled items
-      // (this branch's whole point) would render each boundary as its OWN solid filled shape --
-      // the hole disappears and it looks like a solid blob instead of a proper stroke band. Only
-      // safe when there's no real fill AND every fragment is open (genuinely disconnected open
-      // lines, like the original "Vector 4" branching-diagram case this was built for) -- anything
-      // else falls through to the PNG rasterization below, which renders it correctly.
       if (multiOk && multiParsed.length > 0) {
         var hasRealFillForMulti = Array.isArray(element.fills) && element.fills.some(function(f) {
           return f && (f.opacity == null || f.opacity > 0);
         });
-        var anyClosedFragment = multiParsed.some(function(ps) { return ps.closed; });
-        if (!hasRealFillForMulti && !anyClosedFragment) {
-          var multiSubpaths = multiParsed.map(function(ps) {
-            var t = transformPathPoints(ps.points, node.absoluteTransform).map(function(p) {
-              return {
-                ax: (p.ax - pageOrigin.x) * pgScale, ay: (p.ay - pageOrigin.y) * pgScale,
-                lx: (p.lx - pageOrigin.x) * pgScale, ly: (p.ly - pageOrigin.y) * pgScale,
-                rx: (p.rx - pageOrigin.x) * pgScale, ry: (p.ry - pageOrigin.y) * pgScale
-              };
-            });
-            return { points: t, closed: ps.closed };
+        var closedCount = multiParsed.filter(function(ps) { return ps.closed; }).length;
+        var allClosed = closedCount === multiParsed.length;
+        var anyClosed = closedCount > 0;
+        var waToPageSpace = function(ps, forceClosed) {
+          var t = transformPathPoints(ps.points, node.absoluteTransform).map(function(p) {
+            return {
+              ax: (p.ax - pageOrigin.x) * pgScale, ay: (p.ay - pageOrigin.y) * pgScale,
+              lx: (p.lx - pageOrigin.x) * pgScale, ly: (p.ly - pageOrigin.y) * pgScale,
+              rx: (p.rx - pageOrigin.x) * pgScale, ry: (p.ry - pageOrigin.y) * pgScale
+            };
           });
+          return { points: t, closed: forceClosed ? true : ps.closed };
+        };
+        if (allClosed || (hasRealFillForMulti && !anyClosed)) {
+          // Cases 1 and 3: one compound item. Open fragments only participate when a fill is
+          // present (implicit close, matching Figma's own rendering of open filled subpaths).
+          //
+          // WINDING POLICY (2026-09-03, revised same day after a real font exposed the flaw in
+          // the first attempt -- read this before touching waNormalizeCompoundWinding):
+          // Affinity fills compounds with the NONZERO rule (live-verified). Figma renders each
+          // vectorPaths entry correctly with its OWN stated windingRule. Therefore:
+          // - NONZERO source (every real flattened-text export tested): the contour directions
+          //   AS GIVEN already render correctly under nonzero -- PRESERVE THEM VERBATIM. The
+          //   first implementation depth-normalized everything and that visibly broke real
+          //   fonts: many geometric fonts build glyphs from OVERLAPPING primitives (an "H" is
+          //   left stem + right stem + crossbar, all wound the SAME direction so nonzero fills
+          //   their union -- verified by inspecting the live imported compound: 46 contours,
+          //   H's crossbar a 12.5x2.5pt contour between the two stems). Depth-normalization
+          //   saw the crossbar's anchor INSIDE a stem, assumed "hole", and flipped it -- the
+          //   crossbar then SUBTRACTED instead of added, leaving thin slivers across E/A/B/R/G/H.
+          //   Containment alone cannot distinguish "hole nested inside a glyph" from "primitive
+          //   overlapping its sibling" -- only the source's own winding rule can.
+          // - EVENODD source: direction-blind even-odd nesting must be converted, because nonzero
+          //   is direction-sensitive; depth parity is the conversion (correct for properly nested
+          //   counters, which is what even-odd glyph sources contain).
+          var anyEvenOddFragment = allFragments.some(function(f) { return f && f.rule === "EVENODD"; });
+          var rawCompoundContours = multiParsed.map(function(ps) { return waToPageSpace(ps, hasRealFillForMulti); });
+          var compoundContours = anyEvenOddFragment ? waNormalizeCompoundWinding(rawCompoundContours) : rawCompoundContours;
+          element.type = "vectorpath";
+          // New third vectorGeometry shape alongside points/closed (single subpath) and
+          // multiSubpaths (separate open items) -- ui.html's walkElementToItem/buildVectorPathItem
+          // emit ONE item with one <GeometryPathType> per contour. Arrowhead caps are not
+          // attempted on a compound (no single start/end pair).
+          element.vectorGeometry = { compound: compoundContours };
+          usedNativeGeometry = true;
+        } else if (!hasRealFillForMulti && !anyClosed) {
+          // Case 2: the original branching-lines emission, byte-for-byte unchanged.
+          var multiSubpaths = multiParsed.map(function(ps) { return waToPageSpace(ps, false); });
           element.type = "vectorpath";
           // Deliberately separate from the single-subpath `vectorGeometry.points/closed` shape
           // (kept 100% unchanged above) rather than unifying the two -- ui.html's walkElementToItem
@@ -1906,6 +2042,9 @@ async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
           element.vectorGeometry = { multiSubpaths: multiSubpaths };
           usedNativeGeometry = true;
         }
+        // Mixed open+closed (with or without fill): deliberately NOT handled -- falls through to
+        // the raster below, which renders it correctly. Recorded in rasterFallbackDebug so a
+        // future real case is diagnosable from the export itself.
       }
     }
     if (!usedNativeGeometry) {
@@ -1918,7 +2057,7 @@ async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
           name: node.name, type: node.type,
           vectorPathsCount: "vectorPaths.length=" + (Array.isArray(node.vectorPaths) ? node.vectorPaths.length : "n/a") +
             ", real subpath fragments=" + allFragments.length,
-          paths: allFragments.map(function(f) { return String(f).slice(0, 300); })
+          paths: allFragments.map(function(f) { return String(f && f.d ? f.d : f).slice(0, 300); })
         });
       } catch (eDebugCollect) {}
       try {
@@ -2560,20 +2699,21 @@ figma.ui.onmessage = async function(msg) {
           // frame. Illustrator/JSX mode (the `else` branch) is completely untouched.
           if (msg.exportTarget === "affinity") {
             var elementTree = null;
-            // Outline Strokes (2026-08-28): explicitly requested for Affinity too, for the "just
-            // want it as-is, no editing needed" case -- walkFrameElement normally reads the REAL
-            // selected node directly (no clone, unlike processNode above), so outlining must run
-            // on a disposable clone first, exactly like the Illustrator path already does with its
-            // own tempPage, or this would permanently destroy the user's real strokes.
+            // Outline Strokes (2026-08-28) and Outline Text (re-enabled 2026-09-03): explicitly
+            // requested for Affinity too, for the "just want it as-is, no editing needed" case --
+            // walkFrameElement normally reads the REAL selected node directly (no clone, unlike
+            // processNode above), so outlining must run on a disposable clone first, exactly like
+            // the Illustrator path already does with its own tempPage, or this would permanently
+            // destroy the user's real strokes/text.
             var walkTarget = node;
             var outlineClone = null;
-            if (msg.outlineStrokes) {
+            if (msg.outlineStrokes || msg.outlineText) {
               try {
                 outlineClone = node.clone();
                 tempPage.appendChild(outlineClone);
                 outlineClone.x = node.x;
                 outlineClone.y = node.y;
-                outlineNodeTreeForAffinity(outlineClone, { outlineStrokes: true });
+                outlineNodeTreeForAffinity(outlineClone, { outlineStrokes: !!msg.outlineStrokes, outlineText: !!msg.outlineText });
                 walkTarget = outlineClone;
               } catch (eOutlineClone) {
                 walkTarget = node; // Never let outlining failure block the export -- fall back to the real node.

@@ -1,6 +1,6 @@
 # Project Handoff & Technical Status
 
-## 🔄 Session Handoff — 2026-08-29
+## 🔄 Session Handoff — 2026-09-03
 
 **Start here if you're picking this project up fresh.** The section below this one
 ("Project Handoff & Technical Status") is a **historical** investigation record for one specific
@@ -22,10 +22,10 @@ is just the "what happened last, what's still open" pointer.
 
 ### Most recent commits (newest first)
 ```
+9811609 docs: cleanup housekeeping — track v2.10.0 backup + Affinity icon, tidy gitignore
+34a1fda Illustrator: fix outlined-text swatch binding + clip-rect white box
+240ee24 Add missing docs and session handoff to git
 6b7c9da Update docs: v3.1.0 rebrand changelog + manifest icon limitation
-63a4bbc Rebrand to Figma to Illustrator / Affinity, v3.1.0; trim Affinity readme
-6e72d85 Affinity: export Figma LINE nodes as real geometry, not PNGs
-b7e7e00 Affinity: real editable shadows, fix Outline Strokes corrupting artwork
 ```
 
 ### Open / unverified — needs a real Illustrator or Affinity round-trip
@@ -38,6 +38,16 @@ b7e7e00 Affinity: real editable shadows, fix Outline Strokes corrupting artwork
 2. **Font-substitution wrap-point divergence (Affinity path)** — IDML references fonts by name only,
    so Affinity's installed cut of e.g. "Inter" can measure subtly differently than Figma's, causing
    rare wrap differences. Documented as a known limitation in CONTEXT.md, not yet solved.
+3. ~~**Compound shapes rasterize to PNG in the Affinity path.**~~ **RESOLVED (2026-09-03).** Outlined
+   text glyphs / outlineStroke() bands / boolean results were baked to 4× PNG because Affinity's IDML
+   importer was thought unable to represent a shape with a real hole. Disproven live via the new
+   Affinity MCP (the earlier test used invalid IDML) — compound `<GeometryPathType>` contours with
+   opposite-wound holes render correctly, and the path now emits them as real editable vectors. A
+   same-day winding bug (depth-normalizer flipping overlapping same-direction glyph primitives into
+   subtracting holes, causing thin slivers across E/A/B/R/G/H in a real geometric font) was found and
+   fixed: NONZERO sources keep winding verbatim. Verified on the real deck in your open Affinity doc.
+   See CHANGELOG `[Unreleased]`, CONTEXT.md. **Outline Text and Outline Strokes re-enabled on the
+   Affinity tab.**
 
 ### Implemented, then reverted (won't re-attempt without reading the note)
 - **Live editable Illustrator effects** — prototyped via `PageItem.applyEffect()` (Drop Shadow, Inner

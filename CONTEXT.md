@@ -70,6 +70,7 @@ differently than Figma's).
 - [x] **Outlined Text swatch binding (Illustrator)**: with **Outline Text** on, flattened glyph paths imported with correct color but unbound to named swatches. Four stacked root causes (all verified live via the Illustrator MCP) — full writeup in `docs/outlined_text_swatch_fix.md`: the `__SWATCH_` tag never reached the text glyph in the SVG (`applyAllTags` keyed on the original name, not the `TID_` clone id); Illustrator mangles `__SWATCH_` into spaces; `CompoundPathItem.fillColor` reads `null` on import so the glyph was skipped from the swatch pass; a nameless glyph could inherit a frame-level tag. See CHANGELOG `[Unreleased]`.
 - [x] **White box behind the AEES star logo**: Figma emits the clip-rect fill (`<clipPath><rect fill="white">`), which Illustrator honours as a rendered fill. Stripped at the source with `stripClipPathFills()` — CHANGELOG `[Unreleased]`.
 - [x] **Live editable Illustrator effects — prototyped then reverted**: the Illustrator path keeps **rasterizing all effects** (bake to Figma's render). A live-editable-effects prototype via `PageItem.applyEffect()` (Drop Shadow, Inner Shadow→Inner Glow, Gaussian Blur, Noise) was built and tested but reverted because Illustrator's engine can't match Figma (no spread, no true inner-shadow offset, different multi-shadow blending, and a ~2× blur-width difference). This mirrors the Affinity path's "bake the impossible" policy — CHANGELOG `[Unreleased]`.
+- [x] **Compound shapes → real vectors (Affinity path)**: closed multi-subpath vectors (outlined text glyphs, `outlineStroke()` bands, boolean results) were rasterized to 4× PNG because "IDML can't represent holes" — disproven live via the Affinity MCP (the earlier test used invalid IDML). Now emitted as one compound item with depth-normalized winding (`waNormalizeCompoundWinding`, code.js + `renderShape` compound support, ui.html); **Outline Text and Outline Strokes re-enabled on the Affinity tab**. Verified end-to-end: plugin writer bytes → `.idml` → Affinity → clean donut hole. See CHANGELOG `[Unreleased]`.
 
 ## Technical Constraints & Lessons
 - **Illustrator Canvas Limit:** Reached at ~227 inches. Solved by grid-based positioning and automatic multi-part chunking when a grid would exceed a 14,000pt safe-canvas boundary (see `CHANGELOG.md` v2.9.0).
@@ -92,7 +93,31 @@ differently than Figma's).
 - **A Figma `LineNode` does not expose `vectorPaths`** — that property is `VectorNode`-only. A LINE's
   geometry is fully determined without it: `height` is always 0 and the segment runs local `(0,0)` to
   `(width,0)`, with angle carried in `absoluteTransform`. Never fall back to `strokeGeometry` for this
-  — that's the outlined stroke (a filled compound band with a hole), unrepresentable in IDML.
+  — that's the outlined stroke (a filled compound band); the synthesized centerline is still the
+  better representation even though compound bands ARE now representable in IDML (below), because a
+  centerline keeps a real editable stroke weight and arrowhead caps.
+- **(Affinity/IDML) Compound shapes with holes ARE representable — multiple `<GeometryPathType>`
+  contours under ONE `<PathGeometry>`, hole contours wound opposite (nonzero winding).** The
+  2026-08-28 "Affinity's importer can't represent a real hole" verdict came from testing multiple
+  `<PathPointArray>` under ONE `<GeometryPathType>` — invalid IDML that Affinity concatenates into
+  one self-intersecting path. Disproven live (Affinity 3.2.3, via the Affinity MCP + render_spread):
+  reversed-winding donut, "B"-style double counter, and a 3-level bullseye all render correctly;
+  two OPEN contours in one item get connected by a fill wedge (so open subpaths stay separate
+  items). This is why Outline Text and Outline Strokes were re-enabled on the Affinity tab, and why
+  closed multi-subpath vectors now emit as compound items (code.js + `renderShape` compound
+  support, ui.html) instead of rasterizing to PNG.
+- **(Affinity/IDML) NONZERO sources must keep their contour winding VERBATIM — never depth-normalize
+  them.** Affinity fills compounds with nonzero (live-proven), and Figma renders each vectorPaths
+  entry correctly with its own stated rule — so a NONZERO source's directions are already correct
+  as given. The first compound implementation depth-normalized everything and a real geometric
+  font broke: many fonts build glyphs from OVERLAPPING same-direction primitives ("H" = stem +
+  stem + crossbar), the normalizer saw the crossbar's anchor inside a stem, assumed hole, flipped
+  it, and the crossbar subtracted — thin slivers across E/A/B/R/G/H. Verified live twice: the
+  imported compound's contour dump (46 contours, H's crossbar a 12.5×2.5pt band between the stems)
+  and a probe IDML (flipped-crossbar H → slivers; verbatim H → solid). Containment alone cannot
+  distinguish a nested counter from an overlapping sibling — only the source's `windingRule` can.
+  Depth-based conversion (`waNormalizeCompoundWinding`) is reserved for EVENODD sources, whose
+  direction-blind nesting must be converted for direction-sensitive nonzero.
 - **Figma's plugin manifest has no `"icon"` field for regular (non-widget) plugins.** Adding one
   throws `Manifest has unexpected extra property: icon` at load time. The icon shown in Figma's
   Plugins & widgets search/listing panel for a local/dev plugin is an auto-generated placeholder tied

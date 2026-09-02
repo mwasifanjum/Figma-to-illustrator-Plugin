@@ -17,6 +17,61 @@ fixed at the `.idml` file itself — a fully editable, multi-page Layout documen
 swatches and character styles intact; the plugin's job ends there (see `### Removed` below for why a
 floating-artboards companion script was tried and then dropped).
 
+### Fixed — Compound shapes now export as real vectors (Affinity path); Outline Text & Outline Strokes re-enabled for Affinity
+
+The Affinity/IDML path rasterized every closed multi-subpath vector to a 4× PNG — which is what
+outlined text glyphs, `outlineStroke()` results (filled bands), and boolean-operation results all
+are. The long-standing verdict "Affinity's IDML importer can't represent a shape with a real hole"
+was **wrong**, and the new Affinity MCP connection proved it live (Affinity 3.2.3):
+
+- The earlier test (2026-08-28) put **multiple `<PathPointArray>` under ONE `<GeometryPathType>`** —
+  structurally invalid IDML, which Affinity concatenates into one self-intersecting path (hence the
+  "connecting line between subpaths" and distorted counters). That invalid form was never valid IDML.
+- The **correct** compound representation — **multiple `<GeometryPathType>` contours under one
+  `<PathGeometry>`, hole contours wound opposite** — renders perfectly. Verified live with a
+  hand-built probe IDML loaded and rendered through Affinity's own MCP connector: a donut with the
+  hole reversed → clean hole; same winding → solid blob (confirming Affinity fills with the
+  **nonzero** winding rule); "B"-style double counter → both holes punched; 3-level nesting
+  (ring + island) → correct bullseye; two OPEN contours in one item → connected by a fill wedge
+  (so open subpaths must stay separate items, which is what the branching-lines emission already does).
+
+Implementation:
+
+- **`code.js`** — compound emission in `walkFrameElement`'s multi-subpath branch (new
+  `vectorGeometry.compound` shape), plus `waNormalizeCompoundWinding()` (+ `waSignedAreaOfPoints`,
+  `waPointInsideContour`, `waReverseContour`) for EVEN-ODD sources only. **Winding policy (revised
+  the same day after a real font exposed the first attempt's flaw): NONZERO sources — every real
+  flattened-text export tested — keep their contour directions VERBATIM**, because Figma renders
+  them correctly with their own stated nonzero rule and Affinity fills with nonzero (live-verified),
+  so what Figma shows is what Affinity must produce. The first implementation depth-normalized
+  everything, and a real geometric font (glyphs built from OVERLAPPING primitives — an "H" is
+  stem + stem + crossbar, all wound the same direction so nonzero fills their union) rendered with
+  thin slivers: the normalizer saw the crossbar's anchor INSIDE a stem, assumed "hole", flipped it,
+  and the crossbar subtracted instead of added. Confirmed by inspecting the live imported compound
+  via the Affinity MCP (46 contours; H's crossbar a 12.5×2.5pt contour between the two stems) and
+  reproduced with a hand-built probe IDML: flipped-crossbar H → slivers; verbatim H → solid.
+  Containment alone cannot distinguish a nested counter from an overlapping sibling — only the
+  source's own winding rule can. EVEN-ODD sources (direction-blind) still need the depth-parity
+  conversion, since nonzero is direction-sensitive.
+- **`ui.html`** — `renderShape` emits one `<GeometryPathType>` per contour for compound items
+  (single-contour output byte-identical to before); `buildVectorPathItem`/`walkElementsToItems`
+  route `compound` geometry (union-bbox cull only under clip rects — per-contour polygon clipping
+  would change hole topology); arrowheads skipped on compounds (no single start/end pair).
+- **Outline Text and Outline Strokes re-enabled on the Affinity tab.** Both checkboxes had been
+  hidden (and the config forced false) because the old emission turned outlined bands into solid
+  blobs — the same root cause, now fixed rather than gated around. Outline Text uses
+  `figma.flatten()` on a disposable clone (restored in `outlineNodeTreeForAffinity`, which now takes
+  both options). The Affinity-tab "Good to know" note no longer claims compound paths rasterize.
+- The "Deliberately NOT using strokeGeometry for LINE nodes" rationale was updated: a baked band
+  *could* now be emitted, but the synthesized centerline is still better — real editable stroke
+  weight and arrowhead caps instead of a plain filled shape.
+
+Verification: 7 standalone unit tests on the winding normalizer (donut both windings, "B",
+bullseye, disjoint contours, degenerate zero-area contour, handle-swapping on reversal) — all pass;
+`renderShape`'s compound output diffed structurally identical to the live-verified probe; the
+plugin's own writer bytes → `.idml` → Affinity → rendered a clean donut hole end-to-end; and the
+sliver bug itself reproduced and fixed live (flipped-crossbar H → slivers, verbatim H → solid).
+
 ### Fixed — Outlined Text swatch binding (Illustrator), 4 stacked root causes + a white-box regression
 
 Working with **Outline Text** on, the flattened glyph paths imported in Illustrator with the correct

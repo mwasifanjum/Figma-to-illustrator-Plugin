@@ -367,17 +367,16 @@
     </div>
     <div class="input-group">
       <div class="input-label">&nbsp;</div>
-      <!-- Outline Text is ILLUSTRATOR-ONLY, and hidden on the Affinity tab (setExportTarget).
-           On the Illustrator side it's a real, native capability: Figma's own SVG exporter has an
-           svgOutlineText flag, so glyphs come out as true vector outlines with correct counters.
-           On the Affinity side it was tested live and does NOT work -- Affinity's IDML importer
-           can't represent a compound shape with a real hole (multiple point-arrays get merged into
-           one self-intersecting shape rather than kept as independent contours), so every letter
-           with a counter ("o", "a", "e", ...) rendered with a visible distortion artifact. Hiding
-           it there rather than removing it outright keeps the working Illustrator feature intact
-           while never offering the broken one. Outline Strokes stays visible for BOTH targets
-           (Illustrator via config.outlineStrokes in processNode, Affinity via
-           outlineNodeTreeForAffinity on a disposable clone, code.js). -->
+      <!-- Outline Text (2026-09-03): visible for BOTH targets now. Previously hidden on the
+           Affinity tab because Affinity's IDML importer rendered countered letters (o, a, e, ...)
+           distorted -- but that test used invalid IDML (multiple <PathPointArray> under one
+           <GeometryPathType>, which Affinity concatenates into one self-intersecting shape). The
+           correct compound structure (multiple <GeometryPathType> under one <PathGeometry>,
+           counters wound opposite) was verified live in Affinity 3.2.3 before re-enabling: clean
+           donut, "B"-style double counter, and a 3-level bullseye all render with real holes. On
+           the Affinity side the conversion runs via figma.flatten() on a disposable clone
+           (outlineNodeTreeForAffinity, code.js); Outline Strokes stays visible for BOTH targets
+           the same way. -->
       <div class="checkbox-stack">
         <label class="checkbox-label" id="outlineStrokesLabel"><input type="checkbox" id="outlineStrokes" checked> Outline Strokes</label>
         <label class="checkbox-label" id="outlineTextLabel"><input type="checkbox" id="outlineText"> Outline Text</label>
@@ -541,7 +540,7 @@
         ["Keep the files together", "Extract the ZIP. Figma-Export.idml and the Links/ folder must stay side by side — if you move the .idml on its own, every image shows as a missing-link placeholder."],
         ["Open it in Affinity", "File &gt; Open &gt; Figma-Export.idml. No scripts, no Place step, nothing else to run."],
         ["Done!", "You get a real multi-page Layout document — one page per frame — with editable text, named colour swatches, named character styles, linked images, and Drop/Inner shadows as live, editable effects."],
-        ["Good to know", "Layer blur, Background blur, Noise, Texture and Glass have no Affinity equivalent, so those layers arrive as images with the effect baked in — they look right, but aren't editable art. A compound (multi-subpath) vector path does the same. Check Affinity_Debug_RasterFallbacks.txt in the ZIP to see exactly which layers those were."]
+        ["Good to know", "Layer blur, Background blur, Noise, Texture and Glass have no Affinity equivalent, so those layers arrive as images with the effect baked in — they look right, but aren't editable art. Compound shapes (outlined text, outlined strokes) stay real editable vectors now. Check Affinity_Debug_RasterFallbacks.txt in the ZIP to see exactly which layers those were."]
       ]
     }
   };
@@ -707,20 +706,15 @@
     // IDML page per frame regardless of grid position), so it's dead UI there. Hidden rather than
     // removed since it's still real and used for Illustrator.
     document.getElementById("gridConfigGroup").style.display = (target === "affinity") ? "none" : "";
-    // Outline Strokes is now ILLUSTRATOR-ONLY too, for the same underlying reason Outline Text is.
-    // Isolated by the user against two otherwise-identical exports of the same deck: with it ON the
-    // page kept 91 vector paths and 35 real rasters; with it OFF, 117 vector paths and 31 blank
-    // (harmless) rasters -- and only the OFF version renders the artwork correctly. outlineStroke()
-    // turns a stroke-only shape into a FILLED COMPOUND band (an outer contour plus an inner one),
-    // and Affinity's IDML importer cannot represent a shape with a real hole -- the same limitation
-    // already proven when Outline Text was removed. So the outlined result degrades, paths are lost,
-    // and the masked-group flattens start baking content that then double-draws against whatever
-    // vector art survived. It also buys nothing here: IDML carries real strokes natively
-    // (StrokeColor/StrokeWeight/StrokeAlignment, all verified working), so an Affinity export is
-    // already "as delivered" without outlining. Left fully available for Illustrator, where the
-    // SVG round-trip genuinely benefits from it.
-    var outlineStrokesLabel = document.getElementById("outlineStrokesLabel");
-    if (outlineStrokesLabel) outlineStrokesLabel.style.display = (target === "affinity") ? "none" : "";
+    // Outline Strokes was hidden for Affinity (2026-08-28) for the same root reason as Outline
+    // Text: outlineStroke() produces a FILLED COMPOUND band (outer contour + inner contour), and
+    // the then-current IDML emission rendered those as blobs -- real artwork degraded and paths
+    // were lost. That emission bug is now fixed properly (compound <GeometryPathType> contours
+    // with opposite-wound holes, verified live in Affinity 3.2.3 -- see code.js's
+    // waNormalizeCompoundWinding), so Outline Text and Outline Strokes are BOTH visible for both
+    // targets again. An Affinity export still carries native strokes by default
+    // (StrokeColor/StrokeWeight/StrokeAlignment, all verified working) -- these checkboxes are
+    // for the "flatten to static vectors, no editing needed" case.
     renderHowTo(target);
     renderLegend(target);
     const ta = TARGET_ACCENTS[target] || TARGET_ACCENTS.illustrator;
@@ -742,13 +736,14 @@
     // (code.js's outlineNodeTreeForAffinity), for the "just want it as-is, no editing needed" case.
     // Left visible for both targets now.
     //
-    // Outline Text, by contrast, is Illustrator-ONLY and hidden here for Affinity: it's a genuine
-    // native capability on the SVG side (Figma's own exportAsync svgOutlineText flag produces true
-    // vector glyphs with correct counters), but Affinity's IDML importer cannot represent a shape
-    // with a real hole, so every countered letter came through visibly distorted. Hidden rather
-    // than removed, so the working Illustrator feature stays available.
-    var outlineTextLabel = document.getElementById("outlineTextLabel");
-    if (outlineTextLabel) outlineTextLabel.style.display = (target === "affinity") ? "none" : "";
+    // Outline Text re-enabled for Affinity too (2026-09-03): it used to be hidden here because
+    // Affinity's IDML importer seemingly couldn't represent a shape with a real hole and every
+    // countered letter came through distorted. That test used invalid IDML (multiple
+    // <PathPointArray> under one <GeometryPathType>); the correct multi-<GeometryPathType>
+    // structure with opposite-wound counters was verified live in Affinity 3.2.3 (clean donut,
+    // "B" double counter, 3-level bullseye), so flatten()-to-vectors now exports correctly --
+    // see code.js's waNormalizeCompoundWinding. Visible for both targets now; nothing to toggle
+    // per target here any more.
   }
   document.getElementById("targetIllustratorBtn").onclick = () => setExportTarget("illustrator");
   document.getElementById("targetAffinityBtn").onclick = () => setExportTarget("affinity");
@@ -1143,14 +1138,17 @@
       { ax: cx - radX, ay: cy, lx: cx - radX, ly: cy + oy, rx: cx - radX, ry: cy - oy }
     ];
   }
-  function idmlPathPointsXml(points, pathOpen) {
+  function idmlGeometryPathXml(points, pathOpen) {
     var pts = points.map(function(p) {
       return '          <PathPointType Anchor="' + idmlRound2(p.ax) + ' ' + idmlRound2(p.ay) +
         '" LeftDirection="' + idmlRound2(p.lx) + ' ' + idmlRound2(p.ly) +
         '" RightDirection="' + idmlRound2(p.rx) + ' ' + idmlRound2(p.ry) + '" />';
     }).join('\n');
-    return '        <PathGeometry>\n          <GeometryPathType PathOpen="' + (pathOpen ? 'true' : 'false') + '">\n            <PathPointArray>\n' +
-      pts + '\n            </PathPointArray>\n          </GeometryPathType>\n        </PathGeometry>';
+    return '          <GeometryPathType PathOpen="' + (pathOpen ? 'true' : 'false') + '">\n            <PathPointArray>\n' +
+      pts + '\n            </PathPointArray>\n          </GeometryPathType>';
+  }
+  function idmlPathPointsXml(points, pathOpen) {
+    return '        <PathGeometry>\n' + idmlGeometryPathXml(points, pathOpen) + '\n        </PathGeometry>';
   }
 
   // Real per-item opacity, threaded from svgFrameToJSON's opacity/fill-opacity capture (see that
@@ -1272,6 +1270,20 @@
     // silently produces NO arrowhead at all on import, confirming it's an Affinity-internal-only
     // style with no IDML equivalent.
     function renderShape(s) {
+      // Compound shapes (2026-09-03): a closed multi-contour vector (outlined glyph with counters,
+      // outlined stroke band, boolean result) is ONE item whose <PathGeometry> carries MULTIPLE
+      // <GeometryPathType> contours, hole contours wound opposite by code.js's
+      // waNormalizeCompoundWinding. Verified live in Affinity 3.2.3: clean donut, "B"-style double
+      // counter, and a 3-level bullseye all render correctly under Affinity's nonzero fill rule.
+      // The single-contour PathGeometry layout is byte-identical to the previous output.
+      var pathXml;
+      if (s.compound && s.compound.length > 0) {
+        pathXml = '        <PathGeometry>\n' + s.compound.map(function(c) {
+          return idmlGeometryPathXml(c.points, !!c.pathOpen);
+        }).join('\n') + '\n        </PathGeometry>';
+      } else {
+        pathXml = idmlPathPointsXml(s.points, s.pathOpen);
+      }
       return '    <Rectangle Self="' + idmlEscapeXml(s.self) + '"' + idmlAttrs({
         ItemLayer: layerSelf, Visible: true, AppliedObjectStyle: 'ObjectStyle/$ID/[None]',
         FillColor: s.fillColorRef, StrokeColor: s.strokeColorRef || 'Swatch/None',
@@ -1289,7 +1301,7 @@
              idmlRound2(-s.rot.sin) + ' ' + idmlRound2(s.rot.cos) + ' ' +
              idmlRound2(s.x) + ' ' + idmlRound2(s.y))
           : ('1 0 0 1 ' + idmlRound2(s.x) + ' ' + idmlRound2(s.y))
-      }) + '>\n      <Properties>\n' + idmlPathPointsXml(s.points, s.pathOpen) + '\n      </Properties>' +
+      }) + '>\n      <Properties>\n' + pathXml + '\n      </Properties>' +
         idmlTransparencySettingXml(s.opacity, s.blendMode, s.effects) + '\n    </Rectangle>';
     }
     // uncroppedWidthPt/HeightPt + cropOffsetXPt/YPt: real crop for a raster placement straddling
@@ -1965,11 +1977,35 @@
     function idmlArrowHeadFor(strokeCap) { return IDML_ARROWHEAD_MAP[strokeCap] || undefined; }
     async function buildVectorPathItem(el) {
       var vg = el.vectorGeometry;
-      if (!vg || !vg.points || vg.points.length < 2) return null;
+      if (!vg) return null;
+      var isCompound = Array.isArray(vg.compound) && vg.compound.length > 0;
+      if (!isCompound && (!vg.points || vg.points.length < 2)) return null;
       var fc = firstVisibleFillColor(el.fills);
       var sc = firstVisibleStrokeColor(el.strokes);
       if (!fc && !sc) return null;
       var opacity = (el.opacity == null ? 1 : el.opacity) * (fc ? fc.opacity : sc.opacity);
+      // Compound contours (closed multi-contour vectors: outlined glyphs, outlined strokes,
+      // booleans): ONE item, one <GeometryPathType> per contour, winding already normalized by
+      // code.js's waNormalizeCompoundWinding. Arrowheads are not attempted here -- a compound has
+      // no single start/end pair to decorate. Contours with too few points to be a real path are
+      // dropped rather than emitted as degenerate two-point closed loops.
+      if (isCompound) {
+        var contours = vg.compound.filter(function(c) {
+          return c && Array.isArray(c.points) && c.points.length >= 2;
+        });
+        if (contours.length === 0) return null;
+        return { kind: 'shape', data: {
+          self: nextSelf('vec'), x: 0, y: 0,
+          fillColorRef: fc ? registerColor({ r: fc.r, g: fc.g, b: fc.b }, fc.styleName) : undefined,
+          strokeColorRef: sc ? registerColor({ r: sc.r, g: sc.g, b: sc.b }, sc.styleName) : undefined,
+          strokeWeightPt: sc ? sc.weight : undefined,
+          strokeAlignment: sc ? idmlStrokeAlignFor(el.strokeAlign) : undefined,
+          compound: contours.map(function(c) {
+            return { points: c.points, pathOpen: !c.closed };
+          }),
+          opacity: opacity, blendMode: el.blendMode
+        } };
+      }
       // Arrowheads only make sense on an open path's two real endpoints -- a closed shape has no
       // "line end" to decorate.
       var leftLineEnd, rightLineEnd;
@@ -2517,13 +2553,28 @@
 
       if (el.type === 'vectorpath') {
         var vg = elC.vectorGeometry;
+        // Compound closed contours (code.js's third vectorGeometry shape): outlined glyphs,
+        // outlineStroke() bands, boolean results -- ONE item with one <GeometryPathType> per
+        // contour, counters wound opposite (verified live in Affinity 3.2.3; see renderShape's
+        // comment). Under a clip rect, only the cheap union-bbox cull applies -- per-contour
+        // polygon clipping would change hole topology, so a partially-visible compound passes
+        // through unclipped (same documented scope limitation as curved open paths below).
+        if (vg && Array.isArray(vg.compound) && vg.compound.length > 0) {
+          var allPts = [];
+          for (var cpI = 0; cpI < vg.compound.length; cpI++) {
+            if (vg.compound[cpI] && Array.isArray(vg.compound[cpI].points)) allPts = allPts.concat(vg.compound[cpI].points);
+          }
+          if (allPts.length < 2) return [];
+          if (clipRect && idmlRectFullyOutside(idmlVectorPathBBox(allPts), clipRect)) return [];
+          var cpItem = await buildVectorPathItem(elC);
+          return cpItem ? [cpItem] : [];
+        }
         // Branching vector topology (code.js's own comment on this field explains the real case:
         // two line segments sharing an endpoint, grouped as one Figma vector layer -- a genuine
-        // second SVG "M", not the multi-subpath-compound-path case this was first assumed to be).
-        // One real vector-path item per subpath, same fill/stroke/style -- confirmed via a live
-        // Affinity round-trip that IDML's multiple-PathPointArray mechanism does NOT keep
-        // disconnected subpaths independent (it draws a real connecting line between them), so
-        // multiple separate items is the correct fix, not a single compound one.
+        // second SVG "M"). One real vector-path item per subpath, same fill/stroke/style --
+        // separate items remain correct for OPEN subpaths (live Affinity round-trip: multiple
+        // OPEN contours inside ONE filled item get connected by a fill wedge). Filled CLOSED
+        // multi-contour shapes now take the compound branch above instead.
         if (vg && Array.isArray(vg.multiSubpaths) && vg.multiSubpaths.length > 0) {
           var multiItems = [];
           for (var msI = 0; msI < vg.multiSubpaths.length; msI++) {
@@ -3414,14 +3465,14 @@
         gapSpacing: parseFloat(document.getElementById("gapSpacing").value) || 72,
         imageDpi: parseInt(document.getElementById("imageDpi").value) || 300,
         colorMode: document.getElementById("colorMode").value,
-        // Both Outline options are Illustrator-only (their checkboxes are hidden for Affinity, see
-        // setExportTarget) and are forced false for Affinity regardless of the boxes' retained
-        // state, so switching tabs with either left ticked can't quietly send it to the target that
-        // renders it wrong. Outline Strokes in particular corrupted real artwork there -- it is
-        // checked ON by default, so this guard is what actually keeps a default Affinity export
-        // correct, not just the hidden checkbox.
-        outlineStrokes: exportTarget !== "affinity" && document.getElementById("outlineStrokes").checked,
-        outlineText: exportTarget !== "affinity" && document.getElementById("outlineText").checked,
+        // Both Outline options now apply to BOTH targets (2026-09-03): the Affinity path converts
+        // strokes/text to static vector geometry on a disposable clone and emits compound
+        // <GeometryPathType> contours with opposite-wound holes -- verified live in Affinity 3.2.3
+        // (see code.js's waNormalizeCompoundWinding). They were previously forced false for
+        // Affinity because the old emission rendered filled compound bands as solid blobs;
+        // that root cause is fixed, not gated around any more.
+        outlineStrokes: document.getElementById("outlineStrokes").checked,
+        outlineText: document.getElementById("outlineText").checked,
         stripHidden: document.getElementById("stripHidden").checked
       } 
     }, "*");
