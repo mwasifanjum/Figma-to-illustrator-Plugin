@@ -1016,8 +1016,23 @@
     var families = order.map(function(family) {
       var fontEls = byFamily[family].map(function(f) {
         var selfId = 'Font/' + family + '\t' + f.style;
+        // PostScriptName is a REAL font-file property, not a concatenation. Figma's plugin JS API
+        // exposes only fontName.family (with spaces)/fontName.style -- never the PostScript name --
+        // so this must be a heuristic. Verified live against Affinity 3.2.3 (read back via
+        // getGlyphAtts): Affinity's IDML importer resolves fonts by EXACT PostScriptName only. A
+        // wrong form silently falls back to the family's default instance (Bold -> Regular for a
+        // static-style family, Bold -> Black for a variable master), so a bad guess is a visible
+        // weight defect, not a graceful miss. Two conventions appear in the wild:
+        //   - spaces REMOVED (the dominant convention: "Reddit Sans Condensed" -> "RedditSansCondensed",
+        //     "Plus Jakarta Sans" -> "PlusJakartaSans", "Open Sans" -> "OpenSans") -- the DEFAULT;
+        //   - spaces HYPHENATED (rare: "Pramukh Rounded Variable" -> "Pramukh-Rounded-Variable").
+        // HYPHEN_PS_FAMILIES is the exception list; add a family here when a real export shows its
+        // PostScript name hyphenates instead. Unknown families default to spaces-removed.
+        var HYPHEN_PS_FAMILIES = { "Pramukh Rounded Variable": true };
+        var psPrefix = HYPHEN_PS_FAMILIES[family] ? family.replace(/ /g, '-') : family.replace(/ /g, '');
+        var postScriptName = psPrefix + '-' + f.style;
         return '    <Font Self="' + idmlEscapeXml(selfId) + '" FontFamily="' + idmlEscapeXml(family) +
-          '" Name="' + idmlEscapeXml(f.style) + '" PostScriptName="' + idmlEscapeXml(family + '-' + f.style) +
+          '" Name="' + idmlEscapeXml(f.style) + '" PostScriptName="' + idmlEscapeXml(postScriptName) +
           '" Status="Installed" FontStyleName="' + idmlEscapeXml(f.style) + '" />';
       }).join('\n');
       return '  <FontFamily Self="FontFamily/' + idmlEscapeXml(family) + '" Name="' + idmlEscapeXml(family) + '">\n' + fontEls + '\n  </FontFamily>';
@@ -1718,6 +1733,17 @@
     // point that survives unchanged keeps its real bezier handles.
     function idmlClipPolygonToRect(points, rect) {
       if (points.length < 2) return null;
+      // Rounded/pill clip (el.cornerRadius + clipsContent on the container, e.g. an INSTANCE/GROUP
+      // badge -- see idmlIntersectClipRect above for how rect.r gets here): reuse the same
+      // Sutherland-Hodgman algorithm against a flattened rounded-rect polygon instead of the 4
+      // fixed axis-aligned edges below. Real, confirmed bug this fixes: a rounded/capsule clip
+      // (e.g. clipsContent=true + a large cornerRadius on a component instance) was previously
+      // clipped to its plain bounding rect, so a child that exactly filled that bbox lost its
+      // rounding entirely -- confirmed on a real export ("EU flag" badge, cornerRadius ~144 on an
+      // 11pt-tall instance, i.e. a full stadium/pill shape, rendered as a sharp rectangle).
+      if (rect.r > 0.001) {
+        return idmlClipPolygonToConvexPoly(points, idmlRoundedRectClipPoints(rect));
+      }
       var left = rect.x, right = rect.x + rect.w, top = rect.y, bottom = rect.y + rect.h;
       function toPt(p) { return { x: p.ax, y: p.ay, src: p }; }
       function clipEdge(subject, inside, intersect) {
@@ -1831,12 +1857,81 @@
     }
     // Intersects two rects (either may be undefined -- undefined means "no clip active"). Used to
     // accumulate nested clip regions as walkElementToItem descends through nested clipped frames.
+    // `r` (uniform corner radius, optional) rides along on `b` -- a plain rect never carries one,
+    // so the common case is unaffected. Not a true composition of two independently-rounded clips
+    // (the intersection of two rounded rects isn't itself a single uniform-radius rounded rect in
+    // general) -- deliberately simplified to "the innermost radius wins", which is exact for the
+    // overwhelmingly common case of one rounded clip nested inside unrounded ancestors.
     function idmlIntersectClipRect(a, b) {
       if (!a) return b;
       if (!b) return a;
       var x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
       var x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
-      return { x: x1, y: y1, w: Math.max(0, x2 - x1), h: Math.max(0, y2 - y1) };
+      var r = (b.r != null) ? b.r : a.r;
+      return { x: x1, y: y1, w: Math.max(0, x2 - x1), h: Math.max(0, y2 - y1), r: r };
+    }
+    // Flattens a rounded rect's boundary into a closed, clockwise (y-down) straight-edge polygon
+    // for use as a Sutherland-Hodgman clip subject -- clipping against a true bezier arc isn't
+    // practical with this technique, so each 90-degree corner is approximated with straight
+    // segments instead. 10 segments/corner is smooth well past print resolution for the badge/
+    // pill/card sizes this is built for (a visibly faceted corner would need a multi-inch radius).
+    // rect.r <= 0 (or unset) degenerates to a plain 4-point rectangle -- same shape and winding
+    // order idmlRectPathPoints already uses, so it can substitute for it in the callers below.
+    function idmlRoundedRectClipPoints(rect) {
+      var r = Math.max(0, Math.min(rect.r || 0, rect.w / 2, rect.h / 2));
+      var x = rect.x, y = rect.y, w = rect.w, h = rect.h;
+      if (r <= 0.001) {
+        return [{ x: x, y: y }, { x: x + w, y: y }, { x: x + w, y: y + h }, { x: x, y: y + h }];
+      }
+      var pts = [];
+      var SEGS = 10;
+      function arc(cx, cy, startAngle, endAngle) {
+        for (var i = 0; i <= SEGS; i++) {
+          var t = startAngle + (endAngle - startAngle) * (i / SEGS);
+          pts.push({ x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) });
+        }
+      }
+      arc(x + w - r, y + r, -Math.PI / 2, 0);       // top-right corner
+      arc(x + w - r, y + h - r, 0, Math.PI / 2);     // bottom-right corner
+      arc(x + r, y + h - r, Math.PI / 2, Math.PI);   // bottom-left corner
+      arc(x + r, y + r, Math.PI, 3 * Math.PI / 2);   // top-left corner
+      return pts;
+    }
+    // General Sutherland-Hodgman clip of a CLOSED point list against any convex polygon wound
+    // clockwise in y-down space (both idmlRoundedRectClipPoints and the plain-rect corner order
+    // already used elsewhere in this file satisfy that). Generalizes idmlClipPolygonToRect's own
+    // fixed 4-edge version to an arbitrary edge count so a rounded-rect/pill/circle clip boundary
+    // can reuse the exact same clipping algorithm instead of a separate bespoke implementation.
+    function idmlClipPolygonToConvexPoly(points, poly) {
+      if (points.length < 2 || !poly || poly.length < 3) return null;
+      function toPt(p) { return { x: p.ax, y: p.ay, src: p }; }
+      function lerp(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, src: null }; }
+      var subject = points.map(toPt);
+      for (var e = 0; e < poly.length && subject.length; e++) {
+        var p1 = poly[e], p2 = poly[(e + 1) % poly.length];
+        var ex = p2.x - p1.x, ey = p2.y - p1.y;
+        var inside = function(pt) { return (ex * (pt.y - p1.y) - ey * (pt.x - p1.x)) >= 0; };
+        var intersect = function(a, b) {
+          var d1 = ex * (a.y - p1.y) - ey * (a.x - p1.x);
+          var d2 = ex * (b.y - p1.y) - ey * (b.x - p1.x);
+          var t = d1 / (d1 - d2);
+          return lerp(a, b, t);
+        };
+        var output = [];
+        for (var i = 0; i < subject.length; i++) {
+          var curr = subject[i], prev = subject[(i - 1 + subject.length) % subject.length];
+          var currIn = inside(curr), prevIn = inside(prev);
+          if (currIn) {
+            if (!prevIn) output.push(intersect(prev, curr));
+            output.push(curr);
+          } else if (prevIn) {
+            output.push(intersect(prev, curr));
+          }
+        }
+        subject = output;
+      }
+      if (subject.length < 2) return null;
+      return subject.map(function(p) { return p.src || { ax: p.x, ay: p.y, lx: p.x, ly: p.y, rx: p.x, ry: p.y }; });
     }
     function idmlVectorPathBBox(points) {
       var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -2541,7 +2636,15 @@
           var bg = await buildFillRectItem(bgEl);
           if (bg) sub.push(bg);
         }
-        var childClipRect = el.clipContent ? idmlIntersectClipRect(clipRect, el.bounds) : clipRect;
+        // el.cornerRadius rides along on el.bounds as .r so idmlIntersectClipRect/
+        // idmlClipPolygonToRect can clip children to the container's real rounded/pill shape
+        // instead of just its bounding box -- see idmlClipPolygonToRect's own comment for the bug
+        // this fixes. Only meaningful together with clipContent; a container that doesn't clip its
+        // content never reaches this line at all.
+        var clipBoundsWithRadius = (el.clipContent && typeof el.cornerRadius === 'number' && el.cornerRadius > 0)
+          ? Object.assign({}, el.bounds, { r: el.cornerRadius })
+          : el.bounds;
+        var childClipRect = el.clipContent ? idmlIntersectClipRect(clipRect, clipBoundsWithRadius) : clipRect;
         var kids = await walkElementsToItems(el.children || [], frameIdx, imgCounterRef, effOpacity, effBlendMode, childClipRect);
         sub = sub.concat(kids);
         if (sub.length === 0) return [];
@@ -2564,10 +2667,28 @@
           for (var cpI = 0; cpI < vg.compound.length; cpI++) {
             if (vg.compound[cpI] && Array.isArray(vg.compound[cpI].points)) allPts = allPts.concat(vg.compound[cpI].points);
           }
+          if (Array.isArray(vg.openSubpaths)) {
+            for (var osPts = 0; osPts < vg.openSubpaths.length; osPts++) {
+              if (vg.openSubpaths[osPts] && Array.isArray(vg.openSubpaths[osPts].points)) allPts = allPts.concat(vg.openSubpaths[osPts].points);
+            }
+          }
           if (allPts.length < 2) return [];
           if (clipRect && idmlRectFullyOutside(idmlVectorPathBBox(allPts), clipRect)) return [];
+          var mixedItems = [];
           var cpItem = await buildVectorPathItem(elC);
-          return cpItem ? [cpItem] : [];
+          if (cpItem) mixedItems.push(cpItem);
+          // MIXED open+closed (code.js case 4): closed contours are the compound item above;
+          // open contours are separate stroke-only lines. Fill is cleared so Affinity doesn't
+          // implicitly close-and-fill an open path (which draws a fill wedge -- live-proven).
+          if (Array.isArray(vg.openSubpaths)) {
+            for (var osI = 0; osI < vg.openSubpaths.length; osI++) {
+              var os = vg.openSubpaths[osI];
+              if (!os || !os.points || os.points.length < 2) continue;
+              var osItem = await buildVectorPathItem(Object.assign({}, elC, { fills: [], vectorGeometry: { points: os.points, closed: false } }));
+              if (osItem) mixedItems.push(osItem);
+            }
+          }
+          return mixedItems;
         }
         // Branching vector topology (code.js's own comment on this field explains the real case:
         // two line segments sharing an endpoint, grouped as one Figma vector layer -- a genuine

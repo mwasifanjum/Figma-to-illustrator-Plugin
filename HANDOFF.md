@@ -48,6 +48,26 @@ is just the "what happened last, what's still open" pointer.
    fixed: NONZERO sources keep winding verbatim. Verified on the real deck in your open Affinity doc.
    See CHANGELOG `[Unreleased]`, CONTEXT.md. **Outline Text and Outline Strokes re-enabled on the
    Affinity tab.**
+4. ~~**Rounded/pill `clipsContent` clip masks lost their rounding.**~~ **RESOLVED (2026-09-03).** A
+   component badge whose "rounded" look came entirely from a `clipsContent`+`cornerRadius` clip
+   around a plain sharp-rectangle fill exported with square corners — the clip logic only ever
+   clipped to a bounding box. Fixed by generalizing the existing Sutherland-Hodgman clipper to a
+   flattened rounded-rect polygon when a radius is present. **Live-verified**: the badge changed
+   from a 4-point sharp `ShapeNode` to a 70-point real stadium `PolyCurveNode` in a live-reopened
+   Affinity document. See CHANGELOG `[Unreleased]`.
+5. **OPEN — a large image-traced illustration (844-subpath compound) paints solid fill across small
+   areas Figma's own render leaves transparent, partially covering two foreground badges.** Reported
+   as "z-index messed up" but confirmed NOT a document-order bug and NOT an export-code bug — the
+   generated `.idml` XML was pulled from a real export and is byte-verified correct against Figma's
+   real source (exact contour count, exact point counts, exact order). A promising point-duplication
+   lead in Affinity's own IDML import was chased and ruled out as cosmetic-only (see CHANGELOG's
+   "Investigated, not fixed" entry and the new Affinity SDK hint). Root cause still unknown — likely
+   something about how Affinity's NONZERO fill behaves for a compound with hundreds of contours, a
+   scale none of this project's earlier live-verified compound tests exercised. **Deliberately paused
+   here rather than continuing to guess blind** — user chose to stop rather than keep spending session
+   time on it. Resume with a per-contour winding audit or bisecting synthetic probes (50/200/500
+   contours) with real visual renders at each step, not more code-reading — the code has already been
+   proven correct.
 
 ### Implemented, then reverted (won't re-attempt without reading the note)
 - **Live editable Illustrator effects** — prototyped via `PageItem.applyEffect()` (Drop Shadow, Inner

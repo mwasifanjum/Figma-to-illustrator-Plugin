@@ -71,6 +71,8 @@ differently than Figma's).
 - [x] **White box behind the AEES star logo**: Figma emits the clip-rect fill (`<clipPath><rect fill="white">`), which Illustrator honours as a rendered fill. Stripped at the source with `stripClipPathFills()` — CHANGELOG `[Unreleased]`.
 - [x] **Live editable Illustrator effects — prototyped then reverted**: the Illustrator path keeps **rasterizing all effects** (bake to Figma's render). A live-editable-effects prototype via `PageItem.applyEffect()` (Drop Shadow, Inner Shadow→Inner Glow, Gaussian Blur, Noise) was built and tested but reverted because Illustrator's engine can't match Figma (no spread, no true inner-shadow offset, different multi-shadow blending, and a ~2× blur-width difference). This mirrors the Affinity path's "bake the impossible" policy — CHANGELOG `[Unreleased]`.
 - [x] **Compound shapes → real vectors (Affinity path)**: closed multi-subpath vectors (outlined text glyphs, `outlineStroke()` bands, boolean results) were rasterized to 4× PNG because "IDML can't represent holes" — disproven live via the Affinity MCP (the earlier test used invalid IDML). Now emitted as one compound item with depth-normalized winding (`waNormalizeCompoundWinding`, code.js + `renderShape` compound support, ui.html); **Outline Text and Outline Strokes re-enabled on the Affinity tab**. Verified end-to-end: plugin writer bytes → `.idml` → Affinity → clean donut hole. See CHANGELOG `[Unreleased]`.
+- [x] **Rounded/pill clip masks (`clipsContent` + `cornerRadius` on a FRAME/GROUP/COMPONENT/INSTANCE) were always clipped to their plain bounding box, never the real rounded shape** — a badge/pill component whose color came entirely from a clipped sharp rectangle exported with square corners. Fixed by threading `cornerRadius` through the clip-rect plumbing (`clipRect.r`) and generalizing the closed-path clipper to a Sutherland-Hodgman clip against a flattened rounded-rect polygon when a radius is present (`idmlClipPolygonToConvexPoly`/`idmlRoundedRectClipPoints`, ui.html). Unrounded clips are byte-identical to before. **Live-verified**: the badge's background changed from a 4-point sharp rectangle to a 70-point real stadium shape in a live-opened Affinity document. See CHANGELOG `[3.1.0]` (or `[Unreleased]`, depending on when this lands).
+- [ ] **Open: a large image-traced illustration (800+ subpath compound) paints solid fill across small areas Figma's own render leaves transparent**, partially obscuring foreground content — reported as "z-index" but confirmed NOT a document-order bug (verified against Figma's real z-order docs) and NOT an export-code bug (the generated `.idml` XML is byte-verified correct against Figma's real source: exact contour count, exact point counts, exact order). Deeply investigated and several strong hypotheses ruled out one at a time — see CHANGELOG `[Unreleased]`'s "Investigated, not fixed" entry for the full trail, including a real-but-harmless point-duplication finding on Affinity's IDML import (recorded as an Affinity SDK hint so it isn't re-chased). Root cause is still open: likely something in how Affinity's own NONZERO fill algorithm behaves for a compound with hundreds of contours, a scale this project's earlier live-verified compound tests (donut/bullseye/"B", a handful of contours each) never exercised. Deliberately paused rather than continuing to guess blind — resume with a per-contour winding audit or bisecting synthetic probes at intermediate contour counts, with actual visual renders at each step.
 
 ## Technical Constraints & Lessons
 - **Illustrator Canvas Limit:** Reached at ~227 inches. Solved by grid-based positioning and automatic multi-part chunking when a grid would exceed a 14,000pt safe-canvas boundary (see `CHANGELOG.md` v2.9.0).
@@ -118,6 +120,23 @@ differently than Figma's).
   distinguish a nested counter from an overlapping sibling — only the source's `windingRule` can.
   Depth-based conversion (`waNormalizeCompoundWinding`) is reserved for EVENODD sources, whose
   direction-blind nesting must be converted for direction-sensitive nonzero.
+- **(Affinity/IDML) A `clipsContent` + `cornerRadius` clip mask needs a real rounded-polygon clip,
+  not a bounding-box clip.** The existing Sutherland-Hodgman clipper (`idmlClipPolygonToRect`) only
+  ever clipped against 4 fixed axis-aligned edges; a rounded/pill/stadium clip container degraded to
+  its plain bbox, silently squaring off any child whose color came entirely from being clipped (a
+  common badge-component pattern: a sharp rectangle "Vector" fill + a rounded `clipsContent`
+  container is what makes it *look* like a pill). Fix: flatten the rounded rect into a straight-edge
+  polygon (`idmlRoundedRectClipPoints`) and generalize the clipper to clip against ANY convex
+  polygon's own edges in order (`idmlClipPolygonToConvexPoly`), not just 4 fixed ones — the
+  unrounded case still takes the original fast 4-edge path, byte-identical to before.
+- **(Affinity/IDML) A closed straight-edged contour (all `PathPointType` entries with
+  `LeftDirection`/`RightDirection` equal to `Anchor`) imports with roughly 3x its real point count —
+  but every extra point is an exact coincident duplicate of a real vertex, confirmed by dumping full
+  coordinates on both a synthetic 10-point control and a real 2410-point contour (both ~3x, same
+  ratio at wildly different scale).** This is cosmetic, not a geometry/fill bug — duplicate points on
+  a straight edge can't change NONZERO/EVENODD fill, area, or rendered shape. Don't treat a
+  point-count mismatch alone as evidence of real corruption; verify actual coordinates/bounding box.
+  (This was chased as a lead for the mountain-illustration bug below and ruled out.)
 - **Figma's plugin manifest has no `"icon"` field for regular (non-widget) plugins.** Adding one
   throws `Manifest has unexpected extra property: icon` at load time. The icon shown in Figma's
   Plugins & widgets search/listing panel for a local/dev plugin is an auto-generated placeholder tied

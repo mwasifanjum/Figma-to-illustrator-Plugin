@@ -7,6 +7,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - Affinity / IDML native export
 
+### Fixed (2026-09-03)
+- **A rounded/pill clip mask (`clipsContent` + `cornerRadius` on a FRAME/GROUP/COMPONENT/INSTANCE
+  container) always clipped its children to the container's plain bounding box, never the real
+  rounded/stadium shape.** Confirmed on a real export: an "EU flag" badge component (an INSTANCE
+  with `clipsContent: true` and `cornerRadius` ~144pt on an 11pt-tall shape -- i.e. a full stadium/
+  pill) has a plain sharp-cornered rectangle as its actual blue background vector; the pill shape
+  only ever existed because that rectangle gets clipped to the instance's rounded boundary. Since
+  `walkElementToItemBody`'s clip logic (`idmlIntersectClipRect`/`idmlClipPolygonToRect`) only ever
+  worked with a `{x,y,w,h}` box, `cornerRadius` was silently dropped and the badge exported as a
+  plain rectangle.
+
+  Fixed by threading a `cornerRadius` value through the existing clip-rect plumbing (`clipRect.r`)
+  and generalizing the closed-path clipper: `idmlClipPolygonToRect` now dispatches to a new
+  `idmlClipPolygonToConvexPoly` Sutherland-Hodgman clip against a flattened rounded-rect polygon
+  (`idmlRoundedRectClipPoints`, 10 straight segments per corner) whenever `clipRect.r > 0`, instead
+  of the fixed 4-edge axis-aligned version. The unrounded case (`clipRect.r` unset) is untouched --
+  same 4-edge fast path, verified byte-identical output on a plain-rect regression test. Scope: only
+  the CLOSED-vector-path clip path (`el.type === 'vectorpath'`, the common case for a shape/badge
+  background) was generalized; `rect`/`ellipse`/`text`/`image` clip decisions remain bbox-only
+  (unchanged, and still correct as a conservative existence cull -- a rounded clip's true area is
+  always a subset of its bbox). Nested rounded-inside-rounded clips aren't composed exactly
+  (`idmlIntersectClipRect` takes "the innermost radius wins" rather than truly intersecting two
+  differently-rounded shapes) -- a deliberate simplification for an edge case rare enough not to be
+  worth the added complexity.
+
+  Verified via a standalone unit test reproducing the real badge's exact dimensions: the clipped
+  result has 44 points tracing a genuine stadium shape with all 4 original sharp corners gone, and a
+  plain (unrounded) clip on the same code path produces byte-identical output to before the change.
+  **Live-verified (2026-09-03) on a real re-export**: the badge's blue background changed from a
+  4-point `ShapeNode` (`isPlainRectangle=true`) to a 70-point `PolyCurveNode` tracing a real stadium
+  boundary; `render_selection` confirms a genuine rounded pill, not a rectangle.
+
+### Investigated, not fixed (2026-09-03) -- mountain illustration painting over foreground badges
+Reported alongside the capsule bug as "z-index messed up" -- a large duotone mountain/village
+illustration (`ILLUSTRATION_MOUNTAIN`, one Figma `VECTOR` with **844 subpaths**, ~560KB of path
+data, clearly an image-traced/vectorized source) visibly paints solid fill across small areas where
+Figma's own render leaves the same spot transparent, so two foreground badges get partially
+obscured. Deep investigation, several hypotheses tested and ruled out one at a time:
+- **Not document z-order.** Confirmed via Figma's own docs (last child = frontmost) that the
+  mountain's container is legitimately supposed to render above the badges' container in both Figma
+  and the export -- unchanged either way.
+- **Not a position/scale/clip bug.** The mountain instance's own content doesn't overflow its frame
+  (measured, no bleed), and its position in the export matches Figma's real absolute coordinates
+  exactly for the specific overlapping shape.
+- **Not our export code.** Pulled the actual generated `.idml` XML from a real export and compared
+  byte-for-byte against Figma's real source: the offending shape (`self="uvec146"`) has exactly 844
+  separate `<GeometryPathType>` contours, exactly 10,650 total points, first contour exactly 2410
+  points -- all three numbers match Figma's real source exactly, in the same order. `code.js`'s
+  splitting/parsing and `ui.html`'s XML writer are provably correct for this shape.
+- **Not a real point-count/geometry corruption on Affinity's side either, despite first looking like
+  one.** Live-loading that exact `.idml` (and a minimal synthetic 10-point polygon control) into
+  Affinity shows every closed straight-edged contour importing with roughly 3x its real point count
+  -- but every extra point is an exact coincident duplicate of a real vertex (verified by dumping
+  full coordinates and comparing bounding boxes), so it cannot affect fill/geometry. Recorded as an
+  Affinity SDK hint so this doesn't get re-chased as the cause in a future session.
+
+**Root cause still open.** What's left unexplained: the actual NONZERO fill/winding behavior of this
+one 844-contour compound specifically, at a scale none of this project's earlier live-verified
+compound tests (donut, "B" double-counter, bullseye -- all a handful of contours) exercised. Next
+steps if resumed: a per-contour winding audit (compare each contour's `isClockwise` against its
+source SVG point order) and/or bisecting with synthetic probes at intermediate contour counts
+(50/200/500) with actual visual renders at each step, to find where it starts breaking. Decided to
+stop here for now rather than keep spending further session time chasing it blind.
+
 The plugin now bundles a second, independent export path alongside the existing SVG+JSX/Illustrator
 one: a native `.idml` (Figma-Export.idml) built directly in `ui.html` and opened straight in Affinity
 (File → Open) — genuinely editable text, real named colour swatches, real character styles, and

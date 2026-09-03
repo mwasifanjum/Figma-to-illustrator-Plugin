@@ -2041,10 +2041,35 @@ async function walkFrameElement(node, pageOrigin, fontMap, pageScale) {
           // gap for this specific branching case only.
           element.vectorGeometry = { multiSubpaths: multiSubpaths };
           usedNativeGeometry = true;
+        } else if (anyClosed) {
+          // Case 4 (MIXED open+closed): a single vector layer carrying both filled closed contours
+          // and open stroked lines -- the real case is a landscape illustration whose mountain
+          // silhouette (filled peaks) and ridge/contour lines (open polylines) live in ONE vector
+          // node (a real export: "Vector", 1000 subpath fragments, mixed). Previously rasterized
+          // to a 4x PNG because the all-closed/all-open split couldn't represent it. Closed
+          // contours become ONE compound item (fill + stroke); open contours become separate
+          // stroke-only items (they are lines, so no fill -- an open contour would otherwise be
+          // implicitly filled by Affinity and draw a wedge, the same failure test F proved). When
+          // the node has no stroke at all, open fragments are dropped (they render nothing in a
+          // fill-only vector, matching Figma).
+          var hasRealStrokeForMulti = Array.isArray(element.strokes) && element.strokes.some(function(s) {
+            return s && (s.opacity == null || s.opacity > 0);
+          });
+          var closedParsed = multiParsed.filter(function(ps) { return ps.closed; });
+          var openParsed = multiParsed.filter(function(ps) { return !ps.closed; });
+          var closedPage = closedParsed.map(function(ps) { return waToPageSpace(ps, false); });
+          var anyEvenOddMixed = allFragments.some(function(f) { return f && f.rule === "EVENODD"; });
+          var mixedCompound = anyEvenOddMixed ? waNormalizeCompoundWinding(closedPage) : closedPage;
+          element.type = "vectorpath";
+          element.vectorGeometry = {
+            compound: mixedCompound,
+            openSubpaths: hasRealStrokeForMulti ? openParsed.map(function(ps) { return waToPageSpace(ps, false); }) : []
+          };
+          usedNativeGeometry = true;
         }
-        // Mixed open+closed (with or without fill): deliberately NOT handled -- falls through to
-        // the raster below, which renders it correctly. Recorded in rasterFallbackDebug so a
-        // future real case is diagnosable from the export itself.
+        // Any remaining unhandled case (e.g. arcs that parseSimpleSvgPath returned null for, caught
+        // by multiOk=false above) still falls through to the raster below, which renders correctly.
+        // Recorded in rasterFallbackDebug so a future real case is diagnosable from the export.
       }
     }
     if (!usedNativeGeometry) {
