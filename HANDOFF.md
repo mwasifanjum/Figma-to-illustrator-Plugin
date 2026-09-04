@@ -69,6 +69,25 @@ is just the "what happened last, what's still open" pointer.
    contours) with real visual renders at each step, not more code-reading — the code has already been
    proven correct.
 
+### Marketing / Community listing — copy rewritten, not yet published
+[COMMUNITY_LAUNCH.md](COMMUNITY_LAUNCH.md) is now a full rewrite (2026-09-04) covering both export
+paths equally — the live Figma Community listing (pulled directly from the page) was still 100%
+pre-Affinity v2.10.0 copy: old title, old description with zero Affinity mention, old tags, old
+"What's New." New copy: title `Figma to Illustrator / Affinity — Editable Text, Images, Color
+Styles` (matches the real product name exactly — an earlier draft drifted to "&" instead of "/" and
+was corrected), rewritten description covering both paths as genuinely equal (not Affinity bolted
+onto Illustrator copy), new feature bullets for what's actually new this version (live editable
+shadows + real compound-shape vectors in Affinity), branching handoff steps, expanded tags
+(`#Affinity #AffinityPublisher #IDML #Serif` added), and short "What's New" copy for v3.1.0.
+**Deliberately did NOT claim InDesign compatibility** even though IDML is InDesign's native format
+— every fidelity fix in this project was verified live against Affinity specifically, never
+InDesign, and the launch copy's own hook calls out other plugins for claiming things they don't
+actually do. Add it back in only if the user has personally verified it in real InDesign.
+**Not yet pasted into the actual Community listing** — that's a manual step for the user (this
+session has no way to edit that page). Two other real user comments on the live listing are still
+open/unanswered too (an "exports are empty" report and a "how do I open this in desktop Figma"
+question) — worth a look alongside the relaunch, not fixed by this doc.
+
 ### Implemented, then reverted (won't re-attempt without reading the note)
 - **Live editable Illustrator effects** — prototyped via `PageItem.applyEffect()` (Drop Shadow, Inner
   Shadow→Inner Glow, Gaussian Blur, Noise) and tested live, but **reverted**: Illustrator's engine
