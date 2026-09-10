@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mismatched merge fails the strip-and-compare and is left exactly as it was. The Figma break-
   normalization (`CRLF`/`LF`/`U+2028`/`U+2029` → `\r`; a lone `CR` → space) was pulled out of
   `rebuildAsAreaText` into a shared `figmaBreaksToCR()` helper so both paths stay in lockstep.
-  **Not yet verified against a live Illustrator round-trip** — pending the next real export.
+  **Verified (2026-09-10)** on the real Bangla deck that surfaced it — the auto-width date blocks
+  and the "POPULAR / DIAGNOSTIC" lockup came out with their line breaks intact.
 
 ### Fixed (2026-09-03)
 - **A rounded/pill clip mask (`clipsContent` + `cornerRadius` on a FRAME/GROUP/COMPONENT/INSTANCE
