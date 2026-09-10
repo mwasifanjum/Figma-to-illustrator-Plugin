@@ -4636,6 +4636,83 @@ function processGroup(group, doc, hasTidAnc) {
             } catch(e) {}
 
             if (tMeta && tMeta.pt === 1) {
+                // Auto-width point text ("WIDTH_AND_HEIGHT" autoResize -> meta.pt = 1) whose Figma
+                // node had a hard line break: Figma exports the lines as <tspan>s inside ONE
+                // <text> element, and Illustrator's SVG importer flattens that onto a single
+                // baseline -- so there is just the one imported fragment, the merge loop's
+                // fragment-gap "\r" insertion above never fires, and the break is simply gone.
+                // (Not script-specific -- surfaced on a real deck where a Latin "POPULAR /
+                // DIAGNOSTIC" node lost its break as readily as the Bangla date blocks.) The Area
+                // Text branch below already rebuilds line structure wholesale from meta.chars via
+                // rebuildAsAreaText; point text never did. Restore the breaks from meta.chars here,
+                // but ONLY when the merged text really is the same characters minus the breaks --
+                // strip ALL whitespace on both sides before comparing, since Illustrator sometimes
+                // substitutes a space for the dropped newline -- so a genuinely partial or
+                // mismatched merge is left exactly as-is rather than risk clobbering it.
+                try {
+                    if (tMeta.chars && tMeta.chars.indexOf("\n") !== -1) {
+                        var _mergedNow = "";
+                        try { _mergedNow = targetTf.contents; } catch (e_mn) {}
+                        var _wantBreaks = (tMeta.chars.match(/\n/g) || []).length;
+                        var _haveBreaks = (_mergedNow.match(/[\r\n]/g) || []).length;
+                        var _stripAllWS = function (s) {
+                            return String(s).replace(/[ \t\r\n\f\v]/g, "")
+                                .split(String.fromCharCode(0x2028)).join("")
+                                .split(String.fromCharCode(0x2029)).join("");
+                        };
+                        if (_wantBreaks > _haveBreaks && _stripAllWS(_mergedNow) === _stripAllWS(tMeta.chars)) {
+                            // Save per-character colors: the merge loop's per-fragment
+                            // moveTextPreservingColor never ran for a lone flattened fragment, so
+                            // targetTf still holds its original imported colors -- a contents
+                            // rewrite drops them.
+                            var _savedCols = [];
+                            try {
+                                var _oc = targetTf.textRange.characters;
+                                for (var _oci = 0; _oci < _oc.length; _oci++) {
+                                    try { _savedCols.push(cloneColor(_oc[_oci].characterAttributes.fillColor)); }
+                                    catch (e_scc) { _savedCols.push(null); }
+                                }
+                            } catch (e_sc) {}
+
+                            targetTf.contents = figmaBreaksToCR(tMeta.chars);
+
+                            // Restore colors: one range write for the uniform case (the norm for
+                            // these short auto-width labels), per-character otherwise. The inserted
+                            // "\r"s carry no source color, so they're skipped in the per-char walk.
+                            try {
+                                var _allSame = _savedCols.length > 0 && !!_savedCols[0];
+                                for (var _si = 1; _allSame && _si < _savedCols.length; _si++) {
+                                    if (!colorsEqual(_savedCols[0], _savedCols[_si])) _allSame = false;
+                                }
+                                if (_allSame) {
+                                    targetTf.textRange.characterAttributes.fillColor = _savedCols[0];
+                                } else {
+                                    var _nc = targetTf.textRange.characters, _ncLen = _nc.length, _srcI = 0;
+                                    for (var _di = 0; _di < _ncLen; _di++) {
+                                        var _chc = "";
+                                        try { _chc = _nc[_di].contents; } catch (e_chc) {}
+                                        if (_chc === "\r") continue;
+                                        if (_srcI < _savedCols.length && _savedCols[_srcI]) {
+                                            try { _nc[_di].characterAttributes.fillColor = _savedCols[_srcI]; } catch (e_wc) {}
+                                        }
+                                        _srcI++;
+                                    }
+                                }
+                            } catch (e_rc) {}
+
+                            // A contents rewrite can drop the font to a default -- reapply for the
+                            // single-segment case (multi-segment is refit per-segment by Pass 4,
+                            // whose resolveSegmentStarts content-search now aligns exactly since the
+                            // merged text equals meta.chars).
+                            if (!tMeta.segments || tMeta.segments.length <= 1) {
+                                applyFontFromMeta(targetTf, tMeta);
+                            }
+                            logMsg("    point-text break restore [" + (tMeta.k || "?") + "]: " +
+                                _haveBreaks + " -> " + _wantBreaks + " breaks from meta.chars");
+                        }
+                    }
+                } catch (e_ptbreak) {}
+
                 applyParagraphJustification(targetTf, tMeta);
                 if (!tMeta.segments || tMeta.segments.length <= 1) {
                     applyFontFromMeta(targetTf, tMeta);
@@ -4785,6 +4862,28 @@ function moveTextPreservingColor(srcTf, destTf, skipWriteBack) {
         }
     }
     return oldColors;
+}
+
+// Normalize Figma's line-break variants to Illustrator's "\r", matching how Figma ACTUALLY
+// renders: CRLF / LF / U+2028 (line sep) / U+2029 (paragraph sep) are REAL breaks; a LONE CR
+// (U+000D not part of a CRLF) is rendered by Figma as a space, NOT a break -- the paragraph then
+// auto-wraps -- so it must become a space here and let the box re-wrap. Order matters: unify real
+// breaks to \n first, THEN any remaining \r is a lone CR. Built with fromCharCode + split/join,
+// never a regex/string literal containing a raw U+2028/U+2029 -- those are hard LineTerminators in
+// the ECMAScript grammar and a raw one in the .jsx SOURCE throws "Error 8: Syntax error" in
+// ExtendScript. Shared by rebuildAsAreaText (area text) and processGroup's point-text branch
+// (auto-width point text whose interior breaks Illustrator's SVG importer flattened away).
+function figmaBreaksToCR(str) {
+    if (!str) return str;
+    var LINE_SEP = String.fromCharCode(0x2028);
+    var PARA_SEP = String.fromCharCode(0x2029);
+    var out = String(str);
+    out = out.replace(/\r\n/g, "\n");     // CRLF -> single break
+    out = out.split(LINE_SEP).join("\n"); // Figma line separator -> break
+    out = out.split(PARA_SEP).join("\n"); // paragraph separator -> break
+    out = out.replace(/\r/g, " ");        // leftover LONE CR -> space (not a break)
+    out = out.replace(/\n/g, "\r");       // real breaks -> CR for Illustrator
+    return out;
 }
 
 function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
@@ -4984,30 +5083,13 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         try { pointFrame.locked = false; } catch(eL) {}
         try { pointFrame.remove(); } catch(eRemove) {}
 
-        // Use the exact Figma text (with correct line breaks) instead of the
-        // reconstructed text from fragmented SVG merging.
+        // Use the exact Figma text (with correct line breaks) instead of the reconstructed text
+        // from fragmented SVG merging. figmaBreaksToCR normalizes Figma's break variants so the
+        // poured text reproduces how Figma ACTUALLY renders/wraps (real breaks -> \r; a lone CR ->
+        // space + let the box re-wrap) -- see that helper's own comment for the full rationale,
+        // including why it never touches a raw U+2028/U+2029 byte in the .jsx source.
         if (hasFigmaChars) {
-            // Normalize Figma's line-break variants so the poured text reproduces how Figma
-            // ACTUALLY renders/wraps, instead of blindly turning every control char into a hard
-            // break (which produced extra lines -> overset -> apparent "drift" for wrapped text).
-            //   - CRLF, LF, U+2028 (line separator) and U+2029 (paragraph sep) are REAL breaks.
-            //   - a LONE CR (U+000D not part of a CRLF) is rendered by Figma as a space, NOT a
-            //     break; Figma then auto-wraps the paragraph. So it must become a space here and
-            //     let Illustrator re-wrap inside the box (whose width mirrors Figma's).
-            // Order matters: unify real breaks to \n FIRST, then any remaining \r is a lone CR.
-            // Built via String.fromCharCode + split/join (NOT a regex literal) so the .jsx source
-            // never contains a raw U+2028/U+2029 byte. Those code points are hard LineTerminators
-            // in the ECMAScript grammar -- a raw one inside a regex/string literal in the SOURCE
-            // splits the token there and throws "Error 8: Syntax error" in ExtendScript. Building
-            // the search string at runtime via fromCharCode keeps the .jsx file itself pure ASCII.
-            var LINE_SEP = String.fromCharCode(0x2028);
-            var PARA_SEP = String.fromCharCode(0x2029);
-            var figmaText = meta.chars;
-            figmaText = figmaText.replace(/\r\n/g, "\n");     // CRLF -> single break
-            figmaText = figmaText.split(LINE_SEP).join("\n");   // Figma line separator -> break
-            figmaText = figmaText.split(PARA_SEP).join("\n");   // paragraph separator -> break
-            figmaText = figmaText.replace(/\r/g, " ");            // leftover LONE CR -> space (not a break)
-            figmaText = figmaText.replace(/\n/g, "\r");         // real breaks -> CR for Illustrator
+            var figmaText = figmaBreaksToCR(meta.chars);
             logMsg("    rebuildAsAreaText: Replacing content with meta.chars (" + figmaText.length + " chars)");
             try {
                 areaFrame.contents = figmaText;

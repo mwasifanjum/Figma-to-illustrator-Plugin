@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - Affinity / IDML native export
 
+### Fixed (2026-09-10)
+- **Auto-width point-text nodes lost their hard line breaks in the Illustrator export.** A Figma
+  text node set to "Auto width" (`textAutoResize === "WIDTH_AND_HEIGHT"`) that also contains a
+  hard Enter-key break — e.g. a two-line date block, or a "POPULAR / DIAGNOSTIC" logo lockup —
+  came into Illustrator as a single overflowing line. Root cause: code.js classifies auto-width
+  text as Point Text (`meta.pt = 1`); Figma exports a multi-line auto-width node as ONE `<text>`
+  element with the lines as `<tspan>`s; Illustrator's SVG importer flattens that onto a single
+  baseline into one `PointText`; the merge JSX only reconstructs breaks by inserting `\r` *between
+  separate fragments* by vertical gap, which never fires for a lone flattened fragment; and the
+  Point Text branch of `processGroup` — unlike the Area Text branch (`rebuildAsAreaText`) — never
+  rebuilds content from `meta.chars`, which does carry the `\n`. Not script-specific: surfaced on
+  a real Bangla deck (Anek Bangla, a variable font) but the same deck's Latin "POPULAR /
+  DIAGNOSTIC" node lost its break identically. Area-text bodies were always fine.
+
+  Fixed by adding, in the Point Text branch, a guarded restore: when `meta.chars` has more `\n`
+  than the merged frame has line breaks *and* the two strings are the same characters once all
+  whitespace is stripped from both (Illustrator sometimes substitutes a space for the dropped
+  newline, so the strip is aggressive), rewrite `targetTf.contents` from `meta.chars` — saving and
+  restoring per-character fill colours around the rewrite, and reapplying the font for the
+  single-segment case (multi-segment is refit by Pass 4, whose `resolveSegmentStarts` content
+  search now aligns exactly since the merged text equals `meta.chars`). A genuinely partial or
+  mismatched merge fails the strip-and-compare and is left exactly as it was. The Figma break-
+  normalization (`CRLF`/`LF`/`U+2028`/`U+2029` → `\r`; a lone `CR` → space) was pulled out of
+  `rebuildAsAreaText` into a shared `figmaBreaksToCR()` helper so both paths stay in lockstep.
+  **Not yet verified against a live Illustrator round-trip** — pending the next real export.
+
 ### Fixed (2026-09-03)
 - **A rounded/pill clip mask (`clipsContent` + `cornerRadius` on a FRAME/GROUP/COMPONENT/INSTANCE
   container) always clipped its children to the container's plain bounding box, never the real
