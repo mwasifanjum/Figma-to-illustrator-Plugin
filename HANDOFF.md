@@ -10,15 +10,17 @@ text-positioning bug from an earlier session — it is not current status. For c
 is just the "what happened last, what's still open" pointer.
 
 ### Where things stand
-- **Current version: v3.1.0.** Plugin was renamed from "Figma to Illustrator" to
-  **"Figma to Illustrator / Affinity"** this cycle (`manifest.json`'s `"id"` deliberately unchanged —
+- **Current version: v3.1.1.** Plugin was renamed from "Figma to Illustrator" to
+  **"Figma to Illustrator / Affinity"** in v3.1.0 (`manifest.json`'s `"id"` deliberately unchanged —
   don't touch it, it's what preserves existing installs and the Community listing identity).
 - Two independent export paths ship in every ZIP: the original SVG+JSX/Illustrator pipeline, and a
   native `.idml` for direct Affinity import. Both are considered fidelity-verified against real
-  client decks as of the commits below — see `[Unreleased]` and `[3.1.0]` in CHANGELOG.md for the
-  full root-cause writeups.
-- Local `master` is **105 commits ahead of `origin/master`**, unpushed. This is a pre-existing,
-  apparently deliberate local-only workflow — don't push without asking.
+  client decks as of the commits below — see `[3.1.1]`, `[Unreleased]`, and `[3.1.0]` in
+  CHANGELOG.md for the full root-cause writeups.
+- Local `master` is in sync with `origin/master` as of v3.1.1 (the "105 commits ahead, don't push
+  without asking" note that used to live here is stale — that backlog was pushed at some point
+  after 2026-09-03; verify with `git rev-list --count origin/master..master` before assuming
+  otherwise in a future session, don't trust this line blindly).
 
 ### Most recent commits (newest first)
 ```

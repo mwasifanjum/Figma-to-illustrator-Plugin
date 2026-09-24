@@ -5,6 +5,124 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [3.1.1] - 2026-09-24
+
+### Fixed — Illustrator/SVG+JSX path: rotated labels, mis-sized characters, gap spacing
+All found on a real restaurant-menu export (`node-id=1224-4262`), diagnosed live via the
+Illustrator MCP and — for the gap-spacing chain, once static reading stopped being enough — a
+temporarily re-enabled `logMsg` (normally a no-op, stubbed for performance; briefly pointed at a
+real `debug_log.txt` next to the running script, then reverted once root-caused) plus a live
+write-then-read-back probe on a real character's leading.
+
+- **A rotated single-line label (a menu's sideways "STARTERS"/"MAINS"/"DESSERTS"/"DRINKS" section
+  headers) rendered as a vertical stack of individual letters instead of one rotated line.**
+  Root cause: `injectTextMetadata` (code.js) built every text node's baked `w`/`h`/`x`/`y` from
+  `tn.absoluteBoundingBox` — Figma's page-space AABB **after** rotation is applied. For a
+  90-degree label that's the rotated footprint (narrow × tall), not the node's real local
+  (wide × short, pre-rotation) size, and nothing in this metadata path read `rotation` at all
+  (unlike the Affinity/IDML path's `walkFrameElement`, which already does the equivalent
+  `atan2`-on-`absoluteTransform` computation for shapes). This corrupted two things at once: the
+  box the JSX would rebuild (4pt wide for "starters", wrapping one letter per line), and the
+  `isSingleLine`/`isPoint` classification a few lines later, which also read `abs.height` — a
+  short single-line label's *rotated* AABB height reads as tall, so it was misclassified as
+  multi-line Area Text and routed into `rebuildAsAreaText` (which discards the original SVG-
+  imported frame and rebuilds an unrotated box from scratch) instead of staying Point Text (which
+  the merge script leaves untouched, including whatever rotation Illustrator's own native SVG
+  import already applied correctly). Fixed by computing `rotDeg` from `tn.absoluteTransform`
+  (same matrix convention already proven for the Affinity path) and, when rotated, feeding the
+  `isSingleLine` check and the final baked `x`/`y`/`w`/`h` from the node's true local size
+  (`tn.width`/`tn.height`) and its local origin's mapped page position instead of the rotated
+  AABB. Correcting the classification alone fixes the common single-line-label case with no JSX
+  changes needed. A rotated node that genuinely needs Area Text (multi-line) will now at least
+  get correctly SIZED/POSITIONED local geometry baked in, but `rebuildAsAreaText` still doesn't
+  apply rotation itself — no real rotated multi-line case has been found yet, and getting
+  Illustrator's `rotate()` pivot/sign convention right needs a live test case to verify against
+  (left as a known, explicitly-flagged gap rather than guessed at blind).
+
+- **Individual characters inside dietary-tag abbreviations (and adjacent heading words) rendered
+  at the wrong, larger size** — e.g. "Farro" → "**F**arro", "Roasted" → "**R**oasted", "(DF, VE)"
+  tags with one oversized letter. Root cause: `resolveSegmentStarts()` (ui.html) already does a
+  content-search to correctly re-locate each Figma style segment inside the merged Illustrator
+  text, but any segment whose own text is shorter than 2 characters (after stripping leading
+  whitespace) skipped that search entirely and fell back to `adjustSegIndexForShift()` — the OLD
+  arithmetic index-shift estimate this same function's own header comment already documents as
+  proven unreliable and superseded. Real menus commonly style dietary-tag abbreviations
+  letter-by-letter ("G","F","V" etc. each their own 1-character segment — confirmed directly in
+  the raw pre-merge SVG import, where each letter landed in its own tiny text group), so this
+  fallback was reachable far more often than the "should be rare" comment assumed. Fixed by
+  propagating from the previous segment instead: segments within the same Figma text node are
+  always contiguous in Figma's own character-index space (insertions only ever happen at
+  merge-fragment gaps *between* different nodes, never between two segments of the same node), so
+  once segment *i-1* is resolved to a real position, segment *i* must start exactly
+  `(segs[i-1].end - segs[i-1].start)` characters later — a direct, guaranteed-correct propagation
+  that needs no guessing, unlike either the too-short/ambiguous search or the old global
+  arithmetic tracker. The arithmetic fallback is now only reachable for an unresolvable *first*
+  segment (no predecessor to propagate from), which was already its documented scope before the
+  content-search fix superseded it for everything else.
+
+- **Heading→body and dish-to-dish paragraph gaps were inconsistent, then too small, then still
+  wrong even once the numbers looked right on paper** — four distinct, stacked bugs, each masking
+  the next until it was fixed. All four had to land together before a real re-export finally
+  matched Figma:
+
+  1. **Blanket `paragraphSpacing`.** `injectTextMetadata` (code.js) read Figma's `paragraphSpacing`
+     ONCE per text node — when it's `figma.mixed` across the node (real designed text commonly
+     uses a different value per paragraph, e.g. a small heading→body gap vs. a larger gap before
+     the next dish), it sampled only the FIRST paragraph's value, and `applyParagraphJustification`
+     (ui.html) blanket-applied that one value to every paragraph in the merged frame. The exact
+     same class of bug was already found and fixed on the Affinity/IDML sibling path
+     (`extractTextDataWA`'s per-segment capture) but never ported here. Fixed by requesting
+     `"paragraphSpacing"` from `getStyledTextSegments` per segment (`seg.ps`) and adding
+     `resolveParagraphSpacingList()` (ui.html), which maps each paragraph to the segment its first
+     character falls in and applies that segment's own value.
+
+  2. **Blank lines had no height of their own.** A dish-to-dish gap (a paragraph break *plus* a
+     blank line, `newlinesCount > 1`) only ever computed an explicit leading for the text *after*
+     the blank line — the blank `\r` character(s) themselves inherited whatever leading was
+     already active (the outgoing body text's, typically smaller), understating the total gap.
+     Setting the blank `\r`'s *own* leading was tried previously and disproven (see the 2026-08
+     comment in `processGroup`: confirmed zero visual effect even with a correctly-written value).
+     Fixed by setting the leading instead on the character *immediately before* the break — the
+     outgoing text's own last real character — to `(newlinesCount - 1) * estLineHeight`, via the
+     same deferred `_gapLeadingFixes` mechanism. Live-verified: user confirmed dish-to-dish gaps
+     matched after this landed.
+
+  3. **`estLineHeight` was a blind 125%-of-font-size guess, not Figma's real line-height**, and
+     this corrupted two things at once for a heading→body transition (`isRunBoundary &&
+     newlinesCount === 1`): the leading value itself, AND — less obviously — the `newlinesCount`
+     rounding (`topDiff / estLineHeight`) that decides whether a gap is a plain line break or has
+     a blank line in it. A real export's baked segments showed this document's actual line-height
+     was **160%**, not 125% (`lh: 10.08` for a `6.3`pt run vs. the ~7.875pt the guess produced).
+     Worse, dividing the real measured `topDiff` (13.176) by the wrong 7.875 rounds to
+     `newlinesCount = 2` (a *false* blank line), while the correct 10.08 rounds to `1` — so the
+     wrong guess was silently routing real single-line-break transitions into the wrong formula
+     branch entirely. Fixed in two steps: first, skip overwriting Pass 4's own (already-correct)
+     per-segment leading value when `isRunBoundary && newlinesCount === 1` (Pass 4's Step D & E
+     loop already reads the real `lh` from `tMeta.segments`, but `_gapLeadingFixes` was deliberately
+     deferred to apply *last*, so it clobbered a value that was already right). That alone didn't
+     fix the reported case, because of the `newlinesCount` rounding bug above — so second, before
+     falling back to the 125% guess, content-search `tMeta.chars` for the incoming fragment's own
+     text (the same technique `resolveSegmentStarts` already uses) to find its real segment and use
+     *that* segment's real `lh` for both the rounding and the leading value.
+
+  4. **The actual final root cause, found only via live instrumentation**: even with every number
+     above now computed correctly, the gap still didn't change on re-export. `logMsg` — stubbed to
+     a no-op for performance — was temporarily pointed at a real `debug_log.txt`, confirming the
+     merge-time math was now exactly right (`gapTargetLeading=10.080`, the override correctly
+     skipped). The bug was one layer deeper: Pass 4's own per-segment loop (Step D & E) writes
+     `cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE` but never disables
+     `characterAttributes.autoLeading` first — so on any character that still had auto-leading on
+     (inherited from Illustrator's SVG import), the explicit write was **silently discarded, no
+     exception thrown**, and Illustrator kept auto-computing ~120% of font size instead. A live
+     write-then-read-back probe confirmed it exactly: wrote `10.08`, read back `7.56` one line
+     later. The *other* leading-writer in the same file (`_gapLeadingFixes`'s consumer) already set
+     `autoLeading = false` first and worked correctly the whole time — this was an isolated miss in
+     Pass 4's own loop. Fixed by adding `cObj.characterAttributes.autoLeading = false;` immediately
+     before the `.leading` write. **Live-verified as the real fix** — re-export finally matched
+     Figma exactly.
+
 ## [Unreleased] - Affinity / IDML native export
 
 ### Fixed (2026-09-10)

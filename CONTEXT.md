@@ -8,7 +8,7 @@ Illustrator one. `manifest.json`'s `id` is unchanged across the rename.
 path, Affinity Publisher directly) while maintaining editable text and organizing frames into a
 manageable layout.
 
-## Current "Brain State" (as of v3.1.0, 2026-08-27)
+## Current "Brain State" (as of v3.1.1, 2026-09-24)
 Full pixel/typography fidelity for the text pipeline is now considered **solved and documented** —
 see [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md), the master reference
 tying together artboard placement, variable fonts, multi-color/multi-size text, alignment
@@ -41,6 +41,17 @@ were invisible-by-eye until measured. Still open: font-substitution wrap-point d
 references fonts by name only, so Affinity's installed cut of e.g. "Inter" can measure subtly
 differently than Figma's).
 
+**v3.1.1** closed out a real-world stress test of the Illustrator/SVG+JSX path's text pipeline on a
+dense restaurant-menu export: rotated section labels, letter-by-letter-styled dietary tags, and
+paragraph/heading gap spacing all had genuine (unrelated) bugs that a simpler test deck never
+exercised. The gap-spacing investigation in particular is a good case study in this project's
+"measure, don't guess" discipline paying off slowly: the visible symptom (a gap looking wrong)
+had FOUR separate contributing bugs, and each fix that looked complete on paper still failed to
+change anything live until the next one underneath it was found — the actual final root cause
+(Illustrator silently discarding a `.leading` write because `autoLeading` was never disabled) was
+only found by temporarily re-enabling the JSX's normally-stubbed `logMsg` and doing a live
+write-then-read-back probe on a real character. See CHANGELOG `[3.1.1]` for the full chain.
+
 ## Completed Tasks
 - [x] Initial development of `code.js` to handle SVG export with `svgOutlineText: false`.
 - [x] Implementation of `ui.html` with JSZip for packaging assets.
@@ -72,6 +83,9 @@ differently than Figma's).
 - [x] **Live editable Illustrator effects — prototyped then reverted**: the Illustrator path keeps **rasterizing all effects** (bake to Figma's render). A live-editable-effects prototype via `PageItem.applyEffect()` (Drop Shadow, Inner Shadow→Inner Glow, Gaussian Blur, Noise) was built and tested but reverted because Illustrator's engine can't match Figma (no spread, no true inner-shadow offset, different multi-shadow blending, and a ~2× blur-width difference). This mirrors the Affinity path's "bake the impossible" policy — CHANGELOG `[Unreleased]`.
 - [x] **Compound shapes → real vectors (Affinity path)**: closed multi-subpath vectors (outlined text glyphs, `outlineStroke()` bands, boolean results) were rasterized to 4× PNG because "IDML can't represent holes" — disproven live via the Affinity MCP (the earlier test used invalid IDML). Now emitted as one compound item with depth-normalized winding (`waNormalizeCompoundWinding`, code.js + `renderShape` compound support, ui.html); **Outline Text and Outline Strokes re-enabled on the Affinity tab**. Verified end-to-end: plugin writer bytes → `.idml` → Affinity → clean donut hole. See CHANGELOG `[Unreleased]`.
 - [x] **Rounded/pill clip masks (`clipsContent` + `cornerRadius` on a FRAME/GROUP/COMPONENT/INSTANCE) were always clipped to their plain bounding box, never the real rounded shape** — a badge/pill component whose color came entirely from a clipped sharp rectangle exported with square corners. Fixed by threading `cornerRadius` through the clip-rect plumbing (`clipRect.r`) and generalizing the closed-path clipper to a Sutherland-Hodgman clip against a flattened rounded-rect polygon when a radius is present (`idmlClipPolygonToConvexPoly`/`idmlRoundedRectClipPoints`, ui.html). Unrounded clips are byte-identical to before. **Live-verified**: the badge's background changed from a 4-point sharp rectangle to a 70-point real stadium shape in a live-opened Affinity document. See CHANGELOG `[3.1.0]` (or `[Unreleased]`, depending on when this lands).
+- [x] **Rotated single-line labels (Illustrator path) rendered as a vertical stack of individual letters** — `injectTextMetadata` baked a rotated text node's `w`/`h`/`x`/`y` from its page-space AABB *after* rotation instead of its true local (pre-rotation) size, and never read `rotation` at all, both corrupting the rebuilt box size AND misclassifying a short rotated label as multi-line Area Text instead of Point Text (which the merge script leaves alone, correctly rotated by Illustrator's own SVG import). Fixed via `absoluteTransform`-derived rotation, same matrix convention already proven on the Affinity path. Live-verified on a real menu export (v3.1.1) — see CHANGELOG `[3.1.1]`.
+- [x] **Individual characters in dietary-tag abbreviations rendered at the wrong size** — `resolveSegmentStarts()`'s content-search skipped any Figma style segment shorter than 2 characters (common for letter-by-letter styled abbreviations) and fell back to the already-disproven arithmetic index-shift estimator. Fixed by propagating position from the previous resolved segment instead (segments within one node are always contiguous). v3.1.1 — CHANGELOG `[3.1.1]`.
+- [x] **Heading→body and dish-to-dish paragraph gaps (Illustrator path) — four stacked bugs, only fully fixed once all four landed**: (1) `paragraphSpacing` sampled once per node instead of per segment when mixed; (2) blank lines between paragraphs had no explicit height of their own; (3) the merge's `estLineHeight` used a blind 125%-of-font-size guess instead of Figma's real per-segment line-height, which also corrupted `newlinesCount`'s own rounding for any real line-height far from 125%; (4) the actual final root cause, found only via a live write-then-read-back instrumentation session: Pass 4's own per-segment leading write never disabled `characterAttributes.autoLeading` first, so Illustrator silently discarded the correct value and kept auto-computing ~120% instead — confirmed live (wrote 10.08, read back 7.56). v3.1.1, live-verified against the real menu export end-to-end — full root-cause chain in CHANGELOG `[3.1.1]`.
 - [ ] **Open: a large image-traced illustration (800+ subpath compound) paints solid fill across small areas Figma's own render leaves transparent**, partially obscuring foreground content — reported as "z-index" but confirmed NOT a document-order bug (verified against Figma's real z-order docs) and NOT an export-code bug (the generated `.idml` XML is byte-verified correct against Figma's real source: exact contour count, exact point counts, exact order). Deeply investigated and several strong hypotheses ruled out one at a time — see CHANGELOG `[Unreleased]`'s "Investigated, not fixed" entry for the full trail, including a real-but-harmless point-duplication finding on Affinity's IDML import (recorded as an Affinity SDK hint so it isn't re-chased). Root cause is still open: likely something in how Affinity's own NONZERO fill algorithm behaves for a compound with hundreds of contours, a scale this project's earlier live-verified compound tests (donut/bullseye/"B", a handful of contours each) never exercised. Deliberately paused rather than continuing to guess blind — resume with a per-contour winding audit or bisecting synthetic probes at intermediate contour counts, with actual visual renders at each step.
 
 ## Technical Constraints & Lessons
@@ -142,6 +156,21 @@ differently than Figma's).
   Plugins & widgets search/listing panel for a local/dev plugin is an auto-generated placeholder tied
   to the plugin's `id` and cannot be customized from the manifest — only via a separate upload during
   Community publishing. Don't re-attempt this from `manifest.json`.
+- **(Illustrator) `characterAttributes.leading = X` is silently discarded whenever
+  `characterAttributes.autoLeading` is still `true` on that character** — no exception, no error,
+  Illustrator just keeps auto-computing ~120% of font size instead and the assignment has zero
+  effect. `autoLeading = false` must be set immediately before the `.leading` write, every time,
+  not just once somewhere upstream. Found only via a live write-then-read-back probe (wrote 10.08,
+  read back 7.56) — a bare try/catch around the write can't reveal this, since no exception is ever
+  thrown. If a leading value looks like it "isn't sticking" despite the write code looking correct,
+  check `autoLeading` first before chasing anything else.
+- **The JSX's `logMsg` is a permanent no-op stub for performance** (real file I/O per call is too
+  costly on a large deck) — but every call site is left in place throughout the script specifically
+  so it can be swapped for a real file-writing implementation cheaply when live debugging is
+  actually needed, without re-instrumenting from scratch. This is how the autoLeading bug above was
+  found: static code reading alone couldn't have caught it. Revert to the no-op once done; don't
+  ship real logging (or a lingering read-back diagnostic, which costs an extra host round-trip per
+  call) by accident.
 
 ## Workspace Architecture
 - `Export_to_Illustrator_Figma_Plugin/figma-plugin/`: the Figma plugin itself (`code.js`, `ui.html`, `manifest.json`). All JSX (main script + the two vertical-align companion scripts) is generated as strings inside `ui.html` and bundled into the export ZIP at export time — there is no separate `illustrator-scripts/` source folder to maintain in sync.

@@ -676,6 +676,29 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
   for (var i = 0; i < textNodes.length; i++) {
     var tn = textNodes[i], abs = tn.absoluteBoundingBox;
     if (!abs || !frameAbs) continue;
+
+    // ROOT CAUSE (2026-09): absoluteBoundingBox is the node's page-space AABB AFTER rotation is
+    // applied -- for a rotated label (e.g. a sideways "STARTERS"/"MAINS" menu-section header) that
+    // is the ROTATED footprint (narrow+tall for a 90-degree label), not the node's own local
+    // (pre-rotation) size. Nothing in this metadata path previously read rotation at all (unlike
+    // the Affinity/IDML path's walkFrameElement, which already does this same atan2-on-
+    // absoluteTransform computation for shapes -- ported verbatim here). This corrupted TWO
+    // things downstream: the w/h/x/y baked into meta (the JSX rebuilds an unrotated Area Text box
+    // sized to the ROTATED footprint -- a 4pt-wide box for "STARTERS", so every character wraps to
+    // its own line) and the isSingleLine/isPoint heuristic below (a short single-line rotated
+    // label reads as "tall" via its rotated AABB height and gets misclassified as multi-line Area
+    // Text instead of Point Text -- Point Text is left untouched by the merge script and keeps
+    // whatever rotation Illustrator's own SVG import already applied correctly, so fixing the
+    // classification alone fixes single-line rotated labels with no JSX changes needed). Confirmed
+    // live on a real export (a menu's sideways section-header column labels rendering as a
+    // vertical stack of single letters).
+    var rotDeg = 0;
+    try {
+      if (tn.absoluteTransform) {
+        rotDeg = (Math.atan2(tn.absoluteTransform[1][0], tn.absoluteTransform[0][0]) * 180) / Math.PI;
+      }
+    } catch (eRot) {}
+    var isRotated = Math.abs(rotDeg) > 0.05;
     var align = "LEFT";
     try { if (tn.textAlignHorizontal) align = tn.textAlignHorizontal; } catch(e) {}
     // Key must match the SVG id= that prepareTextNames created.
@@ -763,7 +786,7 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
         // cheap, already used elsewhere in this file for the same node shape, and provably can't
         // make the read less accurate. Safe to try without risking anything already working.
         await loadAllFontsForNode(tn);
-        var segs = tn.getStyledTextSegments(["fontName", "fontSize", "lineHeight", "letterSpacing"]);
+        var segs = tn.getStyledTextSegments(["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraphSpacing"]);
         for (var si = 0; si < segs.length; si++) {
           var s = segs[si];
           var segFF = "", segFS = "";
@@ -819,7 +842,31 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
               if (s.letterSpacing.unit === "PIXELS") segLs = s.letterSpacing.value * 1000 / segSize;
               else if (s.letterSpacing.unit === "PERCENT") segLs = s.letterSpacing.value * 10;
           }
-          
+
+          // ROOT CAUSE (2026-09): the node-level `paragraphSpacing` a few lines above this loop
+          // (var paragraphSpacing = ...) samples ONLY the FIRST paragraph's value via
+          // getRangeParagraphSpacing(0, 1) whenever it's figma.mixed across the node, then ui.html
+          // blanket-applies that ONE sampled value to EVERY paragraph in the merged frame
+          // (applyParagraphJustification's `p.paragraphAttributes.spaceAfter = meta.ps * SCALE`
+          // loop). Real designed multi-paragraph text commonly uses a genuinely DIFFERENT
+          // paragraphSpacing per paragraph type -- e.g. a small heading->body gap vs a larger gap
+          // between one item's body and the next item's heading -- so stamping one sampled value
+          // everywhere produces gaps that don't match Figma's real per-paragraph intent, and look
+          // inconsistent across otherwise-identical repeated blocks (a menu's repeated dish
+          // heading/body pairs, confirmed live). This EXACT class of bug was already found and
+          // fixed for the Affinity/IDML sibling path (extractTextDataWA above, which reads
+          // "paragraphSpacing" per styled segment instead of once for the whole node) -- ported
+          // the same per-segment capture here so the Illustrator/SVG+JSX path has the same real,
+          // per-paragraph ground truth available instead of one node-wide guess.
+          var segPs = 0;
+          if (typeof s.paragraphSpacing === "number") segPs = s.paragraphSpacing;
+          else {
+              try {
+                  var sPs = tn.getRangeParagraphSpacing(s.start, Math.min(s.start + 1, tn.characters.length));
+                  if (typeof sPs === "number") segPs = sPs;
+              } catch(e) {}
+          }
+
           segments.push({
             start: s.start,
             end: s.end,
@@ -827,7 +874,8 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
             fs: segFS,
             s: segSize,
             lh: segLh,
-            ls: segLs
+            ls: segLs,
+            ps: segPs
           });
         }
       }
@@ -838,8 +886,13 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     var chars = tn.characters || "";
     
     var estLh = lineHeight > 0 ? lineHeight : (fontSize * 1.25);
-    var isSingleLine = (abs.height <= estLh * 1.5);
-    
+    // Use the node's true LOCAL height for this check when rotated -- see the rotDeg comment
+    // above. abs.height here would be the rotated page-space AABB height, which is tall for a
+    // 90-degree single-line label and wrongly fails this check.
+    var singleLineCheckH = abs.height;
+    if (isRotated) { try { singleLineCheckH = tn.height; } catch (eLH) {} }
+    var isSingleLine = (singleLineCheckH <= estLh * 1.5);
+
     var isPoint = false;
     if (autoResize === "WIDTH_AND_HEIGHT") {
         isPoint = true;
@@ -888,6 +941,11 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     // the user's actual file is never left modified either way.
     var isAutoLayoutChild = false;
     try { isAutoLayoutChild = !!(tn.parent && "layoutMode" in tn.parent && tn.parent.layoutMode !== "NONE"); } catch(eAL) {}
+    // Captured alongside trimmedAbs below, while leadingTrim is still CAP_HEIGHT (the finally
+    // block reverts it before metaList.push runs) -- the rotation-aware local height computed
+    // later needs the SAME trim correction tn.height already reflects at this exact moment, or a
+    // rotated node in this branch would silently lose the CAP_HEIGHT fix.
+    var trimmedLocalH = null;
     if (!isPoint && vertTrim === 0 && autoResize === "HEIGHT") {
         var origLayoutPositioning = null;
         try {
@@ -897,7 +955,7 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
             }
             tn.leadingTrim = "CAP_HEIGHT";
             var trimmedAbs = tn.absoluteBoundingBox;
-            if (trimmedAbs) { abs = trimmedAbs; vertTrim = 1; }
+            if (trimmedAbs) { abs = trimmedAbs; vertTrim = 1; trimmedLocalH = tn.height; }
         } catch(eTrim) {
             // Leave abs/vertTrim exactly as originally computed (today's behavior) -- if font
             // loading or the property write fails for any reason, this node just doesn't get the
@@ -927,12 +985,36 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       if (!fillStyleName) fillStyleName = await getBoundColorVariableName(tn, "fills");
     } catch (eFcName) {}
 
+    // Rotation-aware final geometry: for a rotated node, replace the rotated-AABB-derived x/y/w/h
+    // with the node's true local (pre-rotation) size and its local origin's mapped page position
+    // (absoluteTransform's own translation column -- same indexing already relied on elsewhere in
+    // this file, e.g. walkFrameElement's bounds.x/y for the Affinity path). Point Text (the common
+    // case once isSingleLine above is corrected) never reads this w/h/x/y at all -- it's only
+    // consumed by the Area Text rebuild path, which still doesn't apply rotation itself, so a
+    // rotated node that genuinely needs Area Text (multi-line) will come out correctly SIZED and
+    // POSITIONED but not yet rotated. That residual gap is real but out of scope here: no rotated
+    // multi-line case has been found in practice, and getting Illustrator's rotate() pivot/sign
+    // convention right needs a live test case to verify against (the IDML path's equivalent fix
+    // was only trusted after a live round-trip probe -- see ui.html's rotDeg comment near
+    // walkElementToItem).
+    var finalX = abs.x - frameAbs.x, finalY = abs.y - frameAbs.y, finalW = abs.width, finalH = abs.height;
+    if (isRotated) {
+      try {
+        var mt = tn.absoluteTransform;
+        finalX = mt[0][2] - frameAbs.x;
+        finalY = mt[1][2] - frameAbs.y;
+        finalW = tn.width;
+        finalH = (trimmedLocalH != null) ? trimmedLocalH : tn.height;
+      } catch (eFin) {}
+    }
+
     metaList.push({
       k: key,
-      x: abs.x - frameAbs.x,
-      y: abs.y - frameAbs.y,
-      w: abs.width,
-      h: abs.height,
+      x: finalX,
+      y: finalY,
+      w: finalW,
+      h: finalH,
+      rot: rotDeg,
       a: align,
       v: alignV,
       s: fontSize,

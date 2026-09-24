@@ -3607,6 +3607,13 @@
 // Step 4: Reconstructs named styles, swatches, and Symbol Masters
 
 #target illustrator
+// Stubbed to a no-op for performance (see the "~6x JSX pipeline speedup" changelog entry) -- the
+// calls are left in place throughout this script so real runtime debugging can be re-enabled
+// cheaply (write to a File next to $.fileName) without having to re-instrument call sites from
+// scratch. That's exactly how the 2026-09 heading->body leading-clobber bug (see CHANGELOG) was
+// finally root-caused: a live write+readback showed Pass 4's per-segment leading write being
+// silently discarded whenever autoLeading was still on -- not reproducible from static reading
+// alone.
 function logMsg(msg) {}
 
 // ─── Progress window ───
@@ -4507,9 +4514,57 @@ function processGroup(group, doc, hasTidAnc) {
                         // count), so this never had a reliable fallback for merge gaps specifically.
                         var srcOwnSize = 0;
                         try { srcOwnSize = safeNumber(srcTf.textRange.characterAttributes.size); } catch(eSrcSize) {}
-                        var estLineHeight = (srcOwnSize > 0)
-                            ? (srcOwnSize * 1.25)
-                            : ((tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE));
+
+                        // ROOT CAUSE (2026-09), confirmed live via debug_log.txt on a real export:
+                        // the srcOwnSize * 1.25 guess below doesn't just feed a wrong gapTargetLeading
+                        // directly (see the isRunBoundary && newlinesCount === 1 fix further down) --
+                        // it ALSO corrupts newlinesCount's OWN rounding (topDiff / estLineHeight)
+                        // whenever Figma's real declared line-height differs meaningfully from 125%,
+                        // silently turning a real single-line-break transition into a FALSE
+                        // "newlinesCount === 2" (an imagined blank line). That routes AROUND the
+                        // narrow newlinesCount===1 fix entirely (the condition no longer matches) and
+                        // falls through to the ALSO-wrong "topDiff minus one estLineHeight" formula.
+                        // Measured case: "Chopped Radicchio & Treviso" -> "Shaved Persimmon..." (real
+                        // declared lh=10.08, a clean single break) measured topDiff=13.176; divided by
+                        // the wrong 7.875 guess rounds to newlinesCount=2 (13.176/7.875=1.673) and
+                        // produces gapTargetLeading=5.301 -- reproducing the exact ~5.3pt the user
+                        // measured live in Illustrator (should be ~10.08pt). The correct 10.08 divides
+                        // to 1.307, correctly rounding to 1.
+                        //
+                        // Fix: before falling back to the 1.25x guess, try to find this fragment's
+                        // OWN real segment by content-search against tMeta.chars -- same technique
+                        // resolveSegmentStarts already uses reliably elsewhere in this file -- and
+                        // prefer that segment's real lh. srcTf.textRange.contents is still the
+                        // fragment's original, untouched text at this point (moveTextPreservingColor
+                        // hasn't run yet). Falls back to the old 1.25x guess whenever no confident
+                        // match is found, so this can only improve accuracy, never regress the
+                        // already-working cases.
+                        var srcOwnText = "";
+                        try { srcOwnText = String(srcTf.textRange.contents || ""); } catch(eSrcText) {}
+                        var realSegLhPt = 0;
+                        if (srcOwnText && tMeta && tMeta.chars && tMeta.segments) {
+                            try {
+                                var srcSnippet = srcOwnText.replace(/^[\s\r\n]+/, "").substring(0, 16);
+                                if (srcSnippet.length >= 2) {
+                                    var srcFoundAt = tMeta.chars.indexOf(srcSnippet);
+                                    if (srcFoundAt > -1) {
+                                        for (var sgi2 = 0; sgi2 < tMeta.segments.length; sgi2++) {
+                                            var sgTest = tMeta.segments[sgi2];
+                                            if (srcFoundAt >= sgTest.start && srcFoundAt < sgTest.end && sgTest.lh > 0) {
+                                                realSegLhPt = sgTest.lh * GLOBAL_FIGMA_SCALE;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch(eRealLh) {}
+                        }
+
+                        var estLineHeight = (realSegLhPt > 0)
+                            ? realSegLhPt
+                            : ((srcOwnSize > 0)
+                                ? (srcOwnSize * 1.25)
+                                : ((tMeta && tMeta.lh > 0) ? (tMeta.lh * GLOBAL_FIGMA_SCALE) : ((tMeta ? tMeta.s : 12) * 1.25 * GLOBAL_FIGMA_SCALE)));
                         var newlinesCount = Math.max(1, Math.round(topDiff / estLineHeight));
 
                         // A real style-run boundary: this fragment's own size differs from the
@@ -4599,7 +4654,56 @@ function processGroup(group, doc, hasTidAnc) {
                     // apply as the LAST write once it's actually done with its own segment loop.
                     if (topDiff > 5 && tMeta && tMeta.k) {
                         try {
-                            _gapLeadingFixes.push({ key: tMeta.k, charIndex: preAppendCharCount, leading: gapTargetLeading });
+                            // FIXED (2026-09), live-verified on a real re-export -- a gap that was
+                            // rendering shorter than Figma's real measured topDiff whenever it
+                            // included an actual blank line (a menu's dish-to-dish gaps). The
+                            // 2026-08 comment above already tried and DISPROVED setting the blank
+                            // \r character's OWN leading (confirmed correct value written, zero
+                            // rendered effect) -- this takes a different angle instead: the
+                            // character immediately BEFORE the break, i.e. the outgoing (body)
+                            // text's own last real character (preInsertCharCount - 1, still the
+                            // real text at this point -- the \r's were inserted at
+                            // preInsertCharCount, srcTf's text hasn't been appended yet). Illustrator
+                            // apparently resolves a blank line's rendered height from the OUTGOING
+                            // line's own trailing leading rather than from the blank line's own
+                            // (structural-only) \r -- this is the character that actually controls
+                            // it. (newlinesCount - 1) covers every blank line in this gap, not just
+                            // one, generalizing past the common single-blank-line case.
+                            //
+                            // Pushed BEFORE the main gapTargetLeading entry below (smaller
+                            // charIndex first) -- the consumer (Pass 4) relies on this array being
+                            // in ascending charIndex order overall so it can safely iterate it
+                            // BACKWARD (descending) when applying attributes, avoiding invalidated
+                            // character DOM references from reflow. Pushing the larger index first
+                            // would flip that order for this one gap's pair of entries.
+                            if (newlinesCount > 1 && preInsertCharCount > 0) {
+                                _gapLeadingFixes.push({
+                                    key: tMeta.k,
+                                    charIndex: preInsertCharCount - 1,
+                                    leading: (newlinesCount - 1) * estLineHeight
+                                });
+                            }
+                            // ROOT CAUSE (2026-09), confirmed against a real exported JSX's own
+                            // BAKED_FIGMA_META: for the isRunBoundary && newlinesCount === 1 case
+                            // (the common heading->body transition), gapTargetLeading === estLineHeight
+                            // === srcOwnSize * 1.25 -- a BLIND 125% approximation, not Figma's real
+                            // declared line-height. A real export's baked segments showed the actual
+                            // body-paragraph's first-line leading at 160% of its font size (10.08pt
+                            // for a 6.3pt run, not the ~7.875pt this 1.25x guess produces) -- a ~2.2pt
+                            // shortfall, reproducing exactly the "gap under every heading looks
+                            // smaller than Figma" symptom. Pass 4's OWN per-segment loop (Step D & E,
+                            // below in this file) already reads and applies this run's REAL lh from
+                            // tMeta.segments correctly BEFORE this fix runs -- _gapLeadingFixes is
+                            // deliberately deferred to apply LAST (see the REVERTED comment above),
+                            // which means this push was overwriting an already-correct value with a
+                            // worse one purely because it happened to run after. Skip the push for
+                            // this specific case and let Pass 4's real per-segment value stand --
+                            // extraGapHeight already contributes 0 here too (gapTargetLeading ===
+                            // estLineHeight in this branch, so their difference is always 0), so
+                            // nothing else depends on this push firing for this case.
+                            if (!(isRunBoundary && newlinesCount === 1)) {
+                                _gapLeadingFixes.push({ key: tMeta.k, charIndex: preAppendCharCount, leading: gapTargetLeading });
+                            }
                         } catch(eGapPush) {}
                     }
                     try { srcTf.locked = false; } catch(eL) {}
@@ -5312,12 +5416,14 @@ function applyParagraphJustification(textFrame, meta) {
 
         try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
         try {
+            var psListPT = resolveParagraphSpacingList(textFrame, meta);
             for (var i = 0; i < textFrame.paragraphs.length; i++) {
                 var p = textFrame.paragraphs[i];
                 p.paragraphAttributes.justification = just;
                 p.paragraphAttributes.hyphenation = false;
-                if (meta.ps > 0) {
-                    p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
+                var thisPsPT = (i < psListPT.length) ? psListPT[i] : 0;
+                if (thisPsPT > 0) {
+                    p.paragraphAttributes.spaceAfter = thisPsPT * GLOBAL_FIGMA_SCALE;
                 }
             }
         } catch(e) {}
@@ -5331,14 +5437,17 @@ function applyParagraphJustification(textFrame, meta) {
         } catch(e) {}
     } else {
         try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }
-        try { 
+        try {
+            var psListAT = resolveParagraphSpacingList(textFrame, meta);
             for (var i = 0; i < textFrame.paragraphs.length; i++) {
                 var p = textFrame.paragraphs[i];
-                p.paragraphAttributes.justification = just; 
+                p.paragraphAttributes.justification = just;
                 p.paragraphAttributes.hyphenation = false; // Fix: Disable hyphenation globally
-                // Universal Paragraph Spacing Fix
-                if (meta.ps > 0) {
-                    p.paragraphAttributes.spaceAfter = meta.ps * GLOBAL_FIGMA_SCALE;
+                // Per-paragraph spacing (see resolveParagraphSpacingList) -- falls back to the
+                // old blanket meta.ps for single-segment frames.
+                var thisPsAT = (i < psListAT.length) ? psListAT[i] : 0;
+                if (thisPsAT > 0) {
+                    p.paragraphAttributes.spaceAfter = thisPsAT * GLOBAL_FIGMA_SCALE;
                 }
             }
         } catch (e) { }
@@ -5533,15 +5642,84 @@ function resolveSegmentStarts(meta, mergedText) {
         if (foundIdx > -1) {
             starts.push(foundIdx);
             searchFrom = foundIdx + 1; // next segment must start at or after this one
+        } else if (i > 0) {
+            // ROOT CAUSE (2026-09): a segment whose own text is too short to search for (a single
+            // letter/punctuation mark -- common in this codebase's real menu exports, where
+            // dietary-tag abbreviations like "GF"/"DF"/"VE" are styled letter-by-letter, each its
+            // own 1-character segment) used to fall back to adjustSegIndexForShift -- the OLD
+            // arithmetic index-shift estimate that the comment above this function already
+            // documents as proven unreliable and superseded BY this content-search. That fallback
+            // was still reachable for exactly the short-snippet case, silently reintroducing the
+            // same class of bug this function exists to fix: a font-size/style boundary landing on
+            // the wrong character (confirmed live: a menu's dietary tags and heading words came out
+            // with one letter at the wrong, larger/bolder size next to its correctly-sized neighbors).
+            // Fix: segments within the SAME meta/node are always CONTIGUOUS in Figma's own index
+            // space (insertions only ever happen at MERGE-FRAGMENT gaps between different nodes,
+            // never between two segments of one node -- see _segmentIndexShifts' own doc comment).
+            // So once segment i-1 has been resolved to a real position, segment i must start
+            // exactly (segs[i-1].end - segs[i-1].start) characters later -- a direct, guaranteed-
+            // correct propagation that needs no guessing, unlike either the search (too short/
+            // ambiguous a snippet) or the old global arithmetic tracker.
+            var prevSeg = meta.segments[i - 1];
+            var propagated = starts[i - 1] + Math.max(0, prevSeg.end - prevSeg.start);
+            starts.push(Math.max(propagated, searchFrom));
+            searchFrom = starts[i] + 1;
         } else {
-            // Fallback: the old arithmetic estimate. Still clamp to searchFrom so a bad fallback
-            // value can't jump backward before an already-resolved segment.
+            // First segment with no predecessor to propagate from: the old arithmetic estimate.
+            // Still clamp to searchFrom so a bad fallback value can't jump backward before an
+            // already-resolved segment (searchFrom is 0 here, so this is really just a floor of 0).
             var fallback = adjustSegIndexForShift(meta.k, seg.start);
             starts.push(Math.max(fallback, searchFrom));
             searchFrom = starts[i] + 1;
         }
     }
     return starts;
+}
+
+// ROOT CAUSE (2026-09): applyParagraphJustification's paragraph-spacing loop used to apply ONE
+// blanket meta.ps (the node's globally-sampled paragraphSpacing -- code.js reads it from just the
+// FIRST paragraph via getRangeParagraphSpacing(0,1) whenever it's figma.mixed across the node) to
+// EVERY paragraph in the merged frame. Real designed multi-paragraph text commonly has a
+// genuinely DIFFERENT paragraphSpacing per paragraph -- e.g. a menu's small heading->body gap vs
+// a larger gap between one dish's body and the next dish's heading -- so stamping one sampled
+// value everywhere produced gaps that don't match Figma's real per-paragraph intent, visibly
+// inconsistent across otherwise-identical repeated blocks (confirmed live on a real menu export).
+// Each Figma style-run segment now carries its OWN paragraphSpacing (seg.ps, see code.js) the same
+// way it already carries its own font/size/leading -- map each of this frame's paragraphs to the
+// segment its own first character falls in and use THAT segment's own ps instead of the single
+// sampled value. Falls back to the old blanket meta.ps for single-segment frames (unchanged
+// behavior -- there's only one value to have anyway) and on any failure, so this can only improve
+// on the old behavior, never regress it.
+function resolveParagraphSpacingList(textFrame, meta) {
+    var count = 0;
+    try { count = textFrame.paragraphs.length; } catch(eCount) { return []; }
+    var fallback = (meta && meta.ps > 0) ? meta.ps : 0;
+    var out = [];
+    for (var i = 0; i < count; i++) out.push(fallback);
+
+    if (!meta || !meta.segments || meta.segments.length <= 1) return out;
+
+    try {
+        var mergedText = textFrame.contents;
+        var segStarts = resolveSegmentStarts(meta, mergedText);
+        var runningIdx = 0;
+        for (var pi = 0; pi < count; pi++) {
+            // Last segment whose resolved start is at or before this paragraph's own start --
+            // i.e. the segment this paragraph's first character actually belongs to. segStarts is
+            // non-decreasing (resolveSegmentStarts' searchFrom only ever moves forward), so a
+            // simple forward scan with an early break is enough.
+            var owningSeg = 0;
+            for (var sgi = 0; sgi < segStarts.length; sgi++) {
+                if (segStarts[sgi] <= runningIdx) owningSeg = sgi; else break;
+            }
+            var segObj = meta.segments[owningSeg];
+            out[pi] = (segObj && typeof segObj.ps === "number") ? segObj.ps : fallback;
+            try { runningIdx += textFrame.paragraphs[pi].characters.length + 1; } catch(eLen) { runningIdx++; }
+        }
+    } catch(eResolve) {
+        // Any failure: keep the blanket fallback array already populated above.
+    }
+    return out;
 }
 
 function applyVerticalAlignment(textFrame, vAlign, vt) {
@@ -6262,10 +6440,14 @@ function applyNamedStylesToAll(doc) {
                         try {
                             var adjSegStart = segStarts[sgi];
                             var adjSegEnd = (sgi + 1 < segStarts.length) ? segStarts[sgi + 1] : (msChars ? msChars.length : seg.end);
-                            logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s + " start=" + seg.start + "->" + adjSegStart + " end=" + seg.end + "->" + adjSegEnd);
                             var segFont = getExactFont(seg.ff, seg.fs);
                             var segSize = seg.s > 0 ? seg.s : meta.s;
                             var segLh = seg.lh > 0 ? seg.lh : meta.lh;
+                            // TEMPORARY (2026-09) diagnostic: added seg.lh/segLh for the heading->body
+                            // gap investigation (was missing from this line before).
+                            logMsg("      Segment " + sgi + ": ff=" + seg.ff + " fs=" + seg.fs + " s=" + seg.s +
+                                " seg.lh=" + seg.lh + " segLh(final)=" + segLh +
+                                " start=" + seg.start + "->" + adjSegStart + " end=" + seg.end + "->" + adjSegEnd);
                             var segLs = (seg.ls !== undefined && seg.ls !== 0) ? seg.ls : meta.ls;
                             var szStr2 = segSize ? (Math.round(segSize * 10) / 10 + "pt") : "";
                             var segStyleName = (seg.ff + " " + seg.fs + (szStr2 ? " " + szStr2 : "")).replace(/[^a-zA-Z0-9_\- ]/g, "");
@@ -6318,7 +6500,21 @@ function applyNamedStylesToAll(doc) {
                                         // as reliably as the second one used to.
                                         try { cObj = msChars[chi]; } catch(eRefetch) {}
                                         if (segLh > 0) {
-                                            try { cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE; } catch(eL1) {}
+                                            try {
+                                                // ROOT CAUSE (2026-09), confirmed via a live write+readback diagnostic
+                                                // on a real export: this explicit .leading write was silently ignored
+                                                // whenever the character still had autoLeading === true (inherited from
+                                                // Illustrator's SVG import) -- Illustrator keeps auto-computing the
+                                                // leading (~120% of font size) and discards the assigned number, with
+                                                // no exception thrown. Measured live: wrote 10.08 to a real character,
+                                                // read back 7.56 (exactly 6.3 * 1.2, the auto-leading fallback) one
+                                                // line later. autoLeading must be explicitly disabled BEFORE the
+                                                // .leading write for it to actually stick -- the OTHER leading writer
+                                                // in this same file (_gapLeadingFixes' consumer, below) already does
+                                                // this correctly; this one, Pass 4's own per-segment loop, did not.
+                                                cObj.characterAttributes.autoLeading = false;
+                                                cObj.characterAttributes.leading = segLh * GLOBAL_FIGMA_SCALE;
+                                            } catch(eL1) {}
                                         }
                                         if (segLs !== undefined && segLs !== 0) {
                                             try { cObj.characterAttributes.tracking = segLs; } catch(eT1) {}
