@@ -15,8 +15,18 @@ Details: [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.
 1. ⚠ **Background-blur backdrop bake** (`exportNodeWithBackdrop`, `code.js`) and the text **fill-opacity**
    (`meta.fo` + SVG `opacity`) were implemented but not re-run end to end from inside Figma. Re-export the nested
    test deck and check page 3's frosted panels and the muted captions.
-2. **Area text ~3–5 pt lower than Figma** (multi-line headlines/body, pages 4/7/13/14). Not investigated; look at
-   `areaTypeOptions.firstBaseline` / `rebuildAsAreaText`'s top offset first (pipeline reference Part 7).
+2. **Area text 0–5 px lower than Figma** (only the 55 rebuilt multi-line layers; the 169 point-text layers are
+   within ±1 px — measured). The opt-in "Pixel-align text boxes (experimental)" option (`alignAreaTextBaselines`,
+   JSX Step 4d) is **verified on the test deck**: all 55 area layers within ±1 px of Figma (mean −0.02 px, 46 at
+   exactly 0 px; page-3 80 pt headline −6 → 0 px), run 25.3 s, moved 55 / failed 0 / cleanup problems 0. It reads
+   Figma's baseline from the SVG fragment's `.anchor` and measures the rebuilt frame with a duplicate set to "H" +
+   `createOutline()` (bounds[3] = baseline); `convertAreaObjectToPointObject()` does NOT work for this on the
+   user's install. Shipped as **opt-in (default OFF)**; verified on ONE deck only — run a second, different deck
+   (other fonts/sizes, mixed-size boxes, CENTER/BOTTOM alignment) before considering default-on.
+   Testing gotcha: Figma keeps a plugin's UI loaded while its window is open — close and reopen the plugin after
+   editing `ui.html`, or exports silently use the old script.
+   Lesson: the first two live attempts failed (and the first left 55 stray duplicates); always check duplicate
+   text counts through the MCP after testing a feature that creates temporary objects.
 3. **`processGroup` re-visits each text frame once per wrapping group** (7,204 visits for 224 real layers,
    ≈13 s of the remaining 25 s). Cutting it changes iteration semantics — compare before/after side by side.
 4. Page 14's photo fade shows a lighter band vs Figma (minor).

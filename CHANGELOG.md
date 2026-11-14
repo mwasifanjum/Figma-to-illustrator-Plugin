@@ -63,6 +63,34 @@ re-run end to end from inside Figma.**
 **Known remaining differences (this deck):** multi-line (area) text sits ~3–5 pt lower than in Figma
 (headlines/body on pages 4, 7, 13, 14); page 14's photo fade shows a lighter band; frosted-glass look
 unverified (⚠ above).
+- *Measured (row-profile match vs Figma, 224 text layers):* point text (169 layers) is within ±1 px; only the
+  55 rebuilt area-text layers are low, 0–5 px growing with font size (~4.4 px at 56 pt).
+- ⚠ **Opt-in "Pixel-align text boxes (experimental)"** (default OFF; `PIXEL_ALIGN_AREA_TEXT`): reads Figma's
+  exact first-line baseline from the SVG-imported fragment before the rebuild, measures the rebuilt frame's real
+  baseline on a throwaway point-text duplicate after fonts/leading are final, and nudges the box by the
+  difference (guarded: ignores shifts > 12 pt, any failure leaves the frame untouched; the alert reports moved /
+  aligned / skipped / failed). **Written without being able to run ExtendScript — untested until a live run.**
+  - *First live run (2026-11-14): all 55 area boxes reported "failed" and the throwaway probes were NOT removed*
+    (55 stray point-text duplicates left in the document, found via the Illustrator MCP: pairs of text objects
+    with the same top-left, one narrower). The convert step evidently works; the baseline read and/or the removal
+    did not. The pass now removes probes explicitly, sweeps leftover point-text siblings with identical contents,
+    and the alert reports the failing stage + first error messages. Still unverified.
+  - *Second live run:* clean (no leftovers) but still 55/55 "notPoint": `convertAreaObjectToPointObject()` does not
+    return usable point text on this install (kind stayed AREATEXT). The probe now **duplicates the area frame, sets
+    its text to "H", outlines it and reads the outline's bottom edge** (an "H" sits on the baseline) instead of
+    converting; frames whose segments differ in font/size are skipped (segments that differ only in line-height
+    are fine). **Third live run — VERIFIED:** alert "moved 54 (max 4.97pt), skipped 1, failed 0, probe cleanup
+    problems 0", run still 25.3s. Re-measured against Figma (row-profile match, 55 area layers): mean offset
+    **+1.64px → −0.13px**, layers at exactly 0px **11 → 45**, 56pt headlines **+4.43 → −0.14px**, 14pt
+    **+2.15 → +0.23px**; point text unchanged (169 layers, median 0px). No stray duplicates left (checked via the
+    Illustrator MCP). The one skipped layer (page-3 80pt headline, two segments differing only in line-height)
+    stayed at −6px; the skip rule was then narrowed to size/font differences. **Fourth live run — VERIFIED:**
+    "moved 55 (max 5.90pt), skipped 0, failed 0, cleanup problems 0", 25.3s; all 55 area layers within ±1px of Figma
+    (mean −0.02px, 46 at exactly 0px), the page-3 headline −6px → 0px, point text unchanged (169 layers within ±1px).
+    Note for testing: Figma keeps a plugin's UI loaded while its window stays open — close and reopen the plugin
+    after editing `ui.html` or an export will silently use the old script.
+    The option remains opt-in (default OFF); candidate to make default-on after one more clean run.
+    Pitfall recorded: `convertAreaObjectToPointObject()` does not yield point text here; the outlined-"H" probe does.
 
 ### Changed — Affinity export now runs on the FramePress engine
 The Affinity target no longer uses this plugin's own scene walker + IDML writer. Those kept producing

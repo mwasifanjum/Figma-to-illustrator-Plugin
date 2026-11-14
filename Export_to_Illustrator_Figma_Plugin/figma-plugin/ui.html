@@ -551,6 +551,10 @@
       <span class="row-text"><span class="row-title">Outline text</span><span class="help">Convert text to vector shapes (no longer editable)</span></span>
       <input type="checkbox" class="switch" id="outlineText">
     </label>
+    <label class="row" id="pixelAlignAreaTextLabel">
+      <span class="row-text"><span class="row-title">Pixel-align text boxes (experimental)</span><span class="help">Illustrator: line up multi-line text with Figma's baseline. Adds a few seconds.</span></span>
+      <input type="checkbox" class="switch" id="pixelAlignAreaText">
+    </label>
     <label class="row">
       <span class="row-text"><span class="row-title">Strip hidden layers</span><span class="help">Leave invisible layers out of the export</span></span>
       <input type="checkbox" class="switch" id="stripHidden" checked>
@@ -3986,7 +3990,8 @@ ${r}
         });
         
         const scaleVal = svgMeta.scaleFactor || 1;
-        const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\n';
+        const pixelAlignAreaText = !!(document.getElementById("pixelAlignAreaText") && document.getElementById("pixelAlignAreaText").checked);
+        const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\nvar PIXEL_ALIGN_AREA_TEXT = ' + (pixelAlignAreaText ? 'true' : 'false') + ';\n';
         // Insert right after #target illustrator
         jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
         const bom = "\uFEFF";
@@ -4849,6 +4854,13 @@ function main() {
     } catch(e) { varFontDebug += " ERR:" + e; }
     stageMark("Variable-font pass (4c)");
 
+    // ─── STEP 4d (opt-in): pixel-align area-text first baselines to Figma's ───
+    var _baseStats = null;
+    if (typeof PIXEL_ALIGN_AREA_TEXT !== "undefined" && PIXEL_ALIGN_AREA_TEXT === true) {
+        try { _baseStats = alignAreaTextBaselines(); } catch (eBase) { _baseStats = null; }
+        stageMark("Area-text baseline alignment");
+    }
+
     // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
     var cmykError = "";
     var docValid = false;
@@ -4918,6 +4930,18 @@ function main() {
           (cmykError ? "\nCMYK conv error: " + cmykError : "");
 
     summaryMsg += "\n\nTiming (where the run's time went):" + stageSummary() + phaseSummary();
+    if (_baseStats) {
+        summaryMsg += "\n\nArea-text baseline alignment (opt-in): moved " + _baseStats.fixed + " (max " +
+            _baseStats.maxShift.toFixed(2) + "pt), already aligned " + _baseStats.aligned +
+            ", skipped " + _baseStats.skipped + ", failed " + _baseStats.failed;
+        summaryMsg += "\n  probe cleanup problems: " + _baseStats.leftoverStuck;
+        if ((_baseStats.failed > 0 || _baseStats.leftoverStuck > 0) && _baseStats.why) {
+            var _wl = "";
+            for (var _wk in _baseStats.why) { if (_baseStats.why[_wk] > 0) _wl += (_wl ? ", " : "") + _wk + " " + _baseStats.why[_wk]; }
+            summaryMsg += "\n  failed at: " + _wl;
+            for (var _mi = 0; _mi < _baseStats.msgs.length; _mi++) summaryMsg += "\n  " + _baseStats.msgs[_mi];
+        }
+    }
 
     // Diagnostic only -- see _unnamedVectorColorCount in applyNamedStylesToAll. Most relevant to
     // Outline Text: an outlined glyph is a vector fill with no TextFrame anywhere, so if its real
@@ -5684,7 +5708,16 @@ function processGroup(group, doc, hasTidAnc) {
                 _PHC.pointText++;
                 phMark("POINT text: break restore + justification + font + rename");
             } else {
+                // Opt-in baseline alignment: capture the SVG's exact first-line baseline BEFORE rebuilding
+                // (targetTf is removed inside rebuildAsAreaText). See alignAreaTextBaselines.
+                var _tgtBaseline = null;
+                if (typeof PIXEL_ALIGN_AREA_TEXT !== "undefined" && PIXEL_ALIGN_AREA_TEXT === true) {
+                    try { _tgtBaseline = readBaselineDoc(targetTf); } catch (eTb) { _tgtBaseline = null; }
+                }
                 var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
+                if (_tgtBaseline !== null && isValid(areaFrame)) {
+                    _AREA_BASE_FIXES.push({ frame: areaFrame, target: _tgtBaseline, multi: segmentsDifferInSizeOrFont(tMeta) });
+                }
                 _PHC.areaText++;
                 phMark("AREA text: rebuildAsAreaText");
                 // tMeta can legitimately be null here (metadata lookup miss on an unmatched
@@ -6118,6 +6151,99 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
     }
     applyComposer(areaFrame, meta);
     return areaFrame;
+}
+
+// ─── OPT-IN: PIXEL-ALIGN AREA TEXT BASELINES (baked flag PIXEL_ALIGN_AREA_TEXT) ───
+// Measured on a real deck (row-profile match vs Figma, 224 text layers): POINT text (169 layers) sits within
+// +/-1px of Figma -- its position comes straight from the SVG -- but rebuilt AREA text (55 multi-line layers)
+// sits 1-5px LOW, growing with font size (~4.4px at 56pt): the box is placed at Figma's node top and
+// Illustrator's own first-baseline placement (font ascent) differs from Figma's. Rather than guess font
+// metrics, we align the FIRST BASELINE to the exact one the SVG already carried:
+//   1. before rebuilding, read the first fragment's baseline (point-text .anchor y; document coords);
+//   2. after fonts/leading are final, measure the rebuilt frame's real first baseline on a throwaway
+//      duplicate converted to point text (same trick applyPointTextConversion already uses);
+//   3. nudge the box by the difference.
+// Every step is guarded: any failure/implausible value leaves the frame exactly as it was.
+var _AREA_BASE_FIXES = [];
+function segmentsDifferInSizeOrFont(meta) {
+    // True when a frame's style segments differ in font/size (so a single-"H" probe could not represent the first
+    // line). Segments that differ ONLY in line-height are fine: the first line's baseline depends on the first
+    // character's own size and leading, which the probe keeps.
+    try {
+        if (!meta || !meta.segments || meta.segments.length < 2) return false;
+        var s0 = meta.segments[0];
+        for (var i = 1; i < meta.segments.length; i++) {
+            var s = meta.segments[i];
+            if (s.s !== s0.s || s.ff !== s0.ff || s.fs !== s0.fs) return true;
+        }
+    } catch (e) { return true; }
+    return false;
+}
+function readBaselineDoc(tf) {
+    // Baseline (y, document coordinates) of a POINT-text frame, or null.
+    var y = null;
+    var prevSys = null;
+    try { prevSys = app.coordinateSystem; app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM; } catch (e0) {}
+    try {
+        if (isValid(tf) && tf.kind === TextType.POINTTEXT) {
+            var a = tf.anchor;
+            if (a && typeof a[1] === "number" && !isNaN(a[1])) y = a[1];
+        }
+    } catch (e1) {}
+    try { if (prevSys !== null) app.coordinateSystem = prevSys; } catch (e2) {}
+    return y;
+}
+function alignAreaTextBaselines() {
+    // MEASUREMENT (v2): convertAreaObjectToPointObject() is NOT usable here -- on a real run it did not hand back
+    // point text (kind stayed AREATEXT for all 55 probes). Instead: duplicate the finished area frame, replace its
+    // text with a single "H" (first character's formatting is kept), outline it, and read the outline's bottom edge.
+    // An "H" sits flat on the baseline, so geometricBounds[3] (document coords, y up) IS the first baseline.
+    // The probe (outlined group) is always removed. Frames whose first line mixes sizes (multi-segment) are skipped.
+    // `why` counts WHERE failures happen and keeps the first few messages for the "Done!" alert.
+    var st = { fixed: 0, aligned: 0, skipped: 0, failed: 0, maxShift: 0, leftoverRemoved: 0, leftoverStuck: 0,
+               why: { dup: 0, contents: 0, outline: 0, bounds: 0, apply: 0, remove: 0, other: 0 }, msgs: [] };
+    function note(stage, e) {
+        st.why[stage]++;
+        try { if (st.msgs.length < 5) st.msgs.push(stage + ": " + (e && e.message ? e.message : String(e))); } catch (eN) {}
+    }
+    if (!_AREA_BASE_FIXES.length) return st;
+    var prevSys = null;
+    try { prevSys = app.coordinateSystem; app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM; } catch (e0) {}
+    for (var i = 0; i < _AREA_BASE_FIXES.length; i++) {
+        var fx = _AREA_BASE_FIXES[i];
+        var f = fx.frame;
+        var dup = null, ol = null, base = null, pendingDy = null;
+        try {
+            if (!isValid(f) || f.kind !== TextType.AREATEXT || fx.multi) { st.skipped++; continue; }
+            try { dup = f.duplicate(); } catch (eD) { note("dup", eD); st.failed++; continue; }
+            try { dup.contents = "H"; } catch (eCt) { note("contents", eCt); }
+            try { ol = dup.createOutline(); } catch (eO) { note("outline", eO); ol = null; }
+            try {
+                if (ol && isValid(ol)) {
+                    var gb = ol.geometricBounds;           // [left, top, right, bottom], document coords (y up)
+                    if (gb && typeof gb[3] === "number" && !isNaN(gb[3])) base = gb[3];
+                    else note("bounds", "gb=" + String(gb));
+                }
+            } catch (eB) { note("bounds", eB); }
+        } catch (eFix) { st.failed++; note("other", eFix); }
+
+        // ---- always remove the probe(s) and record why if that fails ----
+        try { if (ol && isValid(ol)) ol.remove(); } catch (eR1) { note("remove", eR1); st.leftoverStuck++; }
+        try { if (dup && isValid(dup)) dup.remove(); } catch (eR2) { /* normally consumed by createOutline */ }
+
+        if (base === null) { if (isValid(f)) st.failed++; continue; }
+        var dy = fx.target - base;                         // document coords: y grows upward
+        var ady = Math.abs(dy);
+        if (ady < 0.05) { st.aligned++; continue; }
+        if (ady > 12) { st.skipped++; continue; }          // implausible -> leave untouched
+        try {
+            f.top = f.top + dy;
+            st.fixed++;
+            if (ady > st.maxShift) st.maxShift = ady;
+        } catch (eAp) { st.failed++; note("apply", eAp); }
+    }
+    try { if (prevSys !== null) app.coordinateSystem = prevSys; } catch (e9) {}
+    return st;
 }
 
 function applyPointTextConversion(textFrame, meta) {
