@@ -1,4 +1,17 @@
-figma.showUI(__html__, { width: 450, height: 650, title: "Figma to Illustrator / Affinity" });
+// themeColors:true makes Figma put figma-light / figma-dark on the UI's <html> (and keep it in sync
+// when the user changes the app theme), which the panel's "Auto" theme mode follows.
+figma.showUI(__html__, { width: 450, height: 650, title: "Figma to Illustrator / Affinity", themeColors: true });
+
+/* FP-ENGINE:BEGIN */
+(()=>{function he(e){let r=/([MLHVCSQTZmlhvcsqtz])|(-?\d*\.?\d+(?:[eE][-+]?\d+)?)/g,i=[],t;for(;t=r.exec(e);)t[1]?i.push(t[1]):i.push(parseFloat(t[2]));return i}function V(e){if(!e||typeof e!="string")return null;let r=he(e);if(r.length===0)return null;let i=[],t=0,n=0,l=0,y=0,c=!1,d=!1,g=null,h=null,P=(o,s)=>{let f=i[i.length-1];f&&(f.rx=o,f.ry=s)},m=0,H="";for(;m<r.length;){let o=r[m];if(typeof o=="string"&&(H=o,m++),H==="")return null;let s=H.toUpperCase(),f=H!==s;if(s==="Z"){if(d=!0,t=l,n=y,m++,m<r.length)return null;continue}if(s==="M"){if(c)return null;let u=r[m],p=r[m+1];if(typeof u!="number"||typeof p!="number")return null;m+=2,t=f?t+u:u,n=f?n+p:p,l=t,y=n,i.push({ax:t,ay:n,lx:t,ly:n,rx:t,ry:n}),c=!0,g=null,h=null,H=f?"l":"L";continue}if(!c)return null;if(s==="L"){let u=r[m],p=r[m+1];if(typeof u!="number"||typeof p!="number")return null;m+=2,t=f?t+u:u,n=f?n+p:p,i.push({ax:t,ay:n,lx:t,ly:n,rx:t,ry:n}),g=null,h=null}else if(s==="H"){let u=r[m];if(typeof u!="number")return null;m+=1,t=f?t+u:u,i.push({ax:t,ay:n,lx:t,ly:n,rx:t,ry:n}),g=null,h=null}else if(s==="V"){let u=r[m];if(typeof u!="number")return null;m+=1,n=f?n+u:u,i.push({ax:t,ay:n,lx:t,ly:n,rx:t,ry:n}),g=null,h=null}else if(s==="C"){let u=r.slice(m,m+6);if(u.length<6||u.some(b=>typeof b!="number"))return null;m+=6;let[p,N,M,F,S,w]=u,E=f?t+p:p,a=f?n+N:N,A=f?t+M:M,C=f?n+F:F,O=f?t+S:S,x=f?n+w:w;P(E,a),i.push({ax:O,ay:x,lx:A,ly:C,rx:O,ry:x}),g={x:A,y:C},h=null,t=O,n=x}else if(s==="S"){let u=r.slice(m,m+4);if(u.length<4||u.some(O=>typeof O!="number"))return null;m+=4;let[p,N,M,F]=u,S=f?t+p:p,w=f?n+N:N,E=f?t+M:M,a=f?n+F:F,A=g?2*t-g.x:t,C=g?2*n-g.y:n;P(A,C),i.push({ax:E,ay:a,lx:S,ly:w,rx:E,ry:a}),g={x:S,y:w},h=null,t=E,n=a}else if(s==="Q"){let u=r.slice(m,m+4);if(u.length<4||u.some(b=>typeof b!="number"))return null;m+=4;let[p,N,M,F]=u,S=f?t+p:p,w=f?n+N:N,E=f?t+M:M,a=f?n+F:F,A=t+2/3*(S-t),C=n+2/3*(w-n),O=E+2/3*(S-E),x=a+2/3*(w-a);P(A,C),i.push({ax:E,ay:a,lx:O,ly:x,rx:E,ry:a}),h={x:S,y:w},g=null,t=E,n=a}else if(s==="T"){let u=r.slice(m,m+2);if(u.length<2||u.some(O=>typeof O!="number"))return null;m+=2;let[p,N]=u,M=f?t+p:p,F=f?n+N:N,S=h?2*t-h.x:t,w=h?2*n-h.y:n,E=t+2/3*(S-t),a=n+2/3*(w-n),A=M+2/3*(S-M),C=F+2/3*(w-F);P(E,a),i.push({ax:M,ay:F,lx:A,ly:C,rx:M,ry:F}),h={x:S,y:w},g=null,t=M,n=F}else return null}return i.length<2?null:{points:i,closed:d}}function ne(e,r){let i=(t,n)=>[r[0][0]*t+r[0][1]*n+r[0][2],r[1][0]*t+r[1][1]*n+r[1][2]];return e.map(t=>{let[n,l]=i(t.ax,t.ay),[y,c]=i(t.lx,t.ly),[d,g]=i(t.rx,t.ry);return{ax:n,ay:l,lx:y,ly:c,rx:d,ry:g}})}function q(e){if(!e||typeof e!="string")return[];let r=e.split(/(?=[Mm])/).map(i=>i.trim()).filter(i=>i.length>0);return r.length>0?r:[e]}function pe(e){let r=0;for(let i=0;i<e.length;i++){let t=e[i],n=e[(i+1)%e.length];r+=t.ax*n.ay-n.ax*t.ay}return r/2}function ge(e,r){let i=!1;for(let t=0,n=r.length-1;t<r.length;n=t++){let l=r[t].ax,y=r[t].ay,c=r[n].ax,d=r[n].ay;y>e.ay!=d>e.ay&&e.ax<(c-l)*(e.ay-y)/(d-y+(d-y===0?1e-9:0))+l&&(i=!i)}return i}function me(e){return{points:e.points.slice().reverse().map(i=>({ax:i.ax,ay:i.ay,lx:i.rx,ly:i.ry,rx:i.lx,ry:i.ly})),closed:e.closed}}function re(e){let r=e.length,i=e.map(n=>pe(n.points)),t=new Array(r);for(let n=0;n<r;n++){let l=e[n];if(!isFinite(i[n])||Math.abs(i[n])<1e-9){t[n]=l;continue}let y=0;for(let g=0;g<r;g++)g===n||!e[g].points||e[g].points.length<3||ge(l.points[0],e[g].points)&&y++;let c=y%2===0,d=i[n]>0;t[n]=c!==d?me(l):l}return t}var X="fpFullRes",ie="FramePress Full-res Sources";function z(e){try{let r=e.getPluginData(X);return r?JSON.parse(r):null}catch{return null}}function se(e){return!("fills"in e)||!Array.isArray(e.fills)?null:e.fills.find(i=>i.type==="IMAGE"&&i.visible!==!1)?.imageHash??null}async function K(e){let r=se(e);if(!r)return null;let i=figma.getImageByHash(r);return i?await i.getSizeAsync():null}async function de(){let e=figma.root.children.find(r=>r.name===ie);return e||(e=figma.createPage(),e.name=ie),await e.loadAsync(),e}async function ae(e){let r=await figma.getNodeByIdAsync(e.nodeId);if(!r||r.removed||!("fills"in r))throw new Error("That layer no longer exists.");let i=await K(r);if(!i)throw new Error("That layer has no image to link a full-resolution original to.");let t=i.width/i.height,n=e.fullWidth/e.fullHeight;if(Math.abs(t-n)/t>.02)throw new Error(`The original is ${e.fullWidth}x${e.fullHeight}, but this layer's image is ${i.width}x${i.height}. They have different proportions, so it is not the same picture.`);let l=await de(),y=z(r);if(y){let h=await figma.getNodeByIdAsync(y.sourceId);h&&!h.removed&&h.remove()}let c=0;for(let h of l.children)c=Math.max(c,h.y+h.height+200);let d=figma.createFrame();d.name=`Full-res source: ${r.name}`,d.resize(e.fullWidth,e.fullHeight),d.x=0,d.y=c,d.fills=[],d.clipsContent=!0,l.appendChild(d);for(let h of e.tiles){let P=figma.createRectangle();P.name=`Tile ${h.x},${h.y}`,d.appendChild(P),P.x=h.x,P.y=h.y,P.resize(h.w,h.h);let m=figma.createImage(h.bytes);P.fills=[{type:"IMAGE",imageHash:m.hash,scaleMode:"FILL"}]}let g={sourceId:d.id,previewWidth:i.width,previewHeight:i.height,fullWidth:e.fullWidth,fullHeight:e.fullHeight,format:e.format};r.setPluginData(X,JSON.stringify(g)),d.setPluginData("fpFullResFor",r.id)}async function _(e){let r=z(e);if(!r)return null;try{let i=await figma.getNodeByIdAsync(r.sourceId);if(!i||i.removed||!("children"in i))return null;let t=[];for(let n of i.children){if(n.type!=="RECTANGLE")continue;let l=se(n),y=l?figma.getImageByHash(l):null;y&&t.push({x:n.x,y:n.y,w:n.width,h:n.height,buffer:await y.getBytesAsync()})}return t.length===0?null:{previewWidth:r.previewWidth,previewHeight:r.previewHeight,fullWidth:r.fullWidth,fullHeight:r.fullHeight,format:r.format,tiles:t}}catch(i){return console.warn("Could not read the full-resolution source for",e.id,i),null}}async function Q(e){let r=[e];"findAllWithCriteria"in e&&r.push(...e.findAllWithCriteria({pluginData:{keys:[X]}}));let i=new Set,t=[];for(let n of r){if(i.has(n.id)||!z(n))continue;i.add(n.id);let l=await _(n);l&&t.push(l)}return t}function xe(e){return e==="CropMarks"||e==="TrimBox"||e.startsWith("[Bleed")||e.startsWith("[Margin")}async function U(e,r,i,t="idml"){if(!e.visible)return null;let n=1,l=1;if("absoluteTransform"in e){let a=e.absoluteTransform;n=Math.sqrt(a[0][0]*a[0][0]+a[1][0]*a[1][0]),l=Math.sqrt(a[0][1]*a[0][1]+a[1][1]*a[1][1])}let y=be(e),c=e.absoluteTransform,d={x:(y?Math.min(c[0][2],c[0][2]+c[0][0]*e.width):c[0][2])-r.x,y:(y?Math.min(c[1][2],c[1][2]+c[1][1]*e.height):c[1][2])-r.y,w:e.width*n,h:e.height*l},g=y?0:Math.atan2(e.absoluteTransform[1][0],e.absoluteTransform[0][0])*180/Math.PI,h=!1;if("absoluteTransform"in e){let a=e.absoluteTransform,A=a[0][0]*a[1][1]-a[0][1]*a[1][0];h=!y&&(A<0||Math.abs(g)>.05)}let P="opacity"in e?e.opacity:1,m="blendMode"in e?String(e.blendMode):"NORMAL",H;"cornerRadius"in e&&typeof e.cornerRadius=="symbol"&&"topLeftRadius"in e&&(H={tl:e.topLeftRadius||0,tr:e.topRightRadius||0,br:e.bottomRightRadius||0,bl:e.bottomLeftRadius||0});let o={type:"rect",id:e.id,name:e.name,bounds:d,rotation:g,opacity:P,blendMode:m,fills:await Ae(e),strokes:await Ne(e),effects:"effects"in e?Re(e.effects,n,l):[],clipContent:"clipsContent"in e?!!e.clipsContent:!1,strokeAlign:"strokeAlign"in e?String(e.strokeAlign):"CENTER",cornerRadius:"cornerRadius"in e?typeof e.cornerRadius=="symbol"?"mixed":e.cornerRadius:0,cornerRadii:H},s=Se(e),f=(e.type==="FRAME"||e.type==="COMPONENT"||e.type==="INSTANCE")&&!h,u="strokeWeight"in e&&typeof e.strokeWeight=="symbol"&&!f,p="strokeWeight"in e&&typeof e.strokeWeight=="symbol"&&f,N="cornerRadius"in e&&(e.cornerRadius!==0||typeof e.cornerRadius=="symbol"),M=o.effects.some(a=>a.visible&&(t==="pdf"||a.type!=="DROP_SHADOW"&&a.type!=="INNER_SHADOW"));if(e.type==="TEXT"){o.type="text",o.textData=await we(e,i,n,l),e.absoluteRenderBounds&&(o.pdfBounds={x:(e.absoluteRenderBounds.x-r.x)*n,y:(e.absoluteRenderBounds.y-r.y)*l,w:e.absoluteRenderBounds.width*n,h:e.absoluteRenderBounds.height*l});try{let a=await e.exportAsync({format:"PNG",constraint:{type:"SCALE",value:4}});a&&a.length>0&&(o.image={dpi:288,buffer:a,format:"png"})}catch{console.warn(`[SceneWalker] Failed to export PNG for text node ${e.id}`)}}else if(e.type==="RECTANGLE"&&!h&&!M)o.type="rect";else if(e.type==="ELLIPSE"&&!h&&!M)o.type="ellipse";else if(s&&!(Pe(e)&&!("isMask"in e&&e.isMask))||u||e.type==="STAR"||e.type==="POLYGON"||e.type==="BOOLEAN_OPERATION"||e.type==="VECTOR"||e.type==="LINE"||(e.type==="RECTANGLE"||e.type==="ELLIPSE")&&(h||M)){let a=!1,A=[];if((e.type==="VECTOR"||e.type==="LINE"||e.type==="STAR"||e.type==="POLYGON"||e.type==="BOOLEAN_OPERATION")&&"vectorPaths"in e&&Array.isArray(e.vectorPaths))for(let x of e.vectorPaths)for(let b of q(x.data))A.push({d:b,rule:x.windingRule});A.length===0&&e.type==="LINE"&&"width"in e&&typeof e.width=="number"&&isFinite(e.width)&&e.width>0&&A.push({d:`M 0 0 L ${e.width} 0`,rule:"NONZERO"});let C=x=>ne(x,e.absoluteTransform).map(b=>({ax:b.ax-r.x,ay:b.ay-r.y,lx:b.lx-r.x,ly:b.ly-r.y,rx:b.rx-r.x,ry:b.ry-r.y}));if(("fills"in e&&Array.isArray(e.fills)&&e.fills.some(x=>x.type==="IMAGE"&&x.visible!==!1)||M)&&(A.length=0),A.length===1){let x=V(A[0].d),b=t==="pdf"&&x&&!x.closed;if(x&&!b){let I=C(x.points);if(o.type="vectorpath",o.vectorGeometry={points:I,closed:x.closed},a=!0,!x.closed){try{let R=e.vectorNetwork;e.type==="VECTOR"&&R&&Array.isArray(R.vertices)&&R.vertices.length>=2?(o.startCap=R.vertices[0].strokeCap,o.endCap=R.vertices[R.vertices.length-1].strokeCap):"strokeCap"in e&&typeof e.strokeCap=="string"&&(o.startCap=e.strokeCap,o.endCap=e.strokeCap)}catch{}let k=new Set(["ARROW_LINES","ARROW_EQUILATERAL","TRIANGLE_FILLED","DIAMOND_FILLED","CIRCLE_FILLED"]);if(o.startCap&&k.has(o.startCap)||o.endCap&&k.has(o.endCap))try{let R=e.strokeGeometry;if(Array.isArray(R)&&R.length>0){let T=[];for(let L of R)for(let D of q(L.data))T.push({d:D,rule:L.windingRule});let v=[],B=!0;for(let L of T){let D=V(L.d);if(!D){B=!1;break}v.push({points:C(D.points),closed:!0})}B&&v.length>0&&(o.strokeOutlineGeometry={points:v[0].points,closed:!0,compound:v})}}catch{}}}}else if(A.length>1){let x=[],b=!0;for(let I of A){let k=V(I.d);if(!k){b=!1;break}x.push(k)}if(b&&x.length>0){let I=Array.isArray(o.fills)&&o.fills.some(v=>v&&v.opacity>0),k=x.filter(v=>v.closed).length,R=k===x.length,T=k>0;if(R||I&&!T){let v=x.map(D=>({points:C(D.points),closed:I?!0:D.closed})),L=A.some(D=>D.rule==="EVENODD")?re(v):v;o.type="vectorpath",o.vectorGeometry={points:L[0].points,closed:L[0].closed,compound:L},a=!0}else if(!I&&!T&&t!=="pdf"){let v=x.map(B=>({points:C(B.points),closed:!1}));o.type="vectorpath",o.vectorGeometry={points:v[0].points,closed:!1,multiSubpaths:v},a=!0}}}if(!a)try{let x=await e.exportAsync({format:"PDF"});o.type="vector",o.pdf={buffer:x},e.absoluteRenderBounds&&(o.bounds={x:e.absoluteRenderBounds.x-r.x,y:e.absoluteRenderBounds.y-r.y,w:e.absoluteRenderBounds.width,h:e.absoluteRenderBounds.height})}catch(x){console.warn(`Failed to export PDF for vector node ${e.id}`,x)}}else if(e.type==="FRAME"||e.type==="GROUP"||e.type==="COMPONENT"||e.type==="INSTANCE"){let a=e.children,A=a.some(b=>"isMask"in b&&b.isMask)&&ue(e),C=!A&&a.some(b=>"isMask"in b&&b.isMask),O=t==="pdf"&&o.effects.some(b=>b.visible&&(b.type==="DROP_SHADOW"||b.type==="INNER_SHADOW")),x=!1;if(C||O){let b=R=>"layoutMode"in R&&R.layoutMode&&R.layoutMode!=="NONE"||"children"in R&&R.children.some(b),I=t==="idml"&&"findAll"in e&&!b(e)?e.findAll(R=>R.type==="TEXT"&&R.visible):[],k=[];try{for(let T of I)T.visible=!1,k.push(T);let R;try{R=await e.exportAsync({format:"PDF"})}finally{for(let T of k)T.visible=!0}if(o.type="image",o.pdf={buffer:R},e.absoluteRenderBounds&&(o.bounds={x:e.absoluteRenderBounds.x-r.x,y:e.absoluteRenderBounds.y-r.y,w:e.absoluteRenderBounds.width,h:e.absoluteRenderBounds.height}),I.length>0){let T=[];for(let L of I){let D=await U(L,r,i,t);D&&T.push(D)}let v={...o,rasterHideNodeIds:I.map(L=>L.id)},B=await Q(e);B.length>0&&(v.pdfFullRes=B),o.type="group",o.pdf=void 0,o.fills=[],o.strokes=[],o.effects=[],o.children=[v,...T]}x=!0}catch(R){console.warn(`[SceneWalker] Failed to export masked/shadowed group ${e.id} as PDF, falling back to unclipped children`,R)}}if(!x){o.type=e.type==="FRAME"?"rect":"group";let b=[];for(let I of a){if(xe(I.name)||A&&"isMask"in I&&I.isMask)continue;let k=await U(I,r,i,t);k&&b.push(k)}if(o.children=b,p){let I=o.strokes[0];if(o.strokes=[],I){let k=e,R=[["top",k.strokeTopWeight||0],["right",k.strokeRightWeight||0],["bottom",k.strokeBottomWeight||0],["left",k.strokeLeftWeight||0]],T=String(k.strokeAlign||"INSIDE"),{x:v,y:B,w:L,h:D}=d;for(let[G,te]of R){if(te<=0)continue;let W=te*(G==="top"||G==="bottom"?l:n),$=T==="INSIDE"?0:T==="OUTSIDE"?W:W/2,Z=v,Y=B,J=L,j=D;G==="top"?(Y=B-$,j=W):G==="bottom"?(Y=B+D-W+$,j=W):G==="left"?(Z=v-$,J=W):(Z=v+L-W+$,J=W),o.children.push({type:"rect",id:e.id+":border-"+G,name:e.name+" border "+G,bounds:{x:Z,y:Y,w:J,h:j},rotation:0,opacity:1,blendMode:"NORMAL",fills:[{type:"SOLID",color:I.color,opacity:I.opacity,styleName:I.styleName}],strokes:[],effects:[],clipContent:!1,strokeAlign:"CENTER",cornerRadius:0})}}}}}let S=!(t!=="pdf"&&(o.type==="rect"||o.type==="ellipse")&&"fills"in e&&Array.isArray(e.fills)&&e.fills.some(a=>(a.type==="GRADIENT_LINEAR"||a.type==="GRADIENT_RADIAL")&&a.visible)&&!e.fills.some(a=>(a.type==="IMAGE"||a.type==="GRADIENT_ANGULAR")&&a.visible))&&o.type!=="vectorpath"&&"fills"in e&&Array.isArray(e.fills)&&e.fills.some(a=>(a.type==="IMAGE"||a.type.startsWith("GRADIENT"))&&a.visible),w="fills"in e&&Array.isArray(e.fills)&&e.fills.some(a=>a.type==="IMAGE"&&a.visible),E=Math.min(d.w,d.h)<15;if(S&&!w&&E&&(e.type==="RECTANGLE"||e.type==="ELLIPSE")&&!N&&!h&&(S=!1),S&&e.type!=="FRAME"&&e.type!=="GROUP"&&e.type!=="COMPONENT"&&e.type!=="INSTANCE"&&!s&&!u)try{let a=await e.exportAsync({format:"PDF"});o.type="image",o.pdf={buffer:a},e.absoluteRenderBounds&&(o.bounds={x:e.absoluteRenderBounds.x-r.x,y:e.absoluteRenderBounds.y-r.y,w:e.absoluteRenderBounds.width,h:e.absoluteRenderBounds.height})}catch(a){console.warn(`[SceneWalker] Failed to export PDF for image-filled node ${e.id}`,a);let A=await oe(e);A&&(o.type="image",o.image={dpi:300,buffer:A.buffer,format:A.format})}else if(S){let a=await oe(e);a&&(o.type="image",o.image={dpi:300,buffer:a.buffer,format:a.format})}if(o.pdf){let a=await Q(e);a.length>0&&(o.pdfFullRes=a)}else if(z(e)){let a=await _(e);a&&(o.fullRes=a)}return o}function be(e){if(e.type!=="RECTANGLE"&&e.type!=="ELLIPSE")return!1;let r=e.absoluteTransform;if(Math.abs(r[0][1])>1e-4||Math.abs(r[1][0])>1e-4||r[0][0]>0&&r[1][1]>0)return!1;let i=e.fills;if(i===figma.mixed||!Array.isArray(i)||i.some(t=>t.visible!==!1&&t.type!=="SOLID")||typeof e.cornerRadius=="symbol"||e.effects.some(t=>t.visible))return!1;if(e.type==="ELLIPSE"){let t=e.arcData;if(t&&(t.innerRadius>0||Math.abs(t.endingAngle-t.startingAngle-Math.PI*2)>1e-4))return!1}return!0}function Pe(e){return e.type==="FRAME"||e.type==="GROUP"||e.type==="COMPONENT"||e.type==="INSTANCE"}function Se(e){if("isMask"in e&&e.isMask)return!0;if("children"in e){let r=e;return r.children.some(i=>"isMask"in i&&i.isMask)&&!ue(r)}return!1}function le(e){let r=e.absoluteTransform;if(r&&(Math.abs(r[0][1])>1e-4||Math.abs(r[1][0])>1e-4))return!1;if(e.type==="RECTANGLE")return e.cornerRadius===0;if(e.type==="VECTOR"){let i=e.vectorPaths;if(!Array.isArray(i)||i.length!==1)return!1;let t=[];for(let n of i[0].data.matchAll(/([MLZ])\s*([^MLZ]*)/g)){if(n[1]==="Z")continue;let l=(n[2].match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)||[]).map(Number);if(l.length!==2)return!1;t.push([l[0],l[1]])}if(/[^MLZ\d\s.eE+-]/.test(i[0].data)||t.length<4||t.length>5)return!1;for(let n=1;n<t.length;n++)if(Math.abs(t[n][0]-t[n-1][0])>.001&&Math.abs(t[n][1]-t[n-1][1])>.001)return!1;return!0}if("children"in e){let i=e.children.filter(t=>t.visible);return i.length===1&&le(i[0])}return!1}function ue(e){let r=e.children.filter(i=>"isMask"in i&&i.isMask);if(r.length===0)return!1;for(let i of r){let t=i.absoluteBoundingBox;if(!t||!le(i))return!1;for(let n of e.children){if(n===i||"isMask"in n&&n.isMask||!n.visible)continue;let l=n.absoluteRenderBounds||n.absoluteBoundingBox;if(!l)continue;let y=1;if(l.x<t.x-y||l.y<t.y-y||l.x+l.width>t.x+t.width+y||l.y+l.height>t.y+t.height+y)return!1}}return!0}async function oe(e){if(!("fills"in e)||!Array.isArray(e.fills))return null;for(let r of e.fills)if(r.visible&&r.type==="IMAGE"&&r.imageHash)try{let i=figma.getImageByHash(r.imageHash);if(i){let t=await i.getBytesAsync(),n="png";return t.length>3&&t[0]===255&&t[1]===216&&t[2]===255&&(n="jpg"),{buffer:t,format:n}}}catch(i){console.warn(`[SceneWalker] Failed to get image bytes for hash ${r.imageHash}`,i)}return null}async function fe(e,r,i){let t=e.boundVariables?.color?.id;if(t)try{let l=await figma.variables.getVariableByIdAsync(t);if(l?.name)return l.name}catch(l){console.warn("Failed to resolve bound color variable",t,l)}let n=r[i];if(typeof n=="string"&&n)try{let l=await figma.getStyleByIdAsync(n);if(l?.name)return l.name}catch(l){console.warn("Failed to resolve color style",n,l)}}async function Ae(e){if(!("fills"in e)||!Array.isArray(e.fills))return[];let r=e.fills,i=[];for(let t of r)t.visible&&(t.type==="SOLID"?((t.opacity??1)>=1&&(t.blendMode??"NORMAL")==="NORMAL"&&(i.length=0),i.push({type:"SOLID",color:{r:t.color.r,g:t.color.g,b:t.color.b,a:t.opacity??1},opacity:t.opacity??1,styleName:await fe(t,e,"fillStyleId"),blendMode:t.blendMode})):(t.type==="GRADIENT_LINEAR"||t.type==="GRADIENT_RADIAL"||t.type==="GRADIENT_ANGULAR")&&i.push({type:t.type,gradient:{stops:t.gradientStops.map(n=>({position:n.position,color:{r:n.color.r,g:n.color.g,b:n.color.b,a:n.color.a}})),startX:t.gradientHandlePositions?.[0]?.x??0,startY:t.gradientHandlePositions?.[0]?.y??0,endX:t.gradientHandlePositions?.[1]?.x??1,endY:t.gradientHandlePositions?.[1]?.y??0,widthX:t.gradientHandlePositions?.[2]?.x,widthY:t.gradientHandlePositions?.[2]?.y},opacity:t.opacity??1,blendMode:t.blendMode}));return i}async function Ne(e){if(!("strokes"in e)||!Array.isArray(e.strokes)||e.strokes.length===0)return[];let r="strokeWeight"in e&&typeof e.strokeWeight=="number"?e.strokeWeight:1,i="strokeAlign"in e?String(e.strokeAlign):"CENTER",t="strokeCap"in e&&typeof e.strokeCap=="string"?String(e.strokeCap):"NONE",n="strokeJoin"in e&&typeof e.strokeJoin=="string"?String(e.strokeJoin):"MITER",l="dashPattern"in e&&Array.isArray(e.dashPattern)?e.dashPattern:[],y=[];for(let c of e.strokes)!c.visible||c.type!=="SOLID"||y.push({color:{r:c.color.r,g:c.color.g,b:c.color.b,a:c.opacity??1},weight:r,align:i,cap:t,join:n,dashPattern:l,opacity:c.opacity??1,styleName:await fe(c,e,"strokeStyleId")});return y}function Re(e,r,i){if(!Array.isArray(e)||e.length===0)return[];let t=[];for(let n of e){if(!n.visible)continue;let l="offset"in n?n.offset:void 0,y="radius"in n?n.radius:0,c="spread"in n?n.spread:void 0;t.push({type:n.type,color:"color"in n?{r:n.color.r,g:n.color.g,b:n.color.b,a:n.color.a}:void 0,offset:l?{x:l.x*r,y:l.y*i}:void 0,radius:typeof y=="number"?y*r:0,spread:typeof c=="number"?c*r:void 0,visible:n.visible,blendMode:"blendMode"in n?String(n.blendMode):void 0})}return t}async function we(e,r,i,t){try{let s=e.getRangeAllFontNames(0,e.characters.length);for(let f of s)await figma.loadFontAsync(f)}catch(s){console.warn(`[SceneWalker] Could not load fonts for text node ${e.id}`,s)}let n=e.characters,l=[],y=e.getStyledTextSegments(["fontName","fontSize","lineHeight","letterSpacing","textDecoration","textCase","fills","openTypeFeatures","paragraphSpacing","paragraphIndent","textStyleId","fillStyleId","boundVariables","hyperlink"]),c=0;typeof e.paragraphSpacing=="number"&&(c=e.paragraphSpacing);let d=new Map;async function g(s,f){if(!s)return;let u=`${f}:${s}`;if(d.has(u))return d.get(u);let p;try{f==="variable"?p=(await figma.variables.getVariableByIdAsync(s))?.name:p=(await figma.getStyleByIdAsync(s))?.name}catch(N){console.warn(`[SceneWalker] Failed to resolve ${f}`,s,N)}return d.set(u,p),p}for(let s of y){let f=`${s.fontName.family}-${s.fontName.style}`;r.has(f)||r.set(f,{family:s.fontName.family,style:s.fontName.style,resolved:!1});let u={r:0,g:0,b:0,a:1},p;if(Array.isArray(s.fills)&&s.fills.length>0){let S=s.fills.find(w=>w.type==="SOLID"&&w.visible!==!1);if(S&&S.color){u={r:S.color.r,g:S.color.g,b:S.color.b,a:S.opacity??1};let w=S.boundVariables?.color?.id;if(p=await g(w,"variable"),!p){let E=s.fillStyleId;typeof E=="string"&&E&&(p=await g(E,"style"))}}}let N=s.textStyleId,M=typeof N=="string"&&N?await g(N,"style"):void 0,F=typeof s.paragraphSpacing=="number"?s.paragraphSpacing:0;F>c&&(c=F),l.push({start:s.start,end:s.end,fontFamily:s.fontName.family,fontStyle:s.fontName.style,fontSize:s.fontSize*i,lineHeight:{value:typeof s.lineHeight=="object"&&"value"in s.lineHeight?s.lineHeight.unit==="PERCENT"?s.lineHeight.value:s.lineHeight.value*t:0,unit:typeof s.lineHeight=="object"&&"unit"in s.lineHeight?String(s.lineHeight.unit):"AUTO"},letterSpacing:{value:typeof s.letterSpacing=="object"&&"value"in s.letterSpacing?s.letterSpacing.unit==="PERCENT"?s.letterSpacing.value:s.letterSpacing.value*i:0,unit:typeof s.letterSpacing=="object"&&"unit"in s.letterSpacing?String(s.letterSpacing.unit):"PIXELS"},textDecoration:String(s.textDecoration),textCase:String(s.textCase),color:u,hyperlink:s.hyperlink?.type==="URL"?String(s.hyperlink.value):void 0,colorStyleName:p,textStyleName:M,opentype:s.openTypeFeatures||{},paragraphSpacing:F*t})}let h=[],P=[];if(typeof e.getRangeBoundingBoxes=="function"){let s=-1;for(let f=0;f<n.length;f++){let u=n[f];if(u===`
+`||u==="\r"||u==="\u2028"||u==="\u2029"){s=-1;continue}try{let p=e.getRangeBoundingBoxes(f,f+1);if(p&&p.length>0){let N=p[0].y+p[0].height/2;s!==-1&&N-s>5&&(h.push(f),P.push(N-s)),s=N}}catch{}}}let m=0;if(P.length>0){let s=P.slice().sort((f,u)=>f-u);m=s[Math.floor(s.length/2)]*t}else(e.textAutoResize==="HEIGHT"||e.textAutoResize==="WIDTH_AND_HEIGHT")&&(m=e.height*t);let H="leadingTrim"in e&&typeof e.leadingTrim=="string"?e.leadingTrim:"NONE";return{characters:e.characters,leadingTrim:H,segments:l,alignH:String(e.textAlignHorizontal),alignV:String(e.textAlignVertical),autoResize:String(e.textAutoResize),paragraphSpacing:c*t,paragraphIndent:typeof e.paragraphIndent=="number"?e.paragraphIndent*i:0,wrapIndices:h,autoLineHeightPt:m}}function Me(e){return e.type==="FRAME"&&(e.name==="Row"||e.name.startsWith("Spread")||e.name.startsWith("Page "))}function Ee(e){return Array.isArray(e.fills)?e.fills.filter(r=>r.visible!==!1):[]}function ce(e){let r=e.parent;if(!r||!Me(r)||Ee(e).length>0)return null;let i=(Array.isArray(r.fills)?r.fills:[]).find(t=>t.visible!==!1);return!i||i.type!=="SOLID"?null:{type:"rect",id:`paper-${e.id}`,name:"Spread paper",isSpreadPaper:!0,bounds:{x:0,y:0,w:e.width,h:e.height},rotation:0,opacity:1,blendMode:"NORMAL",fills:[{type:"SOLID",color:{r:i.color.r,g:i.color.g,b:i.color.b,a:1},opacity:1}],strokes:[],effects:[],clipContent:!1}}var Fe=/\{\{(page_num|total_pages)\}\}/;function Ie(e,r,i){if(!e||typeof e.characters!="string"||!e.characters.includes("{{"))return;let t=Array.isArray(e.segments)?e.segments:[],n=0;for(;n++<50;){let l=Fe.exec(e.characters);if(!l)break;let y=l.index,c=l.index+l[0].length,d=l[1]==="page_num"?String(r):String(i),g=t.find(P=>typeof P.start=="number"&&typeof P.end=="number"&&P.start<=y&&P.end>=c);if(!g)break;e.characters=e.characters.slice(0,y)+d+e.characters.slice(c);let h=d.length-(c-y);g.end+=h;for(let P of t)P!==g&&P.start>=c&&(P.start+=h,P.end+=h)}}function ee(e,r,i){for(let t of e)t.type==="text"&&t.textData&&Ie(t.textData,r,i),Array.isArray(t.children)&&t.children.length>0&&ee(t.children,r,i)}async function ye(e,r,i,t,n,l){let y=new Map,c=[],d=i.exportType==="pdf"?"pdf":"idml",g=e.length;for(let o=0;o<g;o++){let s=e[o];t&&t(`Processing page ${o+1} of ${g}: "${s.name}"`,Math.round((o+1)/g*80));let f={x:s.absoluteTransform[0][2],y:s.absoluteTransform[1][2]},u=[],p=ce(s);p&&u.push(p);let N=await U(s,f,y,d);N&&u.push(N);let M="single";if(r.layoutMode==="facing"){let w=l?l.indices[o]:o;w===0?M="cover":M=w%2===1?"left":"right"}let F=s.width,S=s.height;if(r&&r.presetName&&r.presetName!=="auto"&&r.pageWidth>0&&r.pageHeight>0){let w=2.834645669291339,E=r.pageWidth*w,a=r.pageHeight*w,A=s.width>s.height,C=E>a;if(A!==C){let x=E;E=a,a=x}let O=2;Math.abs(s.width-E)<=O&&Math.abs(s.height-a)<=O&&(F=E,S=a)}c.push({id:s.id,figmaNodeId:s.id,name:s.name||`Page ${o+1}`,order:(l?l.indices[o]:o)+1,spreadSide:M,widthPt:F,heightPt:S,elements:u})}let h=l?l.total:c.length;for(let o of c)ee(o.elements,o.order,h);let P=[];if(n){let o={x:n.absoluteTransform[0][2],y:n.absoluteTransform[1][2]},s=await U(n,o,y,d);if(s){let f=n.id;P.push({id:f,name:n.name,elements:[s]});for(let u of c)u.masterPageId=f}}t&&t("Finalizing document structure...",95);let m=Array.from(y.values());return{version:"1.0.0",exportSettings:i,documentSetup:r,pages:c,masterPages:P,brandColorMap:[],fontManifest:m}}globalThis.FPEngine={buildIDMFromFrames:ye,importFullRes:ae,readFullRes:_,getPreviewSize:K};})();
+
+/* FP-ENGINE:END */
+
+var fpScaleHost = null;
+function fpRemoveScaledClones() {
+  if (fpScaleHost) { try { fpScaleHost.remove(); } catch (eRm) {} fpScaleHost = null; }
+}
 
 var CHUNK = 8192;
 // Diagnostic-only, reset per export (see export-selected below): every VECTOR/LINE/STAR/POLYGON
@@ -42,15 +55,76 @@ function hasImageFill(node) {
 // the same "bake the impossible" policy the Affinity/IDML path uses for effects it can't express.
 function hasComplexEffect(node) {
   if (!("effects" in node) || !Array.isArray(node.effects)) return false;
+  // BACKGROUND_BLUR (frosted glass) IS baked, but it needs the pixels behind it: see
+  // exportNodeWithBackdrop() below -- the raster loop renders the node together with everything
+  // painted beneath it (cropped to the node's bounds) so the baked PNG matches Figma exactly.
   return node.effects.some(function(e) { return e && e.visible !== false; });
+}
+
+function hasBackgroundBlur(node) {
+  if (!("effects" in node) || !Array.isArray(node.effects)) return false;
+  return node.effects.some(function(e) { return e && e.visible !== false && e.type === "BACKGROUND_BLUR"; });
+}
+
+// Renders `rNode` the way it looks on the page: with everything painted BENEATH it in the frame,
+// cropped to rNode's bounds. A background-blur node exported alone has nothing to blur and comes out
+// as a flat copy of its fill; the blur only exists relative to the pixels behind it. Method: clone
+// the whole page frame into a clipped wrapper frame the size of rNode (offset so rNode's bounds sit at
+// 0,0), fade out (opacity 0 -- NOT visible=false, which could reflow auto-layout) every sibling that
+// paints ABOVE rNode at each level of the path, then export the wrapper. Returns PNG bytes, or null
+// if anything is off (caller falls back to the plain isolated export).
+async function exportNodeWithBackdrop(rNode, frameNode, frameAbs, targetScale, tempPage) {
+  var abs = rNode.absoluteBoundingBox;
+  if (!abs || !frameAbs) return null;
+  var path = [];
+  var p = rNode;
+  while (p && p.id !== frameNode.id) {
+    var par = p.parent;
+    if (!par || !("children" in par)) return null;
+    path.unshift(par.children.indexOf(p));
+    p = par;
+  }
+  if (!p) return null;
+  var fc = frameNode.clone();
+  var wrapper = figma.createFrame();
+  try {
+    wrapper.fills = [];
+    wrapper.clipsContent = true;
+    wrapper.resize(Math.max(1, abs.width), Math.max(1, abs.height));
+    if (tempPage) tempPage.appendChild(wrapper);
+    wrapper.appendChild(fc);
+    fc.x = -(abs.x - frameAbs.x);
+    fc.y = -(abs.y - frameAbs.y);
+    var cur = fc;
+    for (var d = 0; d < path.length; d++) {
+      if (!cur || !("children" in cur)) return null;
+      var kids = cur.children;
+      for (var k = path[d] + 1; k < kids.length; k++) {
+        try { kids[k].opacity = 0; } catch (eOp) {}
+      }
+      cur = kids[path[d]];
+    }
+    if (!cur) return null;
+    try { cur.visible = true; } catch (eVis) {}
+    return await wrapper.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: targetScale } });
+  } finally {
+    try { wrapper.remove(); } catch (eRm) {}
+  }
 }
 
 function hasBlendMode(node) {
   if (!("blendMode" in node)) return false;
   return ["NORMAL","PASS_THROUGH"].indexOf(node.blendMode) === -1;
 }
+// Only IMAGE-filled nodes (photos) and nodes with a real effect are baked to PNG. A blend mode on a
+// pure-vector node (e.g. the Color Dodge line group on page 4, the Multiply icon set on page 8) is
+// NOT a reason to bake it: Figma's SVG already carries it as `mix-blend-mode`, which Illustrator's
+// SVG import turns into a real blend mode on the group (verified: multiply / color_dodge read back
+// natively). Baking such a node in isolation threw the blend away -- the dodge lines came out grey
+// instead of white and the multiplied icons came out washed out -- and turned editable vectors into PNGs.
+// A blend mode on an image-filled node is still baked (the image path handles it).
 function shouldRasterize(node) {
-  return hasImageFill(node) || hasComplexEffect(node) || hasBlendMode(node);
+  return hasImageFill(node) || hasComplexEffect(node);
 }
 
 /* ---------------------------------------------------------------------------
@@ -342,6 +416,16 @@ async function runDpiScan(msg) {
 
     var srcW = size ? size.width : 0;
     var srcH = size ? size.height : 0;
+    // A full-resolution original linked via "Replace with higher-res..." is what the Affinity export
+    // actually uses, so judge the layer by its pixels, not by the ~4096px copy Figma holds.
+    var fullLinked = false;
+    try {
+      var rawLink = pl.node.getPluginData("fpFullRes");
+      if (rawLink) {
+        var fl = JSON.parse(rawLink);
+        if (size && fl && fl.fullWidth > 0 && fl.fullHeight > 0) { srcW = fl.fullWidth; srcH = fl.fullHeight; fullLinked = true; }
+      }
+    } catch (eLink) {}
     var ratio = size ? srcPxPerFigmaPx(pl.fill, srcW, srcH, pl.nodeW, pl.nodeH) : null;
 
     var placedInW = (pl.nodeW * pl.frameScale) / 72;
@@ -379,7 +463,7 @@ async function runDpiScan(msg) {
       nodeId: pl.node.id,
       nodeName: pl.node.name || "(unnamed)",
       frameName: pl.frameName,
-      srcW: srcW, srcH: srcH,
+      srcW: srcW, srcH: srcH, fullLinked: fullLinked,
       placedInW: placedInW, placedInH: placedInH,
       effDpi: effDpi,
       verdict: verdict,
@@ -973,11 +1057,14 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
     // in ui.html) builds real text runs straight from this metadata instead of the flat SVG
     // text/tspan parse, and that parse is the only place a __SWATCH_ tag (applyAllTags, above)
     // ever gets read from. Without this, every IDML text run fell back to a hardcoded black fill.
-    var fillColorRgb = null, fillStyleName = null;
+    var fillColorRgb = null, fillStyleName = null, fillOpacity = null;
     try {
       if (Array.isArray(tn.fills) && tn.fills.length > 0 && tn.fills[0].type === "SOLID" && tn.fills[0].visible !== false) {
         var fc0 = tn.fills[0].color;
         fillColorRgb = "rgb(" + Math.round(fc0.r * 255) + "," + Math.round(fc0.g * 255) + "," + Math.round(fc0.b * 255) + ")";
+        // Paint-level opacity (SVG fill-opacity). Illustrator's SVG import drops it on text, so the
+        // JSX restores it from here. Left null when fully opaque so existing metadata is unchanged.
+        if (typeof tn.fills[0].opacity === "number" && tn.fills[0].opacity < 0.999) fillOpacity = Math.round(tn.fills[0].opacity * 1000) / 1000;
       }
     } catch (eFc) {}
     try {
@@ -1030,7 +1117,8 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       segments: segments,
       chars: chars,
       fc: fillColorRgb,
-      fcName: fillStyleName
+      fcName: fillStyleName,
+      fo: fillOpacity
     });
   }
   
@@ -1038,7 +1126,7 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
   return { svgString: svgString, metaList: metaList };
 }
 
-function spliceLinkedImage(svgString, svgId, fallbackX, fallbackY, fallbackW, fallbackH, imgPath) {
+function spliceLinkedImage(svgString, svgId, fallbackX, fallbackY, fallbackW, fallbackH, imgPath, preferFallbackGeom) {
   // Illustrator mispositions <image x/y> when sibling of clip-path groups.
   // Fix: use <g transform="translate(x,y)"> with <image x="0" y="0">.
   var eid = escapeRegex(svgId);
@@ -1055,10 +1143,15 @@ function spliceLinkedImage(svgString, svgId, fallbackX, fallbackY, fallbackW, fa
     var wMatch = attrs.match(/\bwidth="([^"]+)"/);
     var hMatch = attrs.match(/\bheight="([^"]+)"/);
 
-    var tagX = xMatch ? parseFloat(xMatch[1]) : fallbackX;
-    var tagY = yMatch ? parseFloat(yMatch[1]) : fallbackY;
-    var tagW = wMatch ? parseFloat(wMatch[1]) : fallbackW;
-    var tagH = hMatch ? parseFloat(hMatch[1]) : fallbackH;
+    // A rotated/flipped raster layer: the SVG element's own x/y/width/height are its UNROTATED local
+    // geometry (rotation lives in a transform that this splice discards), but the exported PNG
+    // already has the rotation baked in and is the node's visual bounding box. Using the tag values
+    // placed a 90-degree-rotated full-page photo as an un-rotated landscape box far below the page
+    // (OT Brochure page 3 background). For those nodes use the visual box passed in by the caller.
+    var tagX = (xMatch && !preferFallbackGeom) ? parseFloat(xMatch[1]) : fallbackX;
+    var tagY = (yMatch && !preferFallbackGeom) ? parseFloat(yMatch[1]) : fallbackY;
+    var tagW = (wMatch && !preferFallbackGeom) ? parseFloat(wMatch[1]) : fallbackW;
+    var tagH = (hMatch && !preferFallbackGeom) ? parseFloat(hMatch[1]) : fallbackH;
 
     var imgTag = '<g id="'+svgId+'" transform="translate('+tagX+','+tagY+')">' +
       '<image x="0" y="0" width="'+tagW+'" height="'+tagH+
@@ -1759,7 +1852,9 @@ function outlineNodeTreeForAffinity(n, opts) {
     }
   }
   var outlineableStrokeTypes = ["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "LINE", "BOOLEAN_OPERATION"];
-  if (opts.outlineStrokes && outlineableStrokeTypes.indexOf(n.type) !== -1 &&
+  // Skip MASK nodes: their stroke is never painted and the outlined copy would inherit isMask
+  // and clip the content above it down to the stroke ring (see detachAndOutline for the Illustrator path).
+  if (opts.outlineStrokes && !n.isMask && outlineableStrokeTypes.indexOf(n.type) !== -1 &&
       "strokes" in n && n.strokes && n.strokes.length > 0) {
     try {
       if (typeof n.outlineStroke === "function") {
@@ -2346,7 +2441,11 @@ async function processNode(node, frameIndex, config) {
 
       var outlineableTypes = ["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "LINE", "BOOLEAN_OPERATION"];
       if (outlineableTypes.indexOf(n.type) !== -1) {
-        if ("strokes" in n && n.strokes && n.strokes.length > 0) {
+        // A MASK node's own stroke is never painted by Figma -- only its fill/shape clips the
+        // siblings above it. outlineStroke() returns a new sibling that inherits isMask, so the
+        // 1px stroke ring became a SECOND mask and clipped the photo above it down to a hairline
+        // (OT Brochure page 14: portrait vanished, only the chamfer outline remained). Leave masks alone.
+        if (!n.isMask && "strokes" in n && n.strokes && n.strokes.length > 0) {
           try {
             if (typeof n.outlineStroke === "function") {
               var oldX = n.x;
@@ -2412,11 +2511,31 @@ async function processNode(node, frameIndex, config) {
   var rawSvgString = svgString;
   
   // Extract metadata for JSX (no longer injected into SVG)
-  var metaResult = await injectTextMetadata(svgString, exportNode, frameAbs, frameIndex);
+  // The text nodes measured below live on exportNode (a clone, moved to a backstage page), so the
+  // frame origin they are measured against MUST be the clone's own absolute origin -- not the
+  // original node's. When the frame sits inside Sections/other frames (deep nesting) its original
+  // absolute position is large (e.g. x=2043, y=-2432) while the clone sits at local x/y on the
+  // temp page, so subtracting the original's origin shifted every text box thousands of points
+  // (headlines/body landing off-artboard, page numbers jumping to the left margin). For a
+  // top-level frame the two origins coincide, which is why this only showed up with nested layers.
+  var metaFrameAbs = frameAbs;
+  try { if (exportNode && exportNode.absoluteBoundingBox) metaFrameAbs = exportNode.absoluteBoundingBox; } catch (eMfa) {}
+  var metaResult = await injectTextMetadata(svgString, exportNode, metaFrameAbs, frameIndex);
   svgString = metaResult.svgString;
   var textMetaList = metaResult.metaList;
   svgString = await applyAllTags(svgString, node);
   svgString = fixMissingFillNone(svgString);
+  // Illustrator's SVG import ignores `fill-opacity` on <text> (muted captions / dimmed numbers came
+  // in at full strength) but honours `opacity`. Mirror the text fill-opacity onto `opacity` so the raw
+  // import is already right before any JSX runs (the JSX re-applies the same value from meta.fo).
+  svgString = svgString.replace(/<text\b[^>]*>/g, function (tag) {
+    var fo = tag.match(/\bfill-opacity="([0-9.]+)"/);
+    if (!fo || /\sopacity="/.test(tag)) return tag;
+    var v = parseFloat(fo[1]);
+    if (!(v >= 0 && v < 1)) return tag;
+    // Replace (don't duplicate) so an Illustrator build that DOES honour fill-opacity can't dim twice.
+    return tag.replace(/\bfill-opacity="[0-9.]+"/, 'opacity="' + fo[1] + '"');
+  });
   svgString = stripClipPathFills(svgString);
 
   if (isCloned) {
@@ -2443,32 +2562,45 @@ async function processNode(node, frameIndex, config) {
       var baseScale = (config.imageDpi || 300) / 72;
       var targetScale = baseScale * (config.frameScaleFactor || 1);
       
-      var exportTgt = rNode;
-      var tempClone = null;
-      try {
-        // Clone the node to export it free of any parent group masks.
-        // This guarantees we get the full unclipped image bounds in the PNG,
-        // which perfectly matches the unclipped absoluteBoundingBox in SVG.
-        tempClone = rNode.clone();
-        if (config.tempPage) {
-          config.tempPage.appendChild(tempClone);
-        }
-        exportTgt = tempClone;
-      } catch (e) {
-        // Fallback to original if cloning fails
+      var pngBytes = null;
+      // Frosted-glass (BACKGROUND_BLUR) nodes: bake WITH the pixels behind them so the PNG matches
+      // Figma exactly. Falls through to the plain isolated export below if this can't be done.
+      if (hasBackgroundBlur(rNode)) {
+        try { pngBytes = await exportNodeWithBackdrop(rNode, node, frameAbs, targetScale, config.tempPage); } catch (eBd) { pngBytes = null; }
       }
-      
-      var pngBytes = await exportTgt.exportAsync({format:"PNG",constraint:{type:"SCALE",value:targetScale}});
-      
-      if (tempClone) {
-        tempClone.remove();
+      if (!pngBytes) {
+        var exportTgt = rNode;
+        var tempClone = null;
+        try {
+          // Clone the node to export it free of any parent group masks.
+          // This guarantees we get the full unclipped image bounds in the PNG,
+          // which perfectly matches the unclipped absoluteBoundingBox in SVG.
+          tempClone = rNode.clone();
+          if (config.tempPage) {
+            config.tempPage.appendChild(tempClone);
+          }
+          exportTgt = tempClone;
+        } catch (e) {
+          // Fallback to original if cloning fails
+        }
+
+        pngBytes = await exportTgt.exportAsync({format:"PNG",constraint:{type:"SCALE",value:targetScale}});
+
+        if (tempClone) {
+          tempClone.remove();
+        }
       }
       var pngBase64 = toBase64(pngBytes);
       var fileName = safeFileName(rNode.name, frameIndex*100+ri);
       var imgPath = "images/"+fileName;
 
       var before = svgString;
-      var result = spliceLinkedImage(svgString, rSvgId, x, y, w, h, imgPath);
+      var isRotatedOrFlipped = false;
+      try {
+        var rt = rNode.absoluteTransform;
+        if (rt) isRotatedOrFlipped = Math.abs(rt[0][1]) > 0.001 || Math.abs(rt[1][0]) > 0.001 || rt[0][0] < 0 || rt[1][1] < 0;
+      } catch (eRt) {}
+      var result = spliceLinkedImage(svgString, rSvgId, x, y, w, h, imgPath, isRotatedOrFlipped);
       if (result !== null) {
         svgString = result;
         if (svgString !== before) {
@@ -2596,6 +2728,22 @@ async function processNode(node, frameIndex, config) {
       '<g transform="translate(' + ix + ',' + iy + ')">' +
       '<image x="0" y="0" width="' + iwReal + '" height="' + ihReal +
       '" preserveAspectRatio="none" xlink:href="' + href + '"/></g></g>';
+    // Keep every OTHER child of the masked group (text, shapes). The old code replaced the whole
+    // <g mask> with only the clipped image, silently deleting anything else inside the Figma mask
+    // group -- e.g. page 6's "ALIGN . BUILD . DELIVER" text sits inside the same Mask group as the
+    // photo and vanished from the SVG entirely. Strip the image wrapper we just re-emitted, keep the
+    // remainder, and place it right after the clipped image so z-order is unchanged.
+    var leftover = '';
+    try {
+      var innerStart = maskContent.indexOf('>') + 1;
+      var innerEnd = maskContent.lastIndexOf('</g>');
+      var inner = (innerStart > 0 && innerEnd > innerStart) ? maskContent.slice(innerStart, innerEnd) : '';
+      var imgWrapRe = /<g\b[^>]*>\s*<image\b[^>]*\/>\s*<\/g>/;
+      if (imgWrapRe.test(inner)) inner = inner.replace(imgWrapRe, '');
+      else inner = inner.replace(/<image\b[^>]*\/>/, '');
+      if (/\S/.test(inner)) leftover = inner;
+    } catch (eLeft) { leftover = ''; }
+    replacement += leftover;
     svgString = svgString.slice(0, mIdx) + replacement + svgString.slice(mEnd);
     searchFrom = mIdx + replacement.length;
   }
@@ -2623,6 +2771,19 @@ figma.ui.onmessage = async function(msg) {
     figma.ui.resize(msg.width, msg.height);
     return;
   }
+  // Panel theme preference ("auto" | "light" | "dark"). A plugin iframe has no reliable
+  // localStorage, so it round-trips through figma.clientStorage: the UI asks once on load
+  // ("ui-ready") and reports changes ("set-ui-theme").
+  if (msg.type === "ui-ready") {
+    var savedTheme = "auto";
+    try { savedTheme = (await figma.clientStorage.getAsync("uiTheme")) || "auto"; } catch (eTheme) {}
+    figma.ui.postMessage({ type: "ui-pref", theme: savedTheme });
+    return;
+  }
+  if (msg.type === "set-ui-theme") {
+    try { await figma.clientStorage.setAsync("uiTheme", msg.theme); } catch (eThemeSet) {}
+    return;
+  }
   if (msg.type === "scan-images-dpi") {
     try {
       await runDpiScan(msg);
@@ -2639,6 +2800,124 @@ figma.ui.onmessage = async function(msg) {
       var fNode = await figma.getNodeByIdAsync(msg.nodeId);
       if (fNode) figma.viewport.scrollAndZoomIntoView([fNode]);
     } catch (e) {}
+    return;
+  }
+  // ---- FramePress Affinity engine (vendored; see engine/build-engine.js) -------------------------
+  // The UI sends "fp-affinity-extract" instead of "export-selected" for the Affinity target. The
+  // scene is walked by FramePress's own walker (buildIDMFromFrames) and the finished document is
+  // posted back for the UI-side IDML writer. Everything below is additive: the legacy Affinity and the
+  // whole Illustrator pipeline are untouched.
+  // Scaled exports work on disposable clones (Node.rescale scales children, strokes and font sizes
+  // together). They must outlive the extraction because PNG fallbacks render them afterwards, so the
+  // UI asks for cleanup once the package is written.
+  if (msg.type === "fp-cleanup") { fpRemoveScaledClones(); return; }
+  if (msg.type === "fp-affinity-extract") {
+    try {
+      fpRemoveScaledClones();
+      var fpNodes = figma.currentPage.selection.filter(function(n) {
+        return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1 && n.absoluteBoundingBox;
+      });
+      if (fpNodes.length === 0) {
+        figma.ui.postMessage({ type: "fp-error", message: "Select at least one Frame, Group, Component, or Instance." });
+        return;
+      }
+      // Canvas reading order, same rule FramePress uses.
+      fpNodes.sort(function(a, b) {
+        var yd = a.absoluteTransform[1][2] - b.absoluteTransform[1][2];
+        if (Math.abs(yd) > 50) return yd;
+        return a.absoluteTransform[0][2] - b.absoluteTransform[0][2];
+      });
+      if (msg.scaleMode === "fixed") {
+        var fpTargetW = computeTargetWidthPoints(msg, fpNodes);
+        var fpScaled = [];
+        for (var si = 0; si < fpNodes.length; si++) {
+          var fpK = computeFrameScale(fpNodes[si], msg, fpTargetW);
+          if (!(fpK > 0) || Math.abs(fpK - 1) < 0.0005) { fpScaled.push(fpNodes[si]); continue; }
+          if (!fpScaleHost) { fpScaleHost = figma.createPage(); fpScaleHost.name = "[Temp] Affinity Scale"; await fpScaleHost.loadAsync(); }
+          var fpClone = fpNodes[si].clone();
+          fpScaleHost.appendChild(fpClone);
+          fpClone.x = fpNodes[si].x; fpClone.y = fpNodes[si].y;
+          fpClone.rescale(fpK);
+          fpScaled.push(fpClone);
+        }
+        fpNodes = fpScaled;
+      }
+      var fpColor = msg.colorMode === "CMYK" ? "CMYK" : "RGB";
+      var fpSetup = {
+        docName: figma.root.name || undefined,
+        intent: fpColor === "CMYK" ? "print" : "web",
+        unit: "pt", pageWidth: 0, pageHeight: 0,
+        layoutMode: "single", facingPages: false, spineWidth: 0,
+        bleed: { top: 0, bottom: 0, inside: 0, outside: 0 },
+        margins: { top: 0, bottom: 0, inside: 0, outside: 0 },
+        presetName: "auto"
+      };
+      var fpSettings = {
+        colorSpace: fpColor, iccProfile: "", renderingIntent: "relative", pdfStandard: "None",
+        exportFormat: "single", exportType: "idml-affinity",
+        maxDPI: parseInt(msg.imageDpi, 10) || 300, maxInkCoverage: 300, integerCMYK: false,
+        roundingMode: "nearest", trueKBlack: false, richBlackMode: "none", overprintBlack: false,
+        showCropMarks: false, showRegistration: false, showColorBars: false, showPageInfo: false,
+        textToOutlines: false, compression: "standard", pageRange: "all",
+        autoFixMinStroke: false, autoFixPureK: false, autoFixWhiteOverprint: false
+      };
+      var fpDoc = await FPEngine.buildIDMFromFrames(fpNodes, fpSetup, fpSettings, function(step, percent) {
+        figma.ui.postMessage({ type: "fp-progress", step: step, percent: percent });
+      }, null, undefined);
+      figma.ui.postMessage({ type: "fp-extracted", doc: fpDoc, frameCount: fpNodes.length });
+    } catch (eFp) {
+      figma.ui.postMessage({ type: "fp-error", message: "Affinity export failed: " + (eFp && eFp.message ? eFp.message : String(eFp)) });
+    }
+    return;
+  }
+  // Complex vector content the writer cannot express natively is rendered to a PNG here, with the
+  // live-text layers hidden for the render so the picture holds no text.
+  if (msg.type === "fp-png-fallback") {
+    var fpReply = { type: "fp-png-fallback-result", nodeId: msg.nodeId };
+    try {
+      var fpNode = await figma.getNodeByIdAsync(msg.nodeId);
+      if (fpNode && "exportAsync" in fpNode) {
+        var fpHidden = [];
+        var fpHideIds = msg.hideNodeIds || [];
+        for (var hi = 0; hi < fpHideIds.length; hi++) {
+          var ht = await figma.getNodeByIdAsync(fpHideIds[hi]);
+          if (ht && "visible" in ht && ht.visible) { ht.visible = false; fpHidden.push(ht); }
+        }
+        try {
+          fpReply.bytes = await fpNode.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 2 } });
+        } finally {
+          for (var hj = 0; hj < fpHidden.length; hj++) fpHidden[hj].visible = true;
+        }
+      } else {
+        fpReply.error = "Node not found or not exportable";
+      }
+    } catch (eFb) { fpReply.error = (eFb && eFb.message) ? eFb.message : String(eFb); }
+    figma.ui.postMessage(fpReply);
+    return;
+  }
+  // "Replace with higher-res..." -- link a full-resolution original to an image layer. The store is
+  // FramePress's own (pluginData + tiles on a separate page), so both plugins read the same link.
+  if (msg.type === "FULLRES_GET_TARGET") {
+    try {
+      var frTarget = await figma.getNodeByIdAsync(msg.payload.nodeId);
+      var frSize = frTarget && !frTarget.removed && "fills" in frTarget ? await FPEngine.getPreviewSize(frTarget) : null;
+      if (!frTarget || !frSize) {
+        figma.ui.postMessage({ type: "FULLRES_TARGET_INFO", payload: { nodeId: msg.payload.nodeId, error: "That layer has no image." } });
+      } else {
+        figma.ui.postMessage({ type: "FULLRES_TARGET_INFO", payload: { nodeId: msg.payload.nodeId, width: frSize.width, height: frSize.height, linked: !!frTarget.getPluginData("fpFullRes") } });
+      }
+    } catch (eFr) {
+      figma.ui.postMessage({ type: "FULLRES_TARGET_INFO", payload: { nodeId: msg.payload.nodeId, error: (eFr && eFr.message) ? eFr.message : "Could not read the layer." } });
+    }
+    return;
+  }
+  if (msg.type === "FULLRES_IMPORT") {
+    try {
+      await FPEngine.importFullRes(msg.payload);
+      figma.ui.postMessage({ type: "FULLRES_IMPORTED", payload: { nodeId: msg.payload.nodeId } });
+    } catch (eFi) {
+      figma.ui.postMessage({ type: "FULLRES_ERROR", payload: { nodeId: msg.payload.nodeId, error: (eFi && eFi.message) ? eFi.message : "Could not store the full-resolution image." } });
+    }
     return;
   }
   if (msg.type === "export-selected") {
