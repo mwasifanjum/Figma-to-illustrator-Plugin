@@ -89,12 +89,32 @@ it directly: `is_clip_path: true` + a non-empty `fill_stack`.
 whose scripting `name` is the **empty string**. Code that tests names with a regex such as `/Clip/`
 never matches those wrappers.
 
-## 8. How to reproduce a comparison (the method that found most of these bugs)
+## 8. ExtendScript behaviour learned on the user's install (from live JSX runs, not the MCP)
+The MCP has no tool that runs ExtendScript, so these came from the JSX's own "Done!" alert diagnostics:
+- `TextFrame.anchor` on an **SVG-imported point-text fragment** returns the first-line baseline origin
+  (`[x, y]`, readable under `DOCUMENTCOORDINATESYSTEM`).
+- `areaFrame.duplicate().convertAreaObjectToPointObject()` does **not** produce usable point text here — the probe
+  object's `kind` stayed `TextType.AREATEXT` for all 55 frames. (The existing `applyPointTextConversion` already
+  has a fallback because of this.) Do not build measurement on it.
+- What does work: `dup = areaFrame.duplicate(); dup.contents = "H"; ol = dup.createOutline();` then
+  `ol.geometricBounds[3]` (document coordinates, y up) is the first baseline; remove `ol`. The frame's first-character
+  formatting (font, size, leading) is kept when `contents` is replaced.
+- `app.redraw()` repaints the whole document window; calling it per text layer cost ~311 s of a ~340 s JSX run
+  (see pipeline reference Part 9). `_progWin.update()` alone is cheap.
+- Figma keeps a plugin's `ui.html` loaded while its window is open: after editing it, close and reopen the plugin
+  (an export from the stale window silently uses the old generated script — confirm by grepping the exported `.jsx`).
+
+## 9. How to reproduce a comparison (the method that found most of these bugs)
 1. Export from the plugin; open the `.svg` in Illustrator (raw) and/or run the JSX.
 2. `Export` the whole canvas as PNG at 72 dpi (`targetType: CANVAS`); the image origin is the top-left
    artboard corner, so page *k* is a 595×842 crop at that artboard's offset.
 3. Pull each Figma frame with `get_screenshot` at ~842 px and build side-by-side images.
 4. Read exact properties (`GetVisualAppearance`, `GetTypographyMetrics`, `GetObjectStructure`) for any
    object that looks wrong — measure, don't guess.
-Pitfalls: `CapturePreview` renders artwork only (never native dialogs such as the JSX alert);
-`ReplaceFont` with identical find/replace is a handy "how many frames use this font" probe.
+5. Per-layer vertical offset (the measurement behind the pixel-align work): for every text layer in
+   `BAKED_FIGMA_META` crop its box (+10 px padding) from the Figma screenshot and from the Illustrator export,
+   reduce each to a row profile (sum of |pixel − median background| per row) and find the integer shift in
+   −9…+9 px that minimises the difference. At 72 dpi this is accurate to about ±1 px.
+Pitfalls: `CapturePreview` renders artwork only (never native dialogs such as the JSX alert — ask the user for a
+screenshot of it); `ReplaceFont` with identical find/replace is a handy "how many frames use this font" probe;
+`FindObjects` with `searchText` is the quickest check for stray duplicate text frames.

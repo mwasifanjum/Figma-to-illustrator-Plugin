@@ -7,7 +7,7 @@ dated 2026-11-14.** The older 2026-09-03 section below is still accurate for the
 
 ### What happened
 A real 15-page deck (frames nested in `Section › Frame`) was audited frame-by-frame against Figma through the
-Illustrator MCP (method: [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) §8).
+Illustrator MCP (method: [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) §9).
 Eight Illustrator-path bugs were root-caused and fixed, and the JSX went from **339.9 s to 25.3 s**.
 Details: [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Parts 9 and 11.
 

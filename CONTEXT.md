@@ -11,15 +11,15 @@ manageable layout.
 ## Current "Brain State" (as of v3.1.1 + unreleased work, 2026-11-14)
 **2026-11-14 — Illustrator path audited against a real nested-frame deck.** Method: Figma frame screenshots vs
 the live Illustrator result through the Illustrator MCP, plus exact property reads — see
-[docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) §8. That session found and
+[docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) §9. That session found and
 fixed eight stacked bugs (nested-frame metadata origin, swatch poisoning, force-filled clipping paths,
 mask-node stroke outlining, rotated raster placement, dropped mask-group children, text fill-opacity,
 blend-mode/background-blur handling — [pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md)
 Part 11) and cut the JSX from **339.9 s to 25.3 s** (the cost was `app.redraw()` in the progress bar, Part 9
 update). The JSX now ends with a Timing + Merge-loop breakdown — **ask for a screenshot of it before
 optimising anything.** Not yet re-run end to end from inside Figma: the background-blur backdrop bake and the
-fill-opacity/`meta.fo` path. Remaining visible differences: multi-line area text ~3–5 pt low; page-14 photo
-fade band. Reminder (hard-won): the JSX is **not optional** — the raw SVG import is one artboard with one text
+fill-opacity/`meta.fo` path. Multi-line area text was ~0–5 px low; the opt-in **Pixel-align text boxes** option
+fixes it (verified on one deck, ±1 px). Remaining visible difference: page-14 photo fade band. Reminder (hard-won): the JSX is **not optional** — the raw SVG import is one artboard with one text
 object per line; and real font names must not be sent to the SVG importer (variable fonts).
 
 Earlier state (as of v3.1.1, 2026-09-24):
@@ -105,7 +105,8 @@ write-then-read-back probe on a real character. See CHANGELOG `[3.1.1]` for the 
 - [x] **Illustrator path: masks, rotated rasters, blend modes, background blur, text fill-opacity** — see pipeline reference Part 11 (background-blur backdrop bake and `meta.fo` still ⚠ unverified from a live Figma run).
 - [x] **JSX performance 339.9 s → 25.3 s** + always-on Timing / Merge-loop breakdown in the "Done!" alert — pipeline reference Part 9 update.
 - [x] **Live-tested Illustrator SVG-import findings documented** (fonts static vs variable, no text boxes in SVG, native blend modes, text fill-opacity, filled clip paths): [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md).
-- [ ] **Open (Illustrator path):** multi-line area text sits ~3–5 pt lower than Figma; `processGroup` re-visits each text frame once per wrapping group (7,204 visits for 224 real layers, ≈13 s); page-14 photo-fade band.
+- [x] **Illustrator path: area-text vertical offset** — measured (point text ±1 px, rebuilt area text 0–5 px low, growing with size) and fixed by the **opt-in** "Pixel-align text boxes" option (`alignAreaTextBaselines`: SVG baseline vs an outlined-"H" probe). Verified on one deck: all 55 area layers within ±1 px, 25.3 s. Default OFF until a second deck confirms it. See pipeline reference Part 11.9.
+- [ ] **Open (Illustrator path):** `processGroup` re-visits each text frame once per wrapping group (7,204 visits for 224 real layers, ≈13 s); page-14 photo-fade band; test the pixel-align option on a second, different deck before considering default-on.
 - [ ] **Open: a large image-traced illustration (800+ subpath compound) paints solid fill across small areas Figma's own render leaves transparent**, partially obscuring foreground content — reported as "z-index" but confirmed NOT a document-order bug (verified against Figma's real z-order docs) and NOT an export-code bug (the generated `.idml` XML is byte-verified correct against Figma's real source: exact contour count, exact point counts, exact order). Deeply investigated and several strong hypotheses ruled out one at a time — see CHANGELOG `[Unreleased]`'s "Investigated, not fixed" entry for the full trail, including a real-but-harmless point-duplication finding on Affinity's IDML import (recorded as an Affinity SDK hint so it isn't re-chased). Root cause is still open: likely something in how Affinity's own NONZERO fill algorithm behaves for a compound with hundreds of contours, a scale this project's earlier live-verified compound tests (donut/bullseye/"B", a handful of contours each) never exercised. Deliberately paused rather than continuing to guess blind — resume with a per-contour winding audit or bisecting synthetic probes at intermediate contour counts, with actual visual renders at each step.
 
 ## Technical Constraints & Lessons

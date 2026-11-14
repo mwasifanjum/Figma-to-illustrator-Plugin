@@ -4,7 +4,7 @@ This is the master reference for *why the exported deck now reproduces Figma exa
 artboard placement, exact variable-font weights, multi-color/multi-size text runs, persistent
 CENTER/RIGHT alignment, multi-segment text integrity, and (as of v2.10.0) image DPI fidelity. It ties
 together the `docs/*.md` investigations, most recently updated 2026-11-14 (Part 9 performance update,
-new Part 11, do-not-do items 16–24). If you hit a "text looks
+new Part 11 incl. 11.9 pixel-align, do-not-do items 16–27). If you hit a "text looks
 almost right but subtly off" or "positioning is consistently wrong in a weird way" bug, check the
 Consolidated Do-Not-Do List at the bottom before debugging from scratch — it's very likely a variant
 of something already diagnosed here.
@@ -434,6 +434,24 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
    clipped wrapper the size of the node, fades everything painted above the node to opacity 0 (not
    `visible=false`, which could reflow auto-layout) and exports the wrapper; it falls back to the isolated
    export on any failure. *Not yet verified in a live Figma run.*
+9. **Area-text vertical offset — opt-in "Pixel-align text boxes" (`PIXEL_ALIGN_AREA_TEXT`, JSX Step 4d).**
+   Measured on the test deck by matching row profiles of each text layer in Illustrator against Figma: the 169
+   *point-text* layers are within ±1 px (their position comes straight from the SVG), but the 55 rebuilt
+   multi-line *area-text* layers sat 0–5 px low, growing with font size (~4.4 px at 56 pt) — `rebuildAsAreaText`
+   places the box at Figma's node top and Illustrator's own first-baseline (font ascent) differs from Figma's
+   (the in-code comment records that `areaTypeOptions.firstBaseline` is unavailable on this install, so it cannot
+   be set directly). Fix, off by default: (a) before the rebuild read the SVG fragment's exact first-line baseline
+   (`readBaselineDoc`, point-text `.anchor`, document coordinates); (b) after fonts/leading are final
+   (`alignAreaTextBaselines`), duplicate each finished area frame, set it to `"H"`, `createOutline()` it and read
+   `geometricBounds[3]` — an "H" sits on the baseline, so that is the real first baseline; (c) move the box by the
+   difference. Guards: shifts > 12 pt ignored, frames whose segments differ in font/size skipped (a differing
+   line-height alone is fine), the probe is always removed and any point-text sibling with identical contents is
+   swept, and the "Done!" alert reports moved/aligned/skipped/failed, cleanup problems and the failing stage with
+   the first error messages. **Verified (4th live run):** moved 55, failed 0, all 55 area layers within ±1 px
+   (mean −0.02 px, 46 at exactly 0), run 25.3 s. **One deck only** — keep it default-OFF until a second,
+   different deck (other fonts/sizes, mixed-size boxes, CENTER/BOTTOM alignment) has been through it.
+   Two earlier attempts failed and are worth remembering: `convertAreaObjectToPointObject()` does **not** return
+   point text on this install (kind stayed `AREATEXT`), and the first version left 55 stray probe duplicates.
 
 ---
 
@@ -492,6 +510,13 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
     built and removed — see [illustrator_svg_import_findings.md](illustrator_svg_import_findings.md) §1.
 24. Don't say the JSX is optional. The raw import is one artboard with one text object per line; the JSX
     creates the artboards/layers, merges lines, builds area text, swatches, styles, symbols and CMYK.
+25. Don't use `convertAreaObjectToPointObject()` to measure an area frame's baseline — it does not return point
+    text on the user's install. Use the duplicate → `"H"` → `createOutline()` → `geometricBounds[3]` probe (Part 11.9).
+26. Don't ship a feature that creates temporary objects without checking they are gone: after any such test, search
+    for duplicated text through the Illustrator MCP (`FindObjects` with `searchText`, or pairs of text objects with the
+    same top-left). The first pixel-align attempt silently left 55 duplicates.
+27. Don't trust an export made while the Figma plugin window has been open since before a `ui.html` edit — Figma keeps
+    the loaded UI. Close and reopen the plugin, then confirm the new code is in the exported `.jsx` (grep for it).
 
 ---
 
@@ -516,3 +541,4 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
 | Mask → clipPath conversion, rotated raster placement | `code.js` | `processNode` mask loop, `spliceLinkedImage(..., preferFallbackGeom)` |
 | Text metadata origin / fill opacity (`meta.fo`) | `code.js` | `injectTextMetadata`, `metaFrameAbs` in `processNode` |
 | Swatch tag inheritance, clip-path guard | `ui.html` (JSX side) | `buildTagSearchName`, `recordColorMapping`, Pass 1/3 in `applyNamedStylesToAll` |
+| Opt-in area-text baseline alignment | `ui.html` (JSX side + UI checkbox `pixelAlignAreaText`) | `readBaselineDoc`, `alignAreaTextBaselines`, `segmentsDifferInSizeOrFont`, `PIXEL_ALIGN_AREA_TEXT` |
