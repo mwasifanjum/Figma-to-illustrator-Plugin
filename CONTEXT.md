@@ -8,7 +8,21 @@ Illustrator one. `manifest.json`'s `id` is unchanged across the rename.
 path, Affinity Publisher directly) while maintaining editable text and organizing frames into a
 manageable layout.
 
-## Current "Brain State" (as of v3.1.1, 2026-09-24)
+## Current "Brain State" (as of v3.1.1 + unreleased work, 2026-11-14)
+**2026-11-14 — Illustrator path audited against a real nested-frame deck.** Method: Figma frame screenshots vs
+the live Illustrator result through the Illustrator MCP, plus exact property reads — see
+[docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) §8. That session found and
+fixed eight stacked bugs (nested-frame metadata origin, swatch poisoning, force-filled clipping paths,
+mask-node stroke outlining, rotated raster placement, dropped mask-group children, text fill-opacity,
+blend-mode/background-blur handling — [pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md)
+Part 11) and cut the JSX from **339.9 s to 25.3 s** (the cost was `app.redraw()` in the progress bar, Part 9
+update). The JSX now ends with a Timing + Merge-loop breakdown — **ask for a screenshot of it before
+optimising anything.** Not yet re-run end to end from inside Figma: the background-blur backdrop bake and the
+fill-opacity/`meta.fo` path. Remaining visible differences: multi-line area text ~3–5 pt low; page-14 photo
+fade band. Reminder (hard-won): the JSX is **not optional** — the raw SVG import is one artboard with one text
+object per line; and real font names must not be sent to the SVG importer (variable fonts).
+
+Earlier state (as of v3.1.1, 2026-09-24):
 Full pixel/typography fidelity for the text pipeline is now considered **solved and documented** —
 see [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md), the master reference
 tying together artboard placement, variable fonts, multi-color/multi-size text, alignment
@@ -86,6 +100,12 @@ write-then-read-back probe on a real character. See CHANGELOG `[3.1.1]` for the 
 - [x] **Rotated single-line labels (Illustrator path) rendered as a vertical stack of individual letters** — `injectTextMetadata` baked a rotated text node's `w`/`h`/`x`/`y` from its page-space AABB *after* rotation instead of its true local (pre-rotation) size, and never read `rotation` at all, both corrupting the rebuilt box size AND misclassifying a short rotated label as multi-line Area Text instead of Point Text (which the merge script leaves alone, correctly rotated by Illustrator's own SVG import). Fixed via `absoluteTransform`-derived rotation, same matrix convention already proven on the Affinity path. Live-verified on a real menu export (v3.1.1) — see CHANGELOG `[3.1.1]`.
 - [x] **Individual characters in dietary-tag abbreviations rendered at the wrong size** — `resolveSegmentStarts()`'s content-search skipped any Figma style segment shorter than 2 characters (common for letter-by-letter styled abbreviations) and fell back to the already-disproven arithmetic index-shift estimator. Fixed by propagating position from the previous resolved segment instead (segments within one node are always contiguous). v3.1.1 — CHANGELOG `[3.1.1]`.
 - [x] **Heading→body and dish-to-dish paragraph gaps (Illustrator path) — four stacked bugs, only fully fixed once all four landed**: (1) `paragraphSpacing` sampled once per node instead of per segment when mixed; (2) blank lines between paragraphs had no explicit height of their own; (3) the merge's `estLineHeight` used a blind 125%-of-font-size guess instead of Figma's real per-segment line-height, which also corrupted `newlinesCount`'s own rounding for any real line-height far from 125%; (4) the actual final root cause, found only via a live write-then-read-back instrumentation session: Pass 4's own per-segment leading write never disabled `characterAttributes.autoLeading` first, so Illustrator silently discarded the correct value and kept auto-computing ~120% instead — confirmed live (wrote 10.08, read back 7.56). v3.1.1, live-verified against the real menu export end-to-end — full root-cause chain in CHANGELOG `[3.1.1]`.
+- [x] **Illustrator path: nested-frame text positions** (clone-vs-original frame origin, `code.js` `metaFrameAbs`) — text no longer lands off-artboard when frames sit inside Sections/frames. CHANGELOG `[Unreleased]` 2026-11-14.
+- [x] **Illustrator path: swatch poisoning + force-filled clipping paths** (JSX `buildTagSearchName`, `recordColorMapping`, Pass 1/3) — wrong page colours and white boxes behind text. Live-verified via the Illustrator MCP.
+- [x] **Illustrator path: masks, rotated rasters, blend modes, background blur, text fill-opacity** — see pipeline reference Part 11 (background-blur backdrop bake and `meta.fo` still ⚠ unverified from a live Figma run).
+- [x] **JSX performance 339.9 s → 25.3 s** + always-on Timing / Merge-loop breakdown in the "Done!" alert — pipeline reference Part 9 update.
+- [x] **Live-tested Illustrator SVG-import findings documented** (fonts static vs variable, no text boxes in SVG, native blend modes, text fill-opacity, filled clip paths): [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md).
+- [ ] **Open (Illustrator path):** multi-line area text sits ~3–5 pt lower than Figma; `processGroup` re-visits each text frame once per wrapping group (7,204 visits for 224 real layers, ≈13 s); page-14 photo-fade band.
 - [ ] **Open: a large image-traced illustration (800+ subpath compound) paints solid fill across small areas Figma's own render leaves transparent**, partially obscuring foreground content — reported as "z-index" but confirmed NOT a document-order bug (verified against Figma's real z-order docs) and NOT an export-code bug (the generated `.idml` XML is byte-verified correct against Figma's real source: exact contour count, exact point counts, exact order). Deeply investigated and several strong hypotheses ruled out one at a time — see CHANGELOG `[Unreleased]`'s "Investigated, not fixed" entry for the full trail, including a real-but-harmless point-duplication finding on Affinity's IDML import (recorded as an Affinity SDK hint so it isn't re-chased). Root cause is still open: likely something in how Affinity's own NONZERO fill algorithm behaves for a compound with hundreds of contours, a scale this project's earlier live-verified compound tests (donut/bullseye/"B", a handful of contours each) never exercised. Deliberately paused rather than continuing to guess blind — resume with a per-contour winding audit or bisecting synthetic probes at intermediate contour counts, with actual visual renders at each step.
 
 ## Technical Constraints & Lessons
@@ -175,6 +195,7 @@ write-then-read-back probe on a real character. See CHANGELOG `[3.1.1]` for the 
 ## Workspace Architecture
 - `Export_to_Illustrator_Figma_Plugin/figma-plugin/`: the Figma plugin itself (`code.js`, `ui.html`, `manifest.json`). All JSX (main script + the two vertical-align companion scripts) is generated as strings inside `ui.html` and bundled into the export ZIP at export time — there is no separate `illustrator-scripts/` source folder to maintain in sync.
 - `docs/`: deep-dive investigation logs per problem area, tied together by `docs/pipeline_fidelity_reference.md`.
+- `Export_to_Illustrator_Figma_Plugin/engine/`: build tooling + sources for the vendored FramePress engine bundled into `code.js`/`ui.html` for the Affinity target (see CHANGELOG `[Unreleased]`); `legacy-ui/`: earlier panel UIs kept for reference (see its `README.txt`).
 - `Test_Export/`: real export artifacts used for manual verification. Not part of the shipped plugin; excluded from routine commits.
 - Root directory strictly reserved for documentation (`README.md`, `CHANGELOG.md`, `CONTEXT.md`, `HANDOFF.md`).
 

@@ -59,7 +59,11 @@ The exported ZIP bundles everything needed, no separate scripts folder required:
 - [CHANGELOG.md](CHANGELOG.md) — full version history.
 - [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) — master reference for
   *why* the pipeline reproduces Figma exactly (artboard placement, variable fonts, multi-color text,
-  alignment persistence, performance, DPI preflight). Start here before touching the JSX.
+  alignment persistence, performance, DPI preflight, nested-frame/swatch/mask fixes). Start here before
+  touching the JSX. The script's final "Done!" alert also prints a per-stage timing breakdown — include a
+  screenshot of it when reporting a slow run.
+- [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) — live-tested facts
+  about how Illustrator's SVG importer treats fonts, blend modes, opacity, clip paths and text boxes.
 - `docs/*.md` — deep-dive investigation logs for specific problems, referenced from the master
   reference above.
 

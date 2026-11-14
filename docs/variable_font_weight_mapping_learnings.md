@@ -43,6 +43,13 @@ Because the text frame is clean and free of SVG variable axis locks, Illustrator
 
 ---
 
+## 4b. Update 2026-11-14 — what the SVG importer does with static vs variable fonts
+Live-tested through the Illustrator MCP (full table in [illustrator_svg_import_findings.md](illustrator_svg_import_findings.md) §1):
+a **static** family + weight (e.g. `SUSE` 500) imports correctly, but **variable** families never reach the
+requested instance from the SVG (default instance, wrong weight, or the generic-fallback font). Sending real
+names to the importer to "save" the JSX font pass was built and removed for that reason — the Arial
+placeholder above is still the right design.
+
 ## 5. Summary of Modified Files
 - `Export_to_Illustrator_Figma_Plugin/figma-plugin/ui.html`: Added SVG `fixSvgFontFamilies` Arial placeholder transformation and JSX Step 4c variable font replacement pass.
 - `CHANGELOG.md`: Updated with v2.9.10 Variable Font resolution details.

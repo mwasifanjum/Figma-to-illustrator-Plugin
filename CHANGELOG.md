@@ -7,6 +7,125 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed / Changed — Illustrator (SVG + JSX) path: nested frames, fills, masks, effects, and a 13× faster JSX (2026-11-14)
+Diagnosed on a real 15-page deck (frames nested in `Section › Frame`) by comparing every Figma frame with
+the live Illustrator result through the Illustrator MCP. Full root-cause write-ups:
+[docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Parts 9 and 11, and the live-tested
+import facts in [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md).
+Everything below was checked against exported SVG/JSX and a live Illustrator; **items marked ⚠ have not been
+re-run end to end from inside Figma.**
+
+**Performance**
+- **JSX 339.9 s → 25.3 s** on the test deck. ~311 s of the old run was `updateProgress()` calling
+  `app.redraw()` (whole-document repaint) from the merge loop thousands of times; the real text work was
+  ~17 s. The merge loop's progress updates are now throttled (750 ms) and no longer call `app.redraw()`.
+- **New diagnostics in the JSX "Done!" alert:** a per-stage **Timing** list and a **Merge-loop breakdown**
+  with counts (groups scanned/skipped, point vs area text layers, fragments merged).
+- A "Fast script run" option was built, measured (≈4 s / 1 % saving — the swatch passes were never the cost)
+  and **removed**. Still open: 7,204 text layers are visited for 224 real ones (re-visited per wrapping group), ≈13 s.
+
+**Wrong positions / missing text (nested frames)**
+- Text metadata was measured on a clone but offset by the *original* frame's absolute origin → area-text boxes
+  thousands of points off-artboard, page numbers at the left margin. Now uses the clone's own origin (`code.js`).
+
+**Wrong colours / fills**
+- Swatch poisoning: nameless shapes inherited a page-level `__SWATCH_` tag and the first item defined the
+  swatch colour (page backgrounds turned navy, navy content vanished). Inheritance is now nearest-named-ancestor
+  only, plus a colour-consistency guard (`ui.html`, `applyNamedStylesToAll`).
+- Clipping paths were force-filled with the page swatch → light/white boxes behind clipped text blocks.
+  Clipping paths are now skipped in the colour-binding passes. ⚠ (verified on a real run: boxes gone, difference
+  vs Figma roughly halved on pages 5, 6, 13)
+- Text `fill-opacity` was ignored by Illustrator (muted captions at full strength). Mirrored to `opacity` in the
+  SVG and baked as `meta.fo` for the JSX.
+
+**Missing / mis-placed artwork**
+- Outline Strokes outlined the stroke of **mask** nodes; the copy became a second mask and clipped the portrait
+  (page 14) to a 1 px ring. Mask nodes are skipped.
+- Rotated/flipped raster layers were placed from unrotated SVG attributes (page 3 background landed off the
+  page). They now use the visual bounding box.
+- The mask → clipPath conversion deleted every non-image child of a mask group (page 6 "ALIGN · BUILD ·
+  DELIVER"). Remaining children are kept.
+
+**Effects**
+- Pure-vector nodes are no longer rasterized just for a **blend mode** — Illustrator imports `mix-blend-mode`
+  natively (verified). Page 4's Color-Dodge lines and page 8's Multiply icons stay editable vectors with the
+  right look.
+- **Background-blur** nodes are baked **with the pixels behind them** (`exportNodeWithBackdrop`), instead of a
+  flat isolated render. ⚠ Not yet verified in a live Figma export.
+
+**Investigated, deliberately not shipped**
+- *Real font names in the SVG.* Static fonts import correctly, variable fonts do not (default instance /
+  wrong weight; risk of the axis lock) and the plugin can't reliably detect variable families. Built, then
+  removed. The Arial placeholder + JSX font pass stays. Details and the full test table:
+  [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md).
+- *Text boxes in SVG* (`inline-size`, `shape-inside`, `foreignObject`): Illustrator ignores all three.
+
+**Known remaining differences (this deck):** multi-line (area) text sits ~3–5 pt lower than in Figma
+(headlines/body on pages 4, 7, 13, 14); page 14's photo fade shows a lighter band; frosted-glass look
+unverified (⚠ above).
+
+### Changed — Affinity export now runs on the FramePress engine
+The Affinity target no longer uses this plugin's own scene walker + IDML writer. Those kept producing
+layout gaps and rasterizing many text layers to PNG; the sibling plugin FramePress Pro had already
+solved both, so its walker (`buildIDMFromFrames`) and IDML writer (`generateIDML`) are vendored here.
+- **How it is wired.** `Export_to_Illustrator_Figma_Plugin/engine/build-engine.js` bundles FramePress's
+  plugin-thread half into `code.js` and its writer half into `ui.html` (between `FP-ENGINE:BEGIN/END`
+  markers). Re-run `node build-engine.js [path-to-FramePress]` to update; the bundles are committed.
+  New messages: `fp-affinity-extract` → `fp-extracted` (document), `fp-png-fallback`, and the shared
+  `FULLRES_GET_TARGET` / `FULLRES_IMPORT`.
+- **Output.** `<DocName>_IDML_Affinity_Package.zip` containing the `.idml` plus a `Links/` folder, exactly
+  as FramePress writes it. One page per frame, actual size.
+- **Outline strokes / Outline text are hidden for Affinity** (the engine keeps strokes and text native).
+- **Size / Custom width works for Affinity via scaling at export.** Each frame that needs scaling is cloned onto a
+  temporary page and `rescale()`d (children, strokes and font sizes together), the clone is what gets walked,
+  and the clones are deleted when the export finishes. Same unit semantics as Illustrator (Figma px × scale = pt).
+  Originals are never touched. Unverified against a real deck; if text metrics drift at odd scales, export at 1x.
+- **Replace with higher-res…** appears on borderline / too-low rows of the DPI preflight (Affinity only).
+  It links a full-resolution original to the layer using FramePress's own store (tiles on a separate
+  page + `fpFullRes` plugin data), so both plugins see the same link. The scan then judges the layer by
+  the linked file's pixels.
+- **Fonts.** Real per-font metrics are fetched so line spacing matches Figma. New allowed domains:
+  `api.fontsource.org`, `cdn.jsdelivr.net`, `gwfh.mranftl.com` (best effort; the writer falls back to
+  estimates offline). Only font names are requested.
+- **Switch.** `USE_LEGACY_AFFINITY` in `ui.html` routes Affinity back through the previous in-house
+  pipeline (its code is untouched).
+- **Not yet verified in Figma/Affinity**: the writer was exercised standalone in a browser (a synthetic
+  page produced a valid package) but the full plugin path needs a real Figma run.
+
+### Changed — Panel UI restyled to match the sibling plugin FramePress Pro
+Same design language as FramePress: Geist / Geist Mono, flat hairline-separated sections, 28px
+compact controls, sliding-thumb segmented control, a bottom dock (summary chips → progress bar,
+primary action), an appearance popover, `data-tip` tooltips, sheet-style modals, and the same token
+names (`--bg/--panel/--raised/--field/--line*/--fg*/--accent*`) in both dark and light.
+- **Theme:** Auto (follows Figma via `showUI({ themeColors: true })`) / Light / Dark, chosen in the
+  header's appearance popover and remembered through `figma.clientStorage` (a plugin iframe has no
+  reliable `localStorage`). New `ui-ready` / `set-ui-theme` messages in `code.js`.
+- **Theme/target switches snap instead of fading** (deliberately *not* FramePress's blanket
+  `html.theming * { transition … !important }` color fade): that fade left parts of the panel stuck in
+  the old dark colors in Figma, because mask-based icons, the masked chip strip and children inheriting
+  `currentColor` from a mid-transition parent don't always repaint. A switch now suppresses all
+  transitions for a frame (`html.no-anim`), applies the colors, and nudges the root to force a full
+  repaint; it also fires when Figma flips its own light/dark class in Auto. Cleanup has a timer
+  fallback because `requestAnimationFrame` doesn't run while the window is hidden. Verified with a
+  scripted stress test (rapid manual switches, Auto flips, mixed theme+target) checking computed colors.
+- **Number fields behave like FramePress's:** drag a field's label to scrub the value (Shift ×10,
+  Alt ×0.1), hover for stepper arrows (hold to repeat, Shift ×10), Shift/Alt+Arrow keys, and the
+  Grid layout fields ("Frames per row", "Gap spacing") now have linked filled-track sliders. The
+  custom-width field gets the same scrub/steppers and respects its unit-dependent step and minimum.
+  All changes go through real `input`/`change` events, so the dock summary and DPI-disarm listeners
+  still fire.
+- **Accent still follows the export target** (Illustrator orange / Affinity lime) via
+  `html[data-target]`, tuned separately for light and dark so accent text clears contrast; the old
+  JS that poked `--accent` onto `<body>` and regenerated a chevron data-URI is gone.
+- **New:** dock summary chips (frames · color · DPI · size), a header tag showing the target's output
+  format, one-line descriptions on the three option switches, a collapsible "What gets exported".
+- **Manifest:** `networkAccess` now also allows `fonts.googleapis.com` / `fonts.gstatic.com` for the
+  Geist fonts (with a `reasoning` string). If the fonts can't load the UI falls back to Inter/system.
+- **Fixed:** on the Affinity tab the export button flipped back to "Export Selected as SVG" whenever
+  the selection changed while it was enabled (`disarmExport` hard-coded the Illustrator label).
+- All element IDs the panel script depends on were kept; verified by script that every
+  `getElementById` still resolves.
+
 ## [3.1.1] - 2026-09-24
 
 ### Fixed — Illustrator/SVG+JSX path: rotated labels, mis-sized characters, gap spacing

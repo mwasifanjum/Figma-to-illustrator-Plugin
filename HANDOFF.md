@@ -1,5 +1,43 @@
 # Project Handoff & Technical Status
 
+## 🔄 Session Handoff — 2026-11-14 (Illustrator path audit + JSX performance)
+
+**Newest section — read this first, then [CONTEXT.md](CONTEXT.md) and the CHANGELOG `[Unreleased]` entry
+dated 2026-11-14.** The older 2026-09-03 section below is still accurate for the Affinity work.
+
+### What happened
+A real 15-page deck (frames nested in `Section › Frame`) was audited frame-by-frame against Figma through the
+Illustrator MCP (method: [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) §8).
+Eight Illustrator-path bugs were root-caused and fixed, and the JSX went from **339.9 s to 25.3 s**.
+Details: [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Parts 9 and 11.
+
+### Open / unverified
+1. ⚠ **Background-blur backdrop bake** (`exportNodeWithBackdrop`, `code.js`) and the text **fill-opacity**
+   (`meta.fo` + SVG `opacity`) were implemented but not re-run end to end from inside Figma. Re-export the nested
+   test deck and check page 3's frosted panels and the muted captions.
+2. **Area text ~3–5 pt lower than Figma** (multi-line headlines/body, pages 4/7/13/14). Not investigated; look at
+   `areaTypeOptions.firstBaseline` / `rebuildAsAreaText`'s top offset first (pipeline reference Part 7).
+3. **`processGroup` re-visits each text frame once per wrapping group** (7,204 visits for 224 real layers,
+   ≈13 s of the remaining 25 s). Cutting it changes iteration semantics — compare before/after side by side.
+4. Page 14's photo fade shows a lighter band vs Figma (minor).
+5. The user's earlier **uncommitted Affinity/FramePress-engine and UI-restyle work** was committed together with
+   this session's source changes because it shares `code.js` / `ui.html` and cannot be split cleanly — see the
+   commit message.
+
+### Things that look like good ideas but were tried and rejected (don't redo)
+- **"Real font names in the SVG" to skip the JSX font pass** — static fonts work, variable fonts don't and the
+  plugin can't detect them reliably. Built and removed. ([findings §1](docs/illustrator_svg_import_findings.md))
+- **"Fast script run" (skip swatch passes)** — measured ≈1 % saving; the cost was elsewhere.
+- **Text boxes via SVG** (`inline-size`, `shape-inside`, `foreignObject`) — Illustrator ignores all of them.
+- **Calling the JSX "optional"** — it isn't; the raw import is one artboard, one text object per line.
+
+### Workflow tip for the next session
+Ask for a screenshot of the JSX "Done!" alert (it now prints stage timings and a merge-loop breakdown) before
+optimising, and use the Illustrator MCP to compare against Figma rather than relying on screenshots from the user.
+`CapturePreview` cannot show native dialogs.
+
+---
+
 ## 🔄 Session Handoff — 2026-09-03
 
 **Start here if you're picking this project up fresh.** The section below this one

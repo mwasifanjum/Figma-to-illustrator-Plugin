@@ -3,7 +3,8 @@
 This is the master reference for *why the exported deck now reproduces Figma exactly* — correct
 artboard placement, exact variable-font weights, multi-color/multi-size text runs, persistent
 CENTER/RIGHT alignment, multi-segment text integrity, and (as of v2.10.0) image DPI fidelity. It ties
-together the `docs/*.md` investigations, most recently updated 2026-08-09. If you hit a "text looks
+together the `docs/*.md` investigations, most recently updated 2026-11-14 (Part 9 performance update,
+new Part 11, do-not-do items 16–24). If you hit a "text looks
 almost right but subtly off" or "positioning is consistently wrong in a weird way" bug, check the
 Consolidated Do-Not-Do List at the bottom before debugging from scratch — it's very likely a variant
 of something already diagnosed here.
@@ -341,6 +342,39 @@ not algorithmic complexity:
 None of these changed behavior — only how many times the ExtendScript↔Illustrator bridge was
 crossed to get it.
 
+### Update 2026-11-14 — the next ~13× came from the progress bar, not the text code
+A real 15-page deck (224 text layers, 5,831 groups) still took **~340 s**. Per-stage timing (new, see
+below) put **97–99 %** of that in the merge loop, and a finer breakdown inside it put **311.8 s** in
+"per text layer: loop + progress window" — while the actual point-text, area-text and merge work summed
+to about **17 s**.
+
+**Root cause:** `updateProgress()` called `_progWin.update()` **and `app.redraw()`**. `app.redraw()`
+repaints the whole document window (15 artboards, large linked images). The merge loop called it on
+every 5th text layer *and* on the last layer of every group — thousands of full repaints.
+
+**Fix:** `updateProgressInRange()` (merge loop only) is wall-clock throttled to one refresh per 750 ms
+and calls `updateProgress(..., lite = true)`, which refreshes only the small palette and skips
+`app.redraw()`. Stage-level calls are unchanged. **Result on the same deck: 339.9 s → 25.3 s.**
+
+**The lesson:** every earlier optimisation in this part chased host round-trips *per item*, and the
+biggest cost was a single UI call. Measure first.
+
+**Built-in diagnostics (always on, near-zero cost):** the JSX's final "Done!" alert now ends with
+- a **Timing** list (`stageMark` / `stageSummary`): setup, collectGroups, processGroup loop, second pass,
+  swatch cleanup, colour/swatch passes 1–3, typography pass 4, symbols, variable-font pass, CMYK, final
+  tagging, TOTAL — each with seconds and % of total;
+- a **Merge-loop breakdown** (`phMark` / `phaseSummary`, summed over all groups) plus counts: groups
+  scanned/skipped, text layers (point vs area), fragments merged.
+Ask for a screenshot of that alert before optimising anything again.
+
+**Still open (cost ~13 s of the remaining 25 s):** the loop counts **7,204 text layers for 224 real
+ones** (7,149 "point"). `processGroup` collects *all descendant* text frames for every ancestor group that
+has no TID ancestor, so each text frame is re-visited once per wrapping group. Cutting that to one visit
+per frame would roughly halve the remaining time but changes iteration semantics — verify against a
+side-by-side before shipping.
+A tried-and-removed idea: a "Fast script run" checkbox that skipped the colour/swatch passes. Measured
+saving ≈ 4 s (1 %) — the swatch passes were never the problem.
+
 ---
 
 ## Part 10 — Image DPI Preflight
@@ -356,6 +390,50 @@ true source resolution (`figma.getImageByHash().getSizeAsync()`, previously unus
 codebase) and reports the *actual* effective DPI per fill scale mode (FILL/FIT/CROP/TILE), before
 export — plus the exact source pixels needed to fix it, and the largest size the current source can
 safely print at. Deliberately does not attempt upscaling (see the linked doc for why).
+
+---
+
+## Part 11 — Nested Frames, Swatch Inheritance, Masks and Effects (the 2026-11-14 fixes)
+
+Found on a real 15-page deck whose frames sit inside `Section › Frame` (deeply nested layers), by
+comparing every Figma frame with the Illustrator result through the Illustrator MCP. Root causes, in the
+order they were found. Live-tested import facts that back them: [illustrator_svg_import_findings.md](illustrator_svg_import_findings.md).
+
+1. **Text metadata origin (nested frames).** `processNode` (`code.js`) measures text on a **clone** that is
+   moved to a backstage page (so it sits at local x/y), but subtracted the **original** frame's absolute
+   origin. For a top-level frame the two coincide; for a frame inside Sections/other frames the baked
+   `meta.x/y` were off by thousands of points (e.g. `x:-456, y:2561` instead of ~42) and every area-text box
+   landed off-artboard, page numbers jumped to the left margin. **Fix:** pass the clone's own
+   `absoluteBoundingBox` to `injectTextMetadata`. Rasters use the original node + original origin and were
+   never affected.
+2. **Swatch poisoning (JSX `applyNamedStylesToAll`).** A nameless shape inherited a `__SWATCH_` tag from up
+   to 15 ancestors, and the **first** item recorded under a style id defined that swatch's colour for the
+   whole document — so "Color Tertiary Paper" became the Forest navy and every page background tagged Paper
+   turned navy (navy text/buttons then vanished). **Fix:** a nameless item inherits only from its **nearest
+   named ancestor**, and a tag binds an item only if the item's own colour already equals the swatch's
+   (otherwise it keeps its value). Verified: `GetSwatches`/`GetVisualAppearance` showed the swatch value.
+3. **Clipping paths force-filled (JSX Pass 1/3).** Clip paths are nameless; they inherited the page swatch
+   tag, `recordColorMapping` records a STYLE assignment even for a fill-less item, and Pass 3 forces
+   `filled = true` — and a filled clipping path **draws its fill** (light/white boxes behind clipped text).
+   **Fix:** skip `PathItem.clipping` items in both passes.
+4. **Mask nodes' strokes (Outline Strokes).** `detachAndOutline` outlined the stroke of a *mask* node; the
+   outlined copy inherited `isMask` and clipped the photo above it to a 1 px ring (page 14 portrait vanished).
+   **Fix:** skip `isMask` nodes (Illustrator and Affinity-legacy paths).
+5. **Rotated / flipped rasters placed from unrotated attrs.** `spliceLinkedImage` took x/y/width/height from
+   the SVG element (the unrotated local geometry) although the exported PNG already contains the rotation.
+   **Fix:** when `absoluteTransform` is rotated/flipped, use the visual bounding box.
+6. **Mask-group children dropped.** The `<g mask>` → `<clipPath>` conversion replaced the whole group with
+   only the clipped image, deleting any other child (text sitting in the same Figma mask group). **Fix:**
+   keep the remaining children after the clipped image.
+7. **Text fill-opacity.** Ignored by Illustrator on `<text>`. **Fix:** mirror to `opacity` in the SVG and bake
+   `meta.fo` for the JSX.
+8. **Blend modes / background blur.** `shouldRasterize` no longer bakes a *pure-vector* node just because it
+   has a blend mode (Illustrator imports `mix-blend-mode` natively; baking in isolation lost the blend —
+   page 4's Color-Dodge lines went grey, page 8's Multiply icons washed out). **Background-blur** nodes are
+   still baked, but **with the pixels behind them**: `exportNodeWithBackdrop` clones the page frame into a
+   clipped wrapper the size of the node, fades everything painted above the node to opacity 0 (not
+   `visible=false`, which could reflow auto-layout) and exports the wrapper; it falls back to the isolated
+   export on any failure. *Not yet verified in a live Figma run.*
 
 ---
 
@@ -397,6 +475,23 @@ safely print at. Deliberately does not attempt upscaling (see the linked doc for
 15. Don't assume `exportAsync`'s output DPI reflects the source image's real resolution — it doesn't.
     Read the source's true size via `getImageByHash().getSizeAsync()` before trusting any DPI number
     (Part 10).
+16. Don't measure text on a clone and subtract the *original* node's absolute origin — use the clone's own
+    (Part 11.1). Only decks with nested frames expose it.
+17. Don't let a nameless item inherit a `__SWATCH_` tag from anything but its nearest named ancestor, and
+    don't let a tag bind an item whose own colour differs from the swatch's (Part 11.2).
+18. Don't force `filled = true` on, or bind a swatch to, a clipping path (`PathItem.clipping`) — a filled
+    clip path draws its fill (Part 11.3).
+19. Don't outline the stroke of a mask node (`isMask`) — the copy becomes a second mask (Part 11.4).
+20. Don't rasterize a pure-vector node only because of its blend mode; Illustrator imports `mix-blend-mode`.
+    Don't bake a background-blur node in isolation — it has nothing to blur (Part 11.8).
+21. Don't call `app.redraw()` (or any whole-document UI refresh) from a per-item loop. It cost ~311 s of a
+    ~340 s run (Part 9, 2026-11-14 update). Throttle by wall-clock time and refresh only the palette.
+22. Don't guess where JSX time goes — read the Timing / Merge-loop breakdown in the "Done!" alert first.
+23. Don't send real font family names to Illustrator's SVG importer to "save" the JSX font pass: static
+    families work, variable families don't (and risk the axis lock). A "Real font names in SVG" option was
+    built and removed — see [illustrator_svg_import_findings.md](illustrator_svg_import_findings.md) §1.
+24. Don't say the JSX is optional. The raw import is one artboard with one text object per line; the JSX
+    creates the artboards/layers, merges lines, builds area text, swatches, styles, symbols and CMYK.
 
 ---
 
@@ -415,3 +510,9 @@ safely print at. Deliberately does not attempt upscaling (see the linked doc for
 | Vertical-align companion scripts | `ui.html` (export/JS side) | `buildSelectByMarkerScript` |
 | Image DPI preflight | `code.js` | `collectImagePlacements`, `srcPxPerFigmaPx`, `runDpiScan` |
 | Run diagnostics | `ui.html` (JSX side) | `logMsg`/`_logLines` → `illustrator_run_log.txt` |
+| Timing diagnostics in the "Done!" alert | `ui.html` (JSX side) | `stageMark`/`stageSummary`, `phMark`/`phaseSummary` |
+| Progress bar (throttled, no redraw) | `ui.html` (JSX side) | `updateProgress(..., lite)`, `updateProgressInRange` |
+| Raster/bake decision, backdrop bake | `code.js` | `shouldRasterize`, `hasComplexEffect`, `hasBackgroundBlur`, `exportNodeWithBackdrop` |
+| Mask → clipPath conversion, rotated raster placement | `code.js` | `processNode` mask loop, `spliceLinkedImage(..., preferFallbackGeom)` |
+| Text metadata origin / fill opacity (`meta.fo`) | `code.js` | `injectTextMetadata`, `metaFrameAbs` in `processNode` |
+| Swatch tag inheritance, clip-path guard | `ui.html` (JSX side) | `buildTagSearchName`, `recordColorMapping`, Pass 1/3 in `applyNamedStylesToAll` |
