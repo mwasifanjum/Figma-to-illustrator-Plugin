@@ -5,7 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.5.0] — 2026-11-15
+
+### Added / Changed — v3.5 (Illustrator path, panel UI)
+- **Pixel-align text boxes is now ON by default** (still a checkbox in Options). Verified against Figma on two decks
+  (a 15-page brochure and a 14-slide deck + a 130×45 mm label) and on 18 purpose-built test frames
+  ("Pixel-align test cases": sizes 7–80 px, left/centre/right/justified, line-height %/px, vertical Center/Bottom,
+  mixed weights/sizes, tracking, paragraph spacing, auto-layout, nested + opacity). 15 of 18 cases within ±1 px of
+  Figma; vertical Center/Bottom cases need the companion Align script (manual step), mixed-size boxes are skipped
+  (known limitation, offset grows with the number of lines).
+- **Shorter script alert.** The final "Done!" alert now shows artboards, colour mode, styles, swatches, total time and
+  the vertical-align action list. The per-stage timing, merge-loop breakdown, pixel-align counts and the unnamed-colour
+  note moved behind `SHOW_DIAGNOSTICS` (top of the timing block in the JSX template; set to `true` when reporting a slow
+  or wrong run). A pixel-align *failure* is always shown.
+- **Fixed:** text layer opacity lost on rebuilt text (60% text came back at 100%) — the layer's own opacity is folded
+  into `meta.fo` (`code.js`). **Fixed:** narrow justified boxes ended up to 3.6 pt short of Figma's right edge — the
+  box width is now the widest of full / ¾ / ½ / ¼ that keeps Figma's line breaks. **Fixed:** boxes mixing weights of the
+  same family and size (Regular + Bold) were skipped by pixel-align; only a different size or family is skipped now.
+- **Panel UI:** version shows v3.5; the logo is the white tile with a black mark in both themes (light mode adds a thin
+  outside ring so it stays visible); the header reads "Figma to Illustrator / Affinity" with both names in the same weight.
+- A standalone backup of the previous release is kept in `Export_to_Illustrator_Figma_Plugin_v3.1.1_BACKUP/`
+  (original UI, commit 11bc5c6).
+
+### Fixed — Illustrator: stroke-only outlines no longer get a fill swatch (2026-11-15)
+On the 130x45 mm label frame the "Made in EU" pill lost its stars and text: the stroke-only outline Figma draws on top of the frame inherited the frame's fill swatch (`recordColorMapping` records a STYLE binding even for NoColor; Pass 3 forces `filled = true`) and painted a solid blue pill over the content. Pass 1 now skips the fill binding for a plain `PathItem` whose `filled` is false (CompoundPathItem handling unchanged). A re-export showed that alone was not enough: Pass 3 also set `filled = true` for the item's *stroke* assignment, giving the outline Illustrator's default white fill (white pill over the stars). Pass 3 now forces `filled = true` only for `fillColor` assignments. Pixel-diff of that frame vs Figma: positions exact (best shift 0,0), fonts/sizes all match; this was the only visible content difference.
+
+### Fixed — Illustrator: justified text boxes no longer ~1% narrower than Figma (2026-11-15)
+Justified area-text boxes were built 1.01% narrower than Figma (a one-font wrap hypothesis), leaving every justified line ~9 pt short of Figma's right edge on a second deck (Inter Light 36 pt: box 909 → 899.8, measured via COM). The JSX now tries Figma's real width and keeps it only if every line breaks at the same place as at the shrunk width (live-checked on that deck: identical 6-line wrap at 909/912/915/903; re-export confirmed right edges 1792 vs Figma 1792–1793).
 
 ### Fixed / Changed — Illustrator (SVG + JSX) path: nested frames, fills, masks, effects, and a 13× faster JSX (2026-11-14)
 Diagnosed on a real 15-page deck (frames nested in `Section › Frame`) by comparing every Figma frame with

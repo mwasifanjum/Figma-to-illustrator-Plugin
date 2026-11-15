@@ -434,13 +434,13 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
    clipped wrapper the size of the node, fades everything painted above the node to opacity 0 (not
    `visible=false`, which could reflow auto-layout) and exports the wrapper; it falls back to the isolated
    export on any failure. *Not yet verified in a live Figma run.*
-9. **Area-text vertical offset — opt-in "Pixel-align text boxes" (`PIXEL_ALIGN_AREA_TEXT`, JSX Step 4d).**
+9. **Area-text vertical offset — "Pixel-align text boxes" (default ON since v3.5) (`PIXEL_ALIGN_AREA_TEXT`, JSX Step 4d).**
    Measured on the test deck by matching row profiles of each text layer in Illustrator against Figma: the 169
    *point-text* layers are within ±1 px (their position comes straight from the SVG), but the 55 rebuilt
    multi-line *area-text* layers sat 0–5 px low, growing with font size (~4.4 px at 56 pt) — `rebuildAsAreaText`
    places the box at Figma's node top and Illustrator's own first-baseline (font ascent) differs from Figma's
    (the in-code comment records that `areaTypeOptions.firstBaseline` is unavailable on this install, so it cannot
-   be set directly). Fix, off by default: (a) before the rebuild read the SVG fragment's exact first-line baseline
+   be set directly). Fix (default ON since v3.5; skipped for boxes mixing different sizes/families, but Regular+Bold of one family/size is aligned): (a) before the rebuild read the SVG fragment's exact first-line baseline
    (`readBaselineDoc`, point-text `.anchor`, document coordinates); (b) after fonts/leading are final
    (`alignAreaTextBaselines`), duplicate each finished area frame, set it to `"H"`, `createOutline()` it and read
    `geometricBounds[3]` — an "H" sits on the baseline, so that is the real first baseline; (c) move the box by the

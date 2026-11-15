@@ -16,13 +16,13 @@ Details: [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.
    (`meta.fo` + SVG `opacity`) were implemented but not re-run end to end from inside Figma. Re-export the nested
    test deck and check page 3's frosted panels and the muted captions.
 2. **Area text 0–5 px lower than Figma** (only the 55 rebuilt multi-line layers; the 169 point-text layers are
-   within ±1 px — measured). The opt-in "Pixel-align text boxes (experimental)" option (`alignAreaTextBaselines`,
+   within ±1 px — measured). The "Pixel-align text boxes" option (default ON since v3.5) (`alignAreaTextBaselines`,
    JSX Step 4d) is **verified on the test deck**: all 55 area layers within ±1 px of Figma (mean −0.02 px, 46 at
    exactly 0 px; page-3 80 pt headline −6 → 0 px), run 25.3 s, moved 55 / failed 0 / cleanup problems 0. It reads
    Figma's baseline from the SVG fragment's `.anchor` and measures the rebuilt frame with a duplicate set to "H" +
    `createOutline()` (bounds[3] = baseline); `convertAreaObjectToPointObject()` does NOT work for this on the
-   user's install. Shipped as **opt-in (default OFF)**; verified on ONE deck only — run a second, different deck
-   (other fonts/sizes, mixed-size boxes, CENTER/BOTTOM alignment) before considering default-on.
+   user's install. **Default ON as of v3.5** after verification on a second deck and an 18-case test file (15/18 within ±1 px;
+   vertical Center/Bottom need the manual Align script; mixed-SIZE boxes are skipped — known limitation).
    Testing gotcha: Figma keeps a plugin's UI loaded while its window is open — close and reopen the plugin after
    editing `ui.html`, or exports silently use the old script.
    Lesson: the first two live attempts failed (and the first left 55 stray duplicates); always check duplicate
@@ -58,7 +58,7 @@ text-positioning bug from an earlier session — it is not current status. For c
 is just the "what happened last, what's still open" pointer.
 
 ### Where things stand
-- **Current version: v3.1.1.** Plugin was renamed from "Figma to Illustrator" to
+- **Current version: v3.5** (v3.1.1 is kept as a standalone backup folder, original UI). Plugin was renamed from "Figma to Illustrator" to
   **"Figma to Illustrator / Affinity"** in v3.1.0 (`manifest.json`'s `"id"` deliberately unchanged —
   don't touch it, it's what preserves existing installs and the Community listing identity).
 - Two independent export paths ship in every ZIP: the original SVG+JSX/Illustrator pipeline, and a

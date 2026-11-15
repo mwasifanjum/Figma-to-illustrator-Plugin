@@ -135,15 +135,15 @@
   .brand b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
   .brand .brand-sub { color: var(--fg-3); font-weight: 500; }
   .brand .ver { font: 500 9.5px var(--mono); color: var(--fg-4); margin-left: 2px; }
-  .brand-icon { width: 22px; height: 22px; flex: none; border-radius: 6px; }
-  /* The logo is always black & white, never the accent: white tile + black mark in dark mode,
-     dark tile + white mark in light mode (the SVG itself is white tile / black mark). */
+  /* radius = the SVG's own clip radius (22/128 of the tile) so the outside ring below hugs the shape */
+  .brand-icon { width: 22px; height: 22px; flex: none; border-radius: 3.8px; }
+  /* The logo is the same white tile + black mark in BOTH themes, never the accent. On the light
+     panel a white tile would vanish, so light mode adds a thin outside stroke (a ring drawn outside
+     the tile, not over the mark). */
   .brand-icon [fill="white"] { fill: #FFFFFF; }
   .brand-icon [fill="black"] { fill: #0B0B0D; }
   .brand-icon line { stroke: #0B0B0D; }
-  html[data-theme="light"] .brand-icon [fill="white"] { fill: #141416; }
-  html[data-theme="light"] .brand-icon [fill="black"] { fill: #FFFFFF; }
-  html[data-theme="light"] .brand-icon line { stroke: #FFFFFF; }
+  html[data-theme="light"] .brand-icon { box-shadow: 0 0 0 1px rgba(20, 20, 22, .55); }
   .spacer { flex: 1; }
   .tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; font: 600 9.5px/1 var(--mono); letter-spacing: .04em; color: var(--fg-2); border: 1px solid var(--line-2); white-space: nowrap; }
   .tag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -421,8 +421,8 @@
         </clipPath>
       </defs>
     </svg>
-    <b>Figma to Illustrator</b><span class="brand-sub">/ Affinity</span>
-    <span class="ver" data-tip="Plugin version" data-tip-pos="bottom">v3.1.1</span>
+    <b>Figma to Illustrator / Affinity</b>
+    <span class="ver" data-tip="Plugin version" data-tip-pos="bottom">v3.5</span>
   </div>
   <div class="spacer"></div>
   <span class="tag" id="targetTag" data-tip="Export format for the selected target" data-tip-pos="bottom-end"><span class="tag-dot"></span><span id="targetTagText">SVG + JSX</span></span>
@@ -552,8 +552,8 @@
       <input type="checkbox" class="switch" id="outlineText">
     </label>
     <label class="row" id="pixelAlignAreaTextLabel">
-      <span class="row-text"><span class="row-title">Pixel-align text boxes (experimental)</span><span class="help">Illustrator: line up multi-line text with Figma's baseline. Adds a few seconds.</span></span>
-      <input type="checkbox" class="switch" id="pixelAlignAreaText">
+      <span class="row-text"><span class="row-title">Pixel-align text boxes</span><span class="help">Illustrator: line up multi-line text with Figma's baseline (within 1 px). Adds a few seconds.</span></span>
+      <input type="checkbox" class="switch" id="pixelAlignAreaText" checked>
     </label>
     <label class="row">
       <span class="row-text"><span class="row-title">Strip hidden layers</span><span class="help">Leave invisible layers out of the export</span></span>
@@ -4393,6 +4393,8 @@ function logMsg(msg) {}
 // Each stageMark(label) records the time elapsed since the previous mark; main() prints the list in the
 // final "Done!" alert so a slow run shows WHERE the time went (instead of guessing). Costs a handful of
 // Date reads per run -- nothing per item.
+// Set to true to get the full timing / merge-loop / pixel-align / unnamed-colour report in the final alert.
+var SHOW_DIAGNOSTICS = false;
 var _STAGE_T0 = new Date().getTime();
 var _STAGE_LAST = _STAGE_T0;
 var _STAGE_LOG = [];
@@ -4929,9 +4931,16 @@ function main() {
           "\nNamed swatches: " + (function(){try{if(docValid)return doc.swatches.length; return "?";}catch(e){return "?";}})()+
           (cmykError ? "\nCMYK conv error: " + cmykError : "");
 
-    summaryMsg += "\n\nTiming (where the run's time went):" + stageSummary() + phaseSummary();
-    if (_baseStats) {
-        summaryMsg += "\n\nArea-text baseline alignment (opt-in): moved " + _baseStats.fixed + " (max " +
+    // Short by default. The full per-stage timing, merge-loop breakdown, pixel-align counts and the
+    // unnamed-colour note are diagnostics: flip SHOW_DIAGNOSTICS (top of the timing block) to true when
+    // reporting a slow or wrong run. A pixel-align FAILURE is always shown.
+    if (SHOW_DIAGNOSTICS) {
+        summaryMsg += "\n\nTiming (where the run's time went):" + stageSummary() + phaseSummary();
+    } else {
+        try { summaryMsg += "\nTime: " + ((new Date().getTime() - _STAGE_T0) / 1000).toFixed(1) + "s"; } catch (_eTm) {}
+    }
+    if (_baseStats && (SHOW_DIAGNOSTICS || _baseStats.failed > 0 || _baseStats.leftoverStuck > 0)) {
+        summaryMsg += "\n\nPixel-align text boxes: moved " + _baseStats.fixed + " (max " +
             _baseStats.maxShift.toFixed(2) + "pt), already aligned " + _baseStats.aligned +
             ", skipped " + _baseStats.skipped + ", failed " + _baseStats.failed;
         summaryMsg += "\n  probe cleanup problems: " + _baseStats.leftoverStuck;
@@ -4948,7 +4957,7 @@ function main() {
     // Figma color style isn't surviving Illustrator's SVG import as a named swatch, this is where
     // it shows up (falls back to an unnamed hex/CMYK swatch instead -- still a real Global swatch,
     // just not named after the Figma style, which can look like "a custom color" in the panel).
-    if (_colorDiag && _colorDiag.unnamedVectorColorCount > 0) {
+    if (SHOW_DIAGNOSTICS && _colorDiag && _colorDiag.unnamedVectorColorCount > 0) {
         summaryMsg += "\n\nUnnamed vector colors: " + _colorDiag.unnamedVectorColorCount +
             " (fell back to a hex/CMYK-named swatch instead of a Figma style name -- expected for" +
             "\nintentionally unstyled shapes)";
@@ -6129,6 +6138,35 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
             applyParagraphJustification(areaFrame, meta);
         }
 
+        // JUSTIFIED boxes were built WIDTH_BUFFER (-1.01%) narrower than Figma to reproduce Figma's
+        // wrapping on ONE measured font. On other decks (verified 2026-11-15: Inter Light 36pt, box
+        // 909 -> 899.8) that shrink leaves every justified line ~9pt short of Figma's right edge
+        // while the wraps are identical at full width. So try Figma's real width and keep it ONLY if
+        // every line breaks exactly where it did at the shrunk width; otherwise revert to the
+        // shrunk (previously calibrated) width. Never worse on wrapping, better on the right edge.
+        if (meta && meta.a === "JUSTIFIED" && typeof WIDTH_BUFFER === "number" && WIDTH_BUFFER < 0) {
+            try {
+                var jPath = areaFrame.textPath;
+                var jShrunkW = jPath.width;
+                var jSig = function (tf) {
+                    var s = [];
+                    for (var jl = 0; jl < tf.lines.length; jl++) s.push(tf.lines[jl].contents.length);
+                    return s.join(",");
+                };
+                var jBefore = jSig(areaFrame);
+                // Widest width that still breaks every line where the shrunk box did: full width
+                // first, then 3/4, 1/2, 1/4 of the way back (narrow boxes -- test case 17 -- keep the
+                // same wrap only slightly below full width), else the shrunk width itself.
+                var jFracs = [1, 0.75, 0.5, 0.25];
+                var jKept = false;
+                for (var jf = 0; jf < jFracs.length && !jKept; jf++) {
+                    jPath.width = jShrunkW + (metaWidth - jShrunkW) * jFracs[jf];
+                    if (jSig(areaFrame) === jBefore) jKept = true;
+                }
+                if (!jKept) jPath.width = jShrunkW;
+            } catch (eJW) { logMsg("    justified full-width check skipped: " + eJW.message); }
+        }
+
         if (meta) {
             applyVerticalAlignment(areaFrame, meta.v, meta.vt);
         }
@@ -6174,7 +6212,9 @@ function segmentsDifferInSizeOrFont(meta) {
         var s0 = meta.segments[0];
         for (var i = 1; i < meta.segments.length; i++) {
             var s = meta.segments[i];
-            if (s.s !== s0.s || s.ff !== s0.ff || s.fs !== s0.fs) return true;
+            // A different STYLE (Regular vs Bold) of the same family at the same size shares ascent and
+            // leading, so the probe still represents the first line (test case 09, mixed weights).
+            if (s.s !== s0.s || s.ff !== s0.ff) return true;
         }
     } catch (e) { return true; }
     return false;
@@ -7034,7 +7074,17 @@ function applyNamedStylesToAll(doc) {
                     }
                 } catch(eSpFb) {}
             }
-            try { recordColorMapping(item, "fillColor", itemNameForTag, "__SWATCH_", true, _cpFallbackFill); } catch(e) {}
+            // A plain PathItem that is genuinely fill-less (e.g. the stroke-only outline Figma draws on
+            // top of a frame's content) must stay fill-less. recordColorMapping records a STYLE binding
+            // even for NoColor and Pass 3 forces `filled = true`, so the outline inherited the frame's
+            // fill swatch and drew a solid pill OVER the stars/text under it (Made-in-EU badge, label
+            // frame 11, 2026-11-15). `.filled` is reliable on PathItem; the unreliable case is
+            // CompoundPathItem, which is unchanged.
+            var _skipFillBind = false;
+            try { if (tn === "PathItem" && item.filled === false) _skipFillBind = true; } catch(eFillChk) {}
+            if (!_skipFillBind) {
+                try { recordColorMapping(item, "fillColor", itemNameForTag, "__SWATCH_", true, _cpFallbackFill); } catch(e) {}
+            }
             try { if (item.stroked) recordColorMapping(item, "strokeColor", itemNameForTag, "__STROKE_", true); } catch(e) {}
         } else if (tn === "TextFrame") {
             textItems.push(item);
@@ -7198,7 +7248,10 @@ function applyNamedStylesToAll(doc) {
                 // swatch. Harmless for already-filled items.
                 // Belt and braces for the Pass 1 clipping-path guard: never force a fill onto a clip path.
                 try { if (assignment.obj.typename === "PathItem" && assignment.obj.clipping) continue; } catch(eClipFill) {}
-                try { assignment.obj.filled = true; } catch(eFilled) {}
+                // Only a FILL assignment may switch the fill on. A strokeColor assignment forcing
+                // `filled = true` gave stroke-only outlines Illustrator's default white fill
+                // (Made-in-EU pill drawn as a solid white pill over its stars and text).
+                if (assignment.prop === "fillColor") { try { assignment.obj.filled = true; } catch(eFilled) {} }
                 // On a CompoundPathItem the wrapper's `fillColor` is property-only: it reads back as
                 // a SpotColor (the diagnostic confirmed) but Illustrator still renders the fill from
                 // the compound's sub-paths, so the appearance stays raw RGB. Set the fill on every
@@ -7208,7 +7261,7 @@ function applyNamedStylesToAll(doc) {
                         var _subPaths = assignment.obj.pathItems;
                         if (_subPaths) {
                             for (var _sp = 0; _sp < _subPaths.length; _sp++) {
-                                try { _subPaths[_sp].filled = true; } catch(eSpF) {}
+                                if (assignment.prop === "fillColor") { try { _subPaths[_sp].filled = true; } catch(eSpF) {} }
                                 try { _subPaths[_sp][assignment.prop] = swatch; } catch(eSp) {}
                             }
                         }

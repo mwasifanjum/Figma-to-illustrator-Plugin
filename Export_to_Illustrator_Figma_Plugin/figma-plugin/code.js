@@ -1067,6 +1067,15 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
         if (typeof tn.fills[0].opacity === "number" && tn.fills[0].opacity < 0.999) fillOpacity = Math.round(tn.fills[0].opacity * 1000) / 1000;
       }
     } catch (eFc) {}
+    // The text layer's OWN opacity (Figma node opacity, e.g. 60%) is exported as <text opacity>, which
+    // Illustrator imports on the point frame -- but the JSX rebuilds merged text as a NEW frame (area
+    // text) and the opacity was lost (test case 15: 60% text came back at 100%). Fold it into `fo`, the
+    // value the JSX re-applies as the frame's opacity, so fill opacity x layer opacity survives the rebuild.
+    try {
+      if (typeof tn.opacity === "number" && tn.opacity < 0.999) {
+        fillOpacity = Math.round((fillOpacity === null ? 1 : fillOpacity) * tn.opacity * 1000) / 1000;
+      }
+    } catch (eNo) {}
     try {
       fillStyleName = await getStyleName(tn.fillStyleId);
       if (!fillStyleName) fillStyleName = await getBoundColorVariableName(tn, "fills");
