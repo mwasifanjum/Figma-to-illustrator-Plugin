@@ -104,6 +104,23 @@ The MCP has no tool that runs ExtendScript, so these came from the JSX's own "Do
 - Figma keeps a plugin's `ui.html` loaded while its window is open: after editing it, close and reopen the plugin
   (an export from the stale window silently uses the old generated script — confirm by grepping the exported `.jsx`).
 
+### 8b. More ExtendScript facts (2026-11-15, from the 37-frame test file; all verified live through COM `DoJavaScript`)
+- `TextFrame.lines` counts only VISIBLE lines (overset lines are hidden); `lines[n-1].end < textRange.end` is the overset test, and growing
+  `textPath.height` reveals more lines. `textPath.top` stays fixed while the height grows.
+- `lines[k].end` is the absolute character offset where line k ends, so Figma's per-line end offsets (from its one-tspan-per-line SVG) can be
+  compared directly. Text composition is lazy after font swaps: call `app.redraw()` once before measuring wraps mid-script.
+- `paragraph.insertionPoints[0].contents = "..."` is a silent NO-OP; `paragraph.characters[0].contents = marker + "\t" + characters[0].contents` works.
+  `TextRange.textRuns` does not exist. `paragraph.tabStops = [ti]` works (`new TabStopInfo(); ti.position = pt`), `TabStopAlignment` is not needed.
+  A TAB after a hanging-indent marker does NOT snap to the left indent in Illustrator — set a tab stop at the indent.
+- `rotate(angle, ..., Transformation.TOPLEFT)` pivots on the path's top-left corner. Figma rotates a node about ITS origin, so rotate then
+  translate by (R - I) * (frame corner - Figma origin) to be equivalent to rotating about the origin.
+- At script top level, `var path = ...` collides with a host global (reads come back `undefined`); inside functions it is fine. Prefer other names.
+- Figma's SVG: justified text = one tspan PER WORD (same y for a line); multi-style text = a `<g id>` containing one `<text>` per run; sort tspans by
+  (y, x) to get reading order. SVG ids have no `f<N>_` frame prefix inside code.js (the panel adds it), so id matching must happen in the panel.
+- Testing the exported script safely: copy the SVG to a UNIQUE file name before `Application.Open` (Illustrator re-activates an already-open
+  document of the same path, and the script would re-run on it), write a diagnostic copy of the .jsx that logs to a file instead of `alert`,
+  and save it WITH a UTF-8 BOM (without it every literal non-ASCII character in the template turns to mojibake).
+
 ## 9. How to reproduce a comparison (the method that found most of these bugs)
 1. Export from the plugin; open the `.svg` in Illustrator (raw) and/or run the JSX.
 2. `Export` the whole canvas as PNG at 72 dpi (`targetType: CANVAS`); the image origin is the top-left

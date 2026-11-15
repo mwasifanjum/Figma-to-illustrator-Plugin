@@ -3936,6 +3936,45 @@ ${r}
         mergedDefs + '\n' +
         svgGroups.join('\n') + '\n</svg>';
 
+      // Per-line END offsets of every text layer (meta.nl / meta.nle), read from the FINAL SVG of this chunk. Figma's SVG
+      // has one tspan per rendered line (one per WORD for justified text, one <text> per style run inside a <g> for
+      // multi-style text), i.e. it carries Figma's own soft-wrap result, which the plugin API never exposes. The JSX
+      // (fixAreaWrap) compares where Illustrator breaks each line with these offsets and nudges the box width until they
+      // agree. Done here, not in code.js, because only here do the SVG ids carry the same frame prefix as the meta keys.
+      // Layers it can't parse (e.g. uppercase-transformed text) simply get no data and behave as before.
+      function bakeLineEnds(svgText, metaList) {
+        for (let mi = 0; mi < metaList.length; mi++) {
+          const nlm = metaList[mi];
+          if (!nlm || !nlm.k || nlm.nle) continue;
+          try {
+            const esc = String(nlm.k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '[_;:]');
+            let hit = new RegExp('<text\\b[^>]*\\bid="' + esc + '(?:__[^"]*)?"[^>]*>([\\s\\S]*?)</text>').exec(svgText);
+            if (!hit) hit = new RegExp('<g\\b[^>]*\\bid="' + esc + '(?:__[^"]*)?"[^>]*>([\\s\\S]*?)</g>').exec(svgText);
+            if (!hit) continue;
+            const src = String(nlm.chars || '');
+            let pos = 0, ends = [], ok = src.length > 0, lastY = null;
+            let tspans = hit[1].match(/<tspan\b[^>]*>[\s\S]*?<\/tspan>/g) || [];
+            tspans = tspans.map(function (tg, ix) {
+              const ym = /\by="([^"]+)"/.exec(tg), xm = /\bx="([^"]+)"/.exec(tg);
+              return { tag: tg, ix: ix, y: ym ? Math.round(parseFloat(ym[1]) * 2) / 2 : 0, x: xm ? parseFloat(xm[1]) : 0 };
+            }).sort(function (p, q) { return (p.y - q.y) || (p.x - q.x) || (p.ix - q.ix); });
+            for (let t = 0; t < tspans.length && ok; t++) {
+              const txt = tspans[t].tag.replace(/^<tspan\b[^>]*>/, '').replace(/<\/tspan>$/, '')
+                .replace(/&#x([0-9a-fA-F]+);/g, function (m0, h) { return String.fromCharCode(parseInt(h, 16)); })
+                .replace(/&#(\d+);/g, function (m0, d) { return String.fromCharCode(parseInt(d, 10)); })
+                .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+              if (src.substr(pos, txt.length) !== txt) { ok = false; break; }
+              pos += txt.length;
+              const ch = src.charAt(pos);
+              if (ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029') pos += 1;
+              if (tspans[t].y === lastY && ends.length > 0) ends[ends.length - 1] = pos; else ends.push(pos);
+              lastY = tspans[t].y;
+            }
+            if (ok && ends.length > 0) { nlm.nl = ends.length; nlm.nle = ends; }
+          } catch (eLe) {}
+        }
+      }
+
       function fixSvgFontFamilies(svgStr) {
         // Replace ALL text element font-family attributes with Arial placeholder.
         // This prevents Illustrator's native SVG importer from creating broken axis/weight
@@ -3964,6 +4003,7 @@ ${r}
         return m.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
       });
 
+      try { bakeLineEnds(safeSvgOut, allFigmaMeta); } catch (eBle) {}
       zip.file(svgMeta.folderName + "/" + svgMeta.chunkFileName, safeSvgOut);
       svgDefs = []; svgGroups = []; // Clear for next chunk
     }
@@ -4856,6 +4896,19 @@ function main() {
     } catch(e) { varFontDebug += " ERR:" + e; }
     stageMark("Variable-font pass (4c)");
 
+    // ─── STEP 4c1: list bullets / numbering (re-created from Figma's list options) ───
+    try { applyListMarkers(); } catch (eLm) {}
+    stageMark("List markers");
+
+    // ─── STEP 4c1b: match Figma's line count by nudging box widths ───
+    // Grow too-short boxes FIRST: the wrap step skips overset text (it cannot see the hidden lines), and a box built
+    // from Figma's declared height can start too short (test case 23 was skipped as "overset" and never wrapped).
+    // The overflow fit runs again after the wrap step, since a different wrap can change the line count.
+    try { fitOversetAreaText(); } catch (eFit0) {}
+    var _wrapStats = null;
+    try { _wrapStats = fixAreaWrap(); } catch (eWr) { _wrapStats = { err: String(eWr && eWr.message) }; }
+    stageMark("Wrap fit");
+
     // ─── STEP 4c2: grow area-text boxes whose text overflows (Illustrator hides overset text) ───
     try { fitOversetAreaText(); } catch (eFitOv) {}
     stageMark("Overflow fit");
@@ -4942,6 +4995,12 @@ function main() {
         summaryMsg += "\n\nTiming (where the run's time went):" + stageSummary() + phaseSummary();
     } else {
         try { summaryMsg += "\nTime: " + ((new Date().getTime() - _STAGE_T0) / 1000).toFixed(1) + "s"; } catch (_eTm) {}
+    }
+    // Wrap step: always say so when some text box could not be made to break like Figma's; full numbers in diagnostics.
+    if (_wrapStats && (SHOW_DIAGNOSTICS || _wrapStats.err || _wrapStats.unmatched > 0)) {
+        summaryMsg += "\n\nLine-break match: " + (_wrapStats.err ? ("error " + _wrapStats.err) :
+            ("checked " + _wrapStats.checked + ", adjusted " + _wrapStats.fixed + ", could not match " + _wrapStats.unmatched +
+             ", skipped " + _wrapStats.skipped));
     }
     if (_baseStats && (SHOW_DIAGNOSTICS || _baseStats.failed > 0 || _baseStats.leftoverStuck > 0)) {
         summaryMsg += "\n\nPixel-align text boxes: moved " + _baseStats.fixed + " (max " +
@@ -5729,7 +5788,7 @@ function processGroup(group, doc, hasTidAnc) {
                 }
                 var areaFrame = rebuildAsAreaText(doc, group, targetTf, tMeta, tBounds);
                 var _isRotatedMeta = !!(tMeta && typeof tMeta.rot === "number" && Math.abs(tMeta.rot) > 0.01);
-                try { if (isValid(areaFrame) && !_isRotatedMeta) _AREA_FRAMES_ALL.push({ frame: areaFrame, v: tMeta ? tMeta.v : "TOP" }); } catch (ePushAll) {}
+                try { if (isValid(areaFrame) && !_isRotatedMeta) _AREA_FRAMES_ALL.push({ frame: areaFrame, v: tMeta ? tMeta.v : "TOP", a: tMeta ? tMeta.a : "LEFT", nl: (tMeta && tMeta.nl) ? tMeta.nl : 0, nle: (tMeta && tMeta.nle) ? tMeta.nle : null, list: !!(tMeta && tMeta.lists && tMeta.lists.length) }); } catch (ePushAll) {}
                 if (_tgtBaseline !== null && isValid(areaFrame) && !_isRotatedMeta) {
                     var _seg0End = -1;
                     try { if (tMeta && tMeta.segments && tMeta.segments.length > 0) _seg0End = tMeta.segments[0].end; } catch (eS0) {}
@@ -6168,10 +6227,10 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
                 var jFracs = [1, 0.75, 0.5, 0.25];
                 var jKept = false;
                 for (var jf = 0; jf < jFracs.length && !jKept; jf++) {
-                    jPath.width = jShrunkW + (metaWidth - jShrunkW) * jFracs[jf];
+                    areaFrame.textPath.width = jShrunkW + (metaWidth - jShrunkW) * jFracs[jf];   // re-read the path: a held one goes stale after a resize
                     if (jSig(areaFrame) === jBefore) jKept = true;
                 }
-                if (!jKept) jPath.width = jShrunkW;
+                if (!jKept) areaFrame.textPath.width = jShrunkW;
             } catch (eJW) { logMsg("    justified full-width check skipped: " + eJW.message); }
         }
 
@@ -6188,7 +6247,20 @@ function rebuildAsAreaText(doc, group, pointFrame, meta, trueVisualBounds) {
         // Single-line rotated labels are point text and never reach this function.
         try {
             if (meta && typeof meta.rot === "number" && Math.abs(meta.rot) > 0.01) {
+                // Figma rotates the node about ITS origin E = (meta.x, meta.y). The box was placed at E plus a
+                // small local offset (alignment padding, vertical trim ...), and that offset must rotate WITH the
+                // text. Rotating about the frame's own top-left left it unrotated in the page's x/y (a 90 deg box
+                // came out 2.7 pt off in both axes while -8 deg happened to cancel). Rotate about the frame corner,
+                // then translate by (R - I) * offset, which is the same as rotating about E.
+                var rotP = areaFrame.textPath;
+                var rotL = rotP.left, rotT = rotP.top;
+                var rotDx = rotL - (meta.x * GLOBAL_FIGMA_SCALE), rotDy = rotT + (meta.y * GLOBAL_FIGMA_SCALE);
                 areaFrame.rotate(-meta.rot, true, true, true, true, Transformation.TOPLEFT);
+                var rotTh = meta.rot * Math.PI / 180;
+                var rotRx = rotDx * Math.cos(rotTh) + rotDy * Math.sin(rotTh);     // clockwise rotation, y up
+                var rotRy = -rotDx * Math.sin(rotTh) + rotDy * Math.cos(rotTh);
+                var rotMx = rotRx - rotDx, rotMy = rotRy - rotDy;
+                if (Math.abs(rotMx) > 0.01 || Math.abs(rotMy) > 0.01) areaFrame.translate(rotMx, rotMy);
             }
         } catch (eRotA) {}
 
@@ -6238,6 +6310,129 @@ function segmentsDifferInSizeOrFont(meta) {
     } catch (e) { return true; }
     return false;
 }
+// ─── LISTS: re-create Figma bullets / numbering ───
+// Figma's SVG export drops list markers, so list items arrived without bullets or indent. For every paragraph that
+// code.js flagged (meta.lists) insert "marker + TAB" at its start and give it a hanging indent plus a tab stop at the
+// text indent. Measured against Figma (16 px, 32 px and 12 px lists): text starts 1.5 em from the box edge, the bullet
+// starts ~0.44 em from it, each nested level adds another 1.5 em. Verified live at 16 px: bullet and text x-positions
+// land on Figma's to the pixel. Markers: bullet for unordered; 1. / a. / i. per level for ordered lists.
+// Runs after every character/paragraph style is final (it changes the text), before overflow fit / pixel-align.
+var _LIST_ITEMS = [];
+function _listRoman(n) {
+    var map = [[10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]], out = "";
+    for (var i = 0; i < map.length; i++) { while (n >= map[i][0]) { out += map[i][1]; n -= map[i][0]; } }
+    return out;
+}
+function _listMarker(type, level, n) {
+    if (type !== "O") return "•";
+    if (level === 2) return String.fromCharCode(96 + ((n - 1) % 26) + 1) + ".";
+    if (level === 3) return _listRoman(n) + ".";
+    return n + ".";
+}
+function applyListMarkers() {
+    var stats = { frames: 0, items: 0, failed: 0 };
+    for (var r = 0; r < _LIST_ITEMS.length; r++) {
+        try {
+            var item = _LIST_ITEMS[r].item, meta = _LIST_ITEMS[r].meta;
+            if (!isValid(item) || !meta || !meta.lists) continue;
+            var paras = item.paragraphs, np = paras.length;
+            // Paragraph start offsets from the text itself: a paragraph's own `characters.length` does not
+            // count its trailing return, which put later paragraphs one range early (a nested "a." item came
+            // out as a level-1 "3."). Paragraphs are separated by one CR (figmaBreaksToCR).
+            var starts = [], off = 0;
+            var parts = String(item.contents).split("\r");
+            for (var i = 0; i < np; i++) { starts.push(off); off += (i < parts.length ? parts[i].length : 0) + 1; }
+            var plan = [], cnt = [0, 0, 0, 0, 0, 0, 0, 0];
+            for (var p = 0; p < np; p++) {
+                var L = null;
+                for (var li = 0; li < meta.lists.length; li++) {
+                    if (meta.lists[li].start <= starts[p] && starts[p] < meta.lists[li].end) { L = meta.lists[li]; break; }
+                }
+                if (!L) { for (var z = 0; z < cnt.length; z++) cnt[z] = 0; plan.push(null); continue; }
+                var lvl = Math.min(L.ind, 7);
+                if (L.t === "O") { cnt[lvl]++; for (var d2 = lvl + 1; d2 < cnt.length; d2++) cnt[d2] = 0; }
+                var sz = meta.s;
+                if (meta.segments) { for (var sg = 0; sg < meta.segments.length; sg++) { if (meta.segments[sg].start <= starts[p] && starts[p] < meta.segments[sg].end) { sz = meta.segments[sg].s; break; } } }
+                sz = (sz || 12) * GLOBAL_FIGMA_SCALE;
+                plan.push({ marker: _listMarker(L.t, lvl, cnt[lvl]), left: 1.5 * sz * lvl,
+                            first: -(1.5 * sz - (L.t === "O" ? 0.28 : 0.4375) * sz), space: (L.sp || 0) * GLOBAL_FIGMA_SCALE });
+            }
+            // backwards: inserting characters shifts everything after the insertion point
+            for (var q = np - 1; q >= 0; q--) {
+                var pl = plan[q]; if (!pl) continue;
+                try {
+                    var para = paras[q];
+                    var c0 = para.characters[0];
+                    c0.contents = pl.marker + "\t" + c0.contents;
+                    var pa = para.paragraphAttributes;
+                    pa.leftIndent = pl.left;
+                    pa.firstLineIndent = pl.first;
+                    if (pl.space > 0) pa.spaceAfter = pl.space;
+                    var ti = new TabStopInfo(); ti.position = pl.left;
+                    para.tabStops = [ti];
+                    stats.items++;
+                } catch (eLi) { stats.failed++; }
+            }
+            stats.frames++;
+        } catch (eLf) { stats.failed++; }
+    }
+    return stats;
+}
+
+// ─── WRAP: make Illustrator break the text into as many lines as Figma did ───
+// Figma's SVG carries its own wrapping (one tspan per rendered line; baked as meta.nl). Illustrator measures glyphs a
+// hair differently, so a line can take one more word (test case 23: "The" ended line 2) and every later line shifts.
+// When the visible line count differs from Figma's, nudge the box width (narrower if Illustrator has fewer lines,
+// wider if it has more) until the counts agree; if no nudge works the width is restored. Skipped for text with blank
+// lines, overset text, and rotated boxes.
+function fixAreaWrap() {
+    var stats = { fixed: 0, skipped: 0, checked: 0, unmatched: 0 };
+    // Illustrator composes text lazily: right after the font swaps `lines` can still describe the OLD layout, and
+    // this script no longer calls app.redraw() per item (it dominated the run time). Measuring wraps on stale
+    // composition made this step see "already matches" and do nothing in a real run, while the same function
+    // worked when run later on an already-drawn document. One redraw here forces the final layout.
+    var anyData = false;
+    for (var q = 0; q < _AREA_FRAMES_ALL.length; q++) { if (_AREA_FRAMES_ALL[q].nl > 0) { anyData = true; break; } }
+    if (anyData) { try { app.redraw(); } catch (eRd) {} }
+    for (var i = 0; i < _AREA_FRAMES_ALL.length; i++) {
+        try {
+            var e = _AREA_FRAMES_ALL[i], f = e.frame, nl = e.nl;
+            if (!(nl > 0) || e.list || !isValid(f) || f.kind !== TextType.AREATEXT) continue;   // list frames: the inserted markers shift every offset
+            var c = String(f.contents);
+            if (c.indexOf("\r\r") >= 0 || c.charAt(0) === "\r" || c.charAt(c.length - 1) === "\r") { stats.skipped++; continue; }
+            var n = f.lines.length;
+            if (n < 1 || f.lines[n - 1].end < f.textRange.end - 2) { stats.skipped++; continue; }   // overset: the overflow step owns it
+            var nle = e.nle;
+            // "same wrap as Figma": same number of lines AND, when Figma's per-line end offsets are known, every line
+            // ends at the same character (+-1 for a trailing space / return).
+            var sameWrap = function () {
+                var m = f.lines.length;
+                if (m !== nl) return false;
+                if (nle && nle.length === m) {
+                    for (var k = 0; k < m; k++) { if (Math.abs(f.lines[k].end - nle[k]) > 1) return false; }
+                }
+                return f.lines[m - 1].end >= f.textRange.end - 2;
+            };
+            stats.checked++;
+            if (sameWrap()) continue;
+            // Re-read f.textPath at every use (cheap, and avoids any held-object surprise across a resize).
+            var w0 = f.textPath.width, left0 = f.textPath.left;
+            var steps = [-0.005, 0.005, -0.01, 0.01, -0.015, -0.02, 0.02, -0.03, 0.03, -0.04];
+            var ok = false;
+            for (var s = 0; s < steps.length && !ok; s++) {
+                f.textPath.width = w0 * (1 + steps[s]);
+                ok = sameWrap();
+            }
+            if (!ok) { f.textPath.width = w0; f.textPath.left = left0; stats.unmatched++; continue; }
+            var dw = f.textPath.width - w0;
+            if (e.a === "CENTER") f.textPath.left = left0 - dw / 2;       // keep the box's centre / right edge where Figma has it
+            else if (e.a === "RIGHT") f.textPath.left = left0 - dw;
+            stats.fixed++;
+        } catch (eWrap) { stats.skipped++; }
+    }
+    return stats;
+}
+
 // ─── OVERFLOW: grow rebuilt area-text boxes whose text does not fit ───
 // Figma draws a text box's text even when it runs past a fixed-height box. Illustrator's area type HIDES
 // overset text, so a fixed-height Figma box with too much text lost its last lines (test case 31: 6 lines
@@ -6256,22 +6451,23 @@ function fitOversetAreaText() {
             if (n < 1) continue;
             var total = f.textRange.end;
             if (f.lines[n - 1].end >= total - 2) continue;          // everything is visible (a trailing CR/space may not count)
-            var path = f.textPath, h0 = path.height, top0 = path.top;
+            // f.textPath is re-read every time: a path object kept across a resize goes stale in ExtendScript.
+            var h0 = f.textPath.height, top0 = f.textPath.top;
             var lead = 0;
             try { lead = f.textRange.characterAttributes.leading; } catch (eL) {}
             if (!(lead > 0)) { try { lead = f.textRange.characterAttributes.size * 1.25; } catch (eS) {} }
             if (!(lead > 0)) lead = 14;
             var guard = 0, fits = false;
             while (guard < 60) {
-                path.height = path.height + lead; guard++;
+                f.textPath.height = f.textPath.height + lead; guard++;
                 n = f.lines.length;
                 if (n > 0 && f.lines[n - 1].end >= total - 2) { fits = true; break; }
             }
-            if (!fits) { path.height = h0; stats.failed++; continue; }
-            var extra = path.height - h0;
-            if (e.v === "CENTER") path.top = top0 + extra / 2;
-            else if (e.v === "BOTTOM") path.top = top0 + extra;
-            else path.top = top0;
+            if (!fits) { f.textPath.height = h0; stats.failed++; continue; }
+            var extra = f.textPath.height - h0;
+            if (e.v === "CENTER") f.textPath.top = top0 + extra / 2;
+            else if (e.v === "BOTTOM") f.textPath.top = top0 + extra;
+            else f.textPath.top = top0;
             stats.grown++;
         } catch (eFit) { stats.failed++; }
     }
@@ -6313,18 +6509,36 @@ function alignAreaTextBaselines() {
         var dup = null, ol = null, base = null, pendingDy = null;
         try {
             if (!isValid(f) || f.kind !== TextType.AREATEXT) { st.skipped++; continue; }
+            var perChar = false, n1 = 0;
             if (fx.multi) {
                 // Mixed sizes/families: the single-"H" probe keeps the FIRST character's formatting, which is a
                 // faithful stand-in only when the first style segment covers the whole first line (e.g. a
                 // 40 pt heading line followed by small body text, or a small eyebrow line above a big title).
-                // If a bigger/smaller run sits INSIDE the first line, Illustrator's first baseline depends on it
-                // and the probe would mis-measure, so those stay skipped.
+                // If a bigger/smaller run sits INSIDE the first line, Illustrator's first baseline depends on the
+                // tallest run, so the probe instead keeps ONLY the first line and turns every character in it into
+                // an "I" (each keeps its own size/leading); the outlined "I"s sit on the real first baseline.
+                // Verified live: identical to the H probe on a single-style first line, and differs (correctly)
+                // when a huge word sits inside the line (test case 22).
                 var firstLineOk = false;
                 try { firstLineOk = (fx.seg0End > 0 && f.lines.length > 0 && fx.seg0End >= f.lines[0].end); } catch (eFl) {}
-                if (!firstLineOk) { st.skipped++; continue; }
+                if (!firstLineOk) {
+                    perChar = true;
+                    try { n1 = f.lines[0].end; } catch (eN1) { n1 = 0; }
+                    if (!(n1 > 0) || n1 > 400) { st.skipped++; continue; }
+                }
             }
             try { dup = f.duplicate(); } catch (eD) { note("dup", eD); st.failed++; continue; }
-            try { dup.contents = "H"; } catch (eCt) { note("contents", eCt); }
+            if (perChar) {
+                try {
+                    var nl = dup.lines.length;
+                    for (var kk = nl - 1; kk >= 1; kk--) dup.lines[kk].contents = "";
+                    var chs = dup.textRange.characters;
+                    var mm = Math.min(n1, chs.length);
+                    for (var ci = 0; ci < mm; ci++) chs[ci].contents = "I";
+                } catch (ePc) { note("contents", ePc); }
+            } else {
+                try { dup.contents = "H"; } catch (eCt) { note("contents", eCt); }
+            }
             try { ol = dup.createOutline(); } catch (eO) { note("outline", eO); ol = null; }
             try {
                 if (ol && isValid(ol)) {
@@ -7546,6 +7760,7 @@ function applyNamedStylesToAll(doc) {
                 // caption came in at full strength and read near-black. meta.fo carries the fill's
                 // own opacity (only present when < 1); restore it as the frame's object opacity.
                 try { if (typeof meta.fo === "number" && meta.fo < 1) item.opacity = Math.round(meta.fo * 1000) / 10; } catch(eFo) {}
+                try { if (meta.lists && meta.lists.length) _LIST_ITEMS.push({ item: item, meta: meta }); } catch(eLq) {}
             }
             try {
                 if (item.paragraphs) {

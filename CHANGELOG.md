@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Verified on export 20 (37 test frames) — 2026-11-15
+Lists (29, 35, 36, 37), mixed first lines (22, 23), rotated 90° (26) and rotated −8° (27) all land within 0–1 px of Figma; mixed-size 08 went
+from 4 px low to 1 px. Two follow-ups found and fixed in the same session: (1) nested list level was read one range early (paragraph
+start offsets now come from the text, not `characters.length`); (2) **wrap fidelity** — case 23 wrapped one word differently from Figma
+(same line count, different break). `code.js` now bakes each text's per-line end offsets (`meta.nle`, from Figma's own one-tspan-per-line SVG)
+and `fixAreaWrap` nudges the box width (±0.5…4 %) until every line ends where Figma's did, restoring the width if none matches
+(verified live on case 23: −1 % reproduces Figma's line ends 52/113/171/225 exactly).
+Line-end data is now computed in the panel (`bakeLineEnds`, from the FINAL SVG whose ids carry the same frame prefix as the meta keys; the first
+attempt in `code.js` matched nothing because the ids were not yet prefixed there). Export 23 carried it for 39 of 40 layers, but `fixAreaWrap`
+still changed nothing in the real run although the same function works on a drawn document; Illustrator composes text lazily after the font
+swaps, so the step now does one `app.redraw()` first and reports "Line-break match: checked / adjusted / could not match" in the alert when
+anything could not be matched (always) or with `SHOW_DIAGNOSTICS`. Real cause found by running the exported script on a fresh copy of the SVG
+with per-frame logging: the wrap step skips *overset* text, and case 23's box was still too short when it ran (the overflow step came later), so
+it was skipped. Order is now overflow fit → wrap fit → overflow fit again, and list frames are excluded (their inserted markers shift every offset).
+Verified end to end on the fresh copy: "checked 31, adjusted 1, could not match 0"; case 23 now breaks exactly like Figma (52/113/171/225).
+
+### Fixed — Illustrator: list bullets, first-line-mixed boxes, rotated-90° offset (2026-11-15, verified on export 20)
+- **Lists:** Figma's SVG export drops list markers, so bullets/numbering and the hanging indent were lost. `code.js` now bakes `meta.lists`
+  (type, indentation level, list spacing per range); the JSX (`applyListMarkers`) inserts "marker + TAB" at each list paragraph, sets a
+  hanging indent and a tab stop, and applies the list spacing. Measured on Figma lists at 12/16/32 px: text starts 1.5 em from the box
+  edge, bullet ~0.44 em, each nested level +1.5 em; ordered lists use 1. / a. / i. per level. Prototyped live at 16 px: bullet and text
+  x-positions land on Figma's to the pixel.
+- **Pixel-align for mixed sizes inside the first line** (cases 22, 23): the probe keeps only the first line and turns every character
+  into an "I" (each keeps its size), so the tallest run sets the baseline. Verified live: identical to the H probe where that is valid,
+  and different (correctly) where a huge word sits in the line.
+- **Rotated boxes rotate about Figma's node origin** instead of the box's own corner, so the box's small placement offset rotates with the
+  text (the 90° frame was 3 px off in both axes while −8° happened to cancel).
+
 ### Fixed — Illustrator: overflow, rotated and mixed-size text (found with test frames 19–34; verified on a re-export, 2026-11-15)
 Re-export result vs Figma: mixed-size cases 19/20/21/24 went from 3–5 px low to 0–2 px, the −8° paragraph matches (0 px), the overflow
 box shows all its lines. Still open: first-line-mixed boxes (22, 23) stay skipped by design, rotated 90° is ~3 px off, bullets are not carried.

@@ -965,10 +965,33 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       }
     } catch(e) {}
 
+    // LIST ITEMS (bullets / numbering). Figma's SVG export drops the list markers, so the JSX re-creates them
+    // (marker + tab + hanging indent). Read separately from `segments` so list attributes never split the
+    // style segments. Only present when the text really has a list -- other metadata is unchanged.
+    var lists = null;
+    try {
+      if (tn.getStyledTextSegments) {
+        var lsegs = tn.getStyledTextSegments(["listOptions", "indentation", "listSpacing"]);
+        for (var li = 0; li < lsegs.length; li++) {
+          var lg = lsegs[li];
+          var lt = (lg.listOptions && lg.listOptions !== figma.mixed && lg.listOptions.type) ? lg.listOptions.type : "NONE";
+          if (lt === "NONE") continue;
+          if (!lists) lists = [];
+          lists.push({
+            start: lg.start,
+            end: lg.end,
+            t: lt === "ORDERED" ? "O" : "U",
+            ind: (typeof lg.indentation === "number" && lg.indentation > 0) ? lg.indentation : 1,
+            sp: (typeof lg.listSpacing === "number") ? lg.listSpacing : 0
+          });
+        }
+      }
+    } catch(eList) {}
+
     var autoResize = "";
     try { if (tn.textAutoResize) autoResize = tn.textAutoResize; } catch(e) {}
     var chars = tn.characters || "";
-    
+
     var estLh = lineHeight > 0 ? lineHeight : (fontSize * 1.25);
     // Use the node's true LOCAL height for this check when rotated -- see the rotDeg comment
     // above. abs.height here would be the rotated page-space AABB height, which is tall for a
@@ -1124,6 +1147,7 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
       ff: ff,
       fs: fs,
       segments: segments,
+      lists: lists,
       chars: chars,
       fc: fillColorRgb,
       fcName: fillStyleName,
@@ -2534,6 +2558,56 @@ async function processNode(node, frameIndex, config) {
   var textMetaList = metaResult.metaList;
   svgString = await applyAllTags(svgString, node);
   svgString = fixMissingFillNone(svgString);
+  // Figma's SVG has one <tspan> per RENDERED line, i.e. it carries Figma's own soft-wrap result (the plugin API
+  // never exposes it). Bake that line count as `nl` so the JSX can tell when Illustrator wraps a box to a different
+  // number of lines and nudge the box width until it matches (fixAreaWrap).
+  try {
+    for (var nli = 0; nli < textMetaList.length; nli++) {
+      var nlm = textMetaList[nli];
+      if (!nlm || !nlm.k) continue;
+      // Attribute order must not matter (this runs before later SVG rewrites), so match the id anywhere in the tag.
+      // The id sits on the <text> for single-style text, but on a wrapping <g> (one <text> per style run) for text
+      // with several styles, so accept either.
+      // The meta key carries the frame prefix ("f22_TID_9_11"), but at this point the SVG ids do not yet (the panel
+      // prefixes them later, per frame) -- strip it so the ids can match.
+      // Ids of nodes inside component instances contain ";" / ":" which the key normalised to "_", so let each "_"
+      // match any of those.
+      var nlEsc = String(nlm.k).replace(/^f\d+_/, "").replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '[_;:]');
+      var nlHit = new RegExp('<text\\b[^>]*\\bid="' + nlEsc + '(?:__[^"]*)?"[^>]*>([\\s\\S]*?)</text>').exec(svgString);
+      if (!nlHit) nlHit = new RegExp('<g\\b[^>]*\\bid="' + nlEsc + '(?:__[^"]*)?"[^>]*>([\\s\\S]*?)</g>').exec(svgString);   // multi-style: one <text> per run inside a <g>
+      if (nlHit) {
+        // Justified text is exported with ONE tspan PER WORD (same y for a whole line), so group tspans that share a
+        // y into one line instead of counting tspans. Style runs are separate <text>s, so put all tspans into READING
+        // order (y, then x) before matching them against the text.
+        var nlSrc = String(nlm.chars || ""), nlPos = 0, nlEnds = [], nlOk = nlSrc.length > 0;
+        var nlTs = nlHit[1].match(/<tspan\b[^>]*>[\s\S]*?<\/tspan>/g) || [];
+        nlTs = nlTs.map(function (tg, ix) {
+          var ym0 = /\by="([^"]+)"/.exec(tg), xm0 = /\bx="([^"]+)"/.exec(tg);
+          return { tag: tg, ix: ix, y: ym0 ? Math.round(parseFloat(ym0[1]) * 2) / 2 : 0, x: xm0 ? parseFloat(xm0[1]) : 0 };
+        }).sort(function (p, q) { return (p.y - q.y) || (p.x - q.x) || (p.ix - q.ix); });
+        var nlLastY = null;
+        try {
+          for (var nlt = 0; nlt < nlTs.length && nlOk; nlt++) {
+            var nlTag = nlTs[nlt].tag;
+            var nlY = nlTs[nlt].y;
+            var nlTxt = nlTag.replace(/^<tspan\b[^>]*>/, "").replace(/<\/tspan>$/, "")
+              .replace(/&#x([0-9a-fA-F]+);/g, function (m0, h) { return String.fromCharCode(parseInt(h, 16)); })
+              .replace(/&#(\d+);/g, function (m0, d) { return String.fromCharCode(parseInt(d, 10)); })
+              .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+            if (nlSrc.substr(nlPos, nlTxt.length) !== nlTxt) { nlOk = false; break; }
+            nlPos += nlTxt.length;
+            var nlCh = nlSrc.charAt(nlPos);
+            if (nlCh === "\n" || nlCh === "\r" || nlCh === " " || nlCh === " ") nlPos += 1;   // the hard break that ends this line
+            if (nlY !== null && nlY === nlLastY && nlEnds.length > 0) nlEnds[nlEnds.length - 1] = nlPos;   // same line: extend it
+            else nlEnds.push(nlPos);
+            nlLastY = nlY;
+          }
+        } catch (eNle) { nlOk = false; }
+        if (nlEnds.length > 0) nlm.nl = nlEnds.length;
+        if (nlOk && nlEnds.length > 0) nlm.nle = nlEnds;
+      }
+    }
+  } catch (eNl) {}
   // Illustrator's SVG import ignores `fill-opacity` on <text> (muted captions / dimmed numbers came
   // in at full strength) but honours `opacity`. Mirror the text fill-opacity onto `opacity` so the raw
   // import is already right before any JSX runs (the JSX re-applies the same value from meta.fo).
