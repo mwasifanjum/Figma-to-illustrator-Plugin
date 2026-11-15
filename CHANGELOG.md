@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed — Illustrator: overflow, rotated and mixed-size text (found with test frames 19–34; verified on a re-export, 2026-11-15)
+Re-export result vs Figma: mixed-size cases 19/20/21/24 went from 3–5 px low to 0–2 px, the −8° paragraph matches (0 px), the overflow
+box shows all its lines. Still open: first-line-mixed boxes (22, 23) stay skipped by design, rotated 90° is ~3 px off, bullets are not carried.
+Measured on the "Pixel-align test cases" Figma file (34 frames) against Illustrator:
+- **Overflowing text boxes lost their last lines** (fixed-height Figma box, too much text: Figma draws all 6 lines, Illustrator's
+  area type hid the 6th). New step `fitOversetAreaText` (after fonts, before pixel-align): Illustrator's `lines` only counts visible
+  lines, so "last visible line ends before the text ends" = overset; the box grows line by line until everything shows (top-aligned
+  grows downward, centre/bottom keep their edge). Verified live that growing `textPath.height` keeps the top fixed and reveals the lines.
+- **Rotated multi-line text lost its rotation** (e.g. 90° and −8° paragraphs came out horizontal). `rebuildAsAreaText` now re-applies
+  `meta.rot` (negated, Illustrator rotates counter-clockwise) about the box's top-left. Verified live on the −8° frame: matches Figma.
+  Rotated boxes are excluded from pixel-align and the overflow fit.
+- **Pixel-align now handles mixed-size boxes whose first line is a single style** (heading + body in one box, small eyebrow line above
+  a big title, …) instead of skipping every mixed box; boxes with a different size *inside* the first line are still skipped.
+- Known, not fixed: Figma list bullets are not carried into Illustrator (the text imports without bullets/indent).
+
+### Changed — Affinity: re-vendored the FramePress engine (2026-11-15; a 15-page brochure export matches Figma, best-fit offset 0 px on all pages)
+Rebuilt `engine/dist-writer.js` (and the spliced block in `ui.html`) from FramePress Pro's current source
+(`node engine/build-engine.js`). Brings in FramePress's IDML fixes: first line of top-aligned text frames moved up by
+`(lineHeight − (ascent − descent)) / 2` using the font's own metrics so the first baseline matches Figma (was ~5 pt low on
+13 pt text, ~9 pt on a 26 pt caption), and Figma underline / strikethrough are now written (`Underline` / `StrikeThru`).
+The scene walker (`code.js`) was unchanged. Font metrics were already resolved before IDML export in this plugin.
+
 ## [3.5.0] — 2026-11-15
 
 ### Added / Changed — v3.5 (Illustrator path, panel UI)
