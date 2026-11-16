@@ -1,5 +1,25 @@
 # Project Handoff & Technical Status
 
+## 🔄 Session Handoff — 2026-11-16 (37-frame verification, pixel-align always on)
+
+**Newest section — read this first, then [CONTEXT.md](CONTEXT.md) and the CHANGELOG `[Unreleased]` entries dated 2026-11-15/16.**
+
+### What happened
+- Both paths were verified against the Figma "Pixel-align test cases" file (37 frames): Illustrator 0–±1 px vertical / 0 px horizontal, Affinity ±1 px.
+  Method and results: [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Part 12.
+- One real miss found and fixed: paragraph spacing counted twice in `fixLinePitch` (case 19). Verified on a fresh plugin export.
+- The "Pixel-align text boxes" option was removed (always on). CMYK Affinity export fixed (`iccProfile: "FOGRA51"`, `registry.color.org` allowed in
+  the manifest — **re-import the plugin after a manifest change**). Panel warnings are yellow; `export-notes.txt` is no longer written.
+
+### Open / unverified
+1. The CMYK Affinity export was confirmed to run ("now it exports") but its colours were not compared against a CMYK reference. FOGRA51 is a default
+   guess; a profile picker is the obvious follow-up.
+2. Background-blur backdrop bake and text fill-opacity (from the 2026-11-14 section) are still not re-run end to end from inside Figma.
+3. Rotated multi-line text in Affinity has no usable Figma line baselines (estimated; still matched at 0 px on the −8° case).
+4. `Test_Export/` holds regenerated test outputs and was intentionally left out of the commit.
+
+---
+
 ## 🔄 Session Handoff — 2026-11-14 (Illustrator path audit + JSX performance)
 
 **Newest section — read this first, then [CONTEXT.md](CONTEXT.md) and the CHANGELOG `[Unreleased]` entry

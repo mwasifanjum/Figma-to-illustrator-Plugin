@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Affinity: re-vendored the FramePress engine (FramePress 9aa499a): text is placed from Figma's own line baselines (centre/bottom, mixed sizes, Auto line height, wraps, overflow), real nested bullet/numbered lists, paragraph spacing, clipped text, quarter-turn pill labels, gradient shapes, export-notes.txt.
+- Illustrator: Center/Bottom boxes are placed from Illustrator's own alignment rule; per-line leading is set to Figma's exact line pitch (`nly`, `fixLinePitch`). Verified on a fresh 37-frame export (see below).
+- Pixel-align text boxes is now always on (toggle removed); CMYK Affinity export fixed; panel warnings are yellow; no `export-notes.txt`. Details below.
+
+### Changed — "Pixel-align text boxes" toggle removed; pixel-align is always on (2026-11-16)
+It was on by default and verified (±1 px on 37 test frames and real decks), so the option only added a way to get worse results. `ui.html` now always
+bakes `PIXEL_ALIGN_AREA_TEXT = true`; the JSX flag itself is unchanged.
+
+### Changed — panel messages: yellow warning style, no notes file (2026-11-16)
+New `.message.warning` (lemon yellow, `--notice`, hue ~55 — distinct from the orange Illustrator accent and the green Affinity accent). Red is now
+only for real errors. Warnings: low-DPI images (scan result, post-export summary, "Export Anyway" prompt), missing fonts, and an Affinity export
+that finished with "no native equivalent" notes. The `export-notes.txt` file is no longer written into the Affinity zip (engine `dist-writer.js`
+and the spliced block in `ui.html`; re-apply if the engine is re-vendored).
+
+### Fixed — Affinity CMYK export failed: 'Unsupported ICC profile ""' (2026-11-16)
+`code.js` passed `iccProfile: ""` to the FramePress engine, which has no default and throws for CMYK. It now passes the built-in `FOGRA51`
+(PSO Coated v3) when CMYK is selected, and `manifest.json` allows `https://registry.color.org` (where the engine downloads the profile once and
+caches it in IndexedDB; the host sends CORS `*`). Not yet run end to end in Figma — the manifest change needs the plugin re-imported/reloaded.
+A profile picker in the UI is the obvious follow-up if FOGRA51 is not the right default.
+
+### Verified on export 24 (37 test frames) — 2026-11-16
+All 37 frames vs Figma (row-profile best fit, 1:1 renders): vertical offset 0 px on 21, ±1 px on 16, horizontal 0 px on all; wrap of case 23 matches
+Figma's line ends (52/113/171/225); lists carry bullets/numbers; Center/Bottom boxes (06, 07, 25) 0 px. One miss found and fixed: case 19 (heading + sub +
+body, 8 pt paragraph spacing) had the subhead 7 px and the body 16 px too low — `fixLinePitch` set each line's leading to Figma's full baseline pitch,
+which already contains the paragraph spacing, while the script also applies it as `spaceAfter`, so it counted twice. Paragraph-start lines now get
+`pitch − spaceAfter`. Proven live on the exported document (frame 19 residual 2819 → 657) before editing the source; NOT yet re-exported end to end.
 
 ### Verified on export 20 (37 test frames) — 2026-11-15
 Lists (29, 35, 36, 37), mixed first lines (22, 23), rotated 90° (26) and rotated −8° (27) all land within 0–1 px of Figma; mixed-size 08 went

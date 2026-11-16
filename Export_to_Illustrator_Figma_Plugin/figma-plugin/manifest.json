@@ -15,8 +15,9 @@
       "https://fonts.gstatic.com",
       "https://api.fontsource.org",
       "https://cdn.jsdelivr.net",
-      "https://gwfh.mranftl.com"
+      "https://gwfh.mranftl.com",
+      "https://registry.color.org"
     ],
-    "reasoning": "Loads the JSZip library and the Geist interface fonts. The Affinity export also fetches the exact metrics of the fonts used in your design from public font hosts (Fontsource, jsDelivr, Google Fonts mirror) so text lines up as in Figma; only font names are requested, and no design data is sent anywhere."
+    "reasoning": "Loads the JSZip library and the Geist interface fonts. For CMYK exports to Affinity it downloads the standard FOGRA51 press colour profile (a public ICC file from the International Color Consortium registry) once and caches it. The Affinity export also fetches the exact metrics of the fonts used in your design from public font hosts (Fontsource, jsDelivr, Google Fonts mirror) so text lines up as in Figma; only font names are requested, and no design data is sent anywhere."
   }
 }

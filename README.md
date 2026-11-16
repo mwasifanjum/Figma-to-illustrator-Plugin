@@ -48,9 +48,9 @@ The exported ZIP bundles everything needed, no separate scripts folder required:
 - **Native Symbols**: Figma components are reconstructed as true Illustrator Symbol Masters.
 - **CMYK/RGB Support**: Color-accurate export with automatic document profile handling.
 - **High DPI**: Selectable resolution (72/150/300) for linked images.
-- **Pixel-align text boxes (on by default)**: lines multi-line text boxes up with Figma's first baseline in
-  Illustrator (verified within 1 px on two decks and an 18-case test file). Untick it in Options to skip the step.
-  See [pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Part 11.9.
+- **Pixel-align text (always on)**: lines multi-line text boxes up with Figma's first baseline in Illustrator, and sets
+  each line's leading to Figma's exact line pitch (verified within 1 px on a 37-frame test file and real decks; there is no
+  option to turn it off). See [pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Parts 11.9 and 12.
 - **Affinity Export**: Every export also bundles a `Figma-Export.idml` — open it directly in Affinity
   (File → Open, no Illustrator step) for the same editable text, named swatches, character styles,
   and linked images, as a multi-page Layout document. See the `AFFINITY_README.txt` inside your

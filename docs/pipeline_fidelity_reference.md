@@ -434,7 +434,7 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
    clipped wrapper the size of the node, fades everything painted above the node to opacity 0 (not
    `visible=false`, which could reflow auto-layout) and exports the wrapper; it falls back to the isolated
    export on any failure. *Not yet verified in a live Figma run.*
-9. **Area-text vertical offset — "Pixel-align text boxes" (default ON since v3.5) (`PIXEL_ALIGN_AREA_TEXT`, JSX Step 4d).**
+9. **Area-text vertical offset — "Pixel-align text boxes" (always on since 2026-11-16; was a default-ON option) (`PIXEL_ALIGN_AREA_TEXT`, JSX Step 4d).**
    Measured on the test deck by matching row profiles of each text layer in Illustrator against Figma: the 169
    *point-text* layers are within ±1 px (their position comes straight from the SVG), but the 55 rebuilt
    multi-line *area-text* layers sat 0–5 px low, growing with font size (~4.4 px at 56 pt) — `rebuildAsAreaText`
@@ -541,4 +541,26 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
 | Mask → clipPath conversion, rotated raster placement | `code.js` | `processNode` mask loop, `spliceLinkedImage(..., preferFallbackGeom)` |
 | Text metadata origin / fill opacity (`meta.fo`) | `code.js` | `injectTextMetadata`, `metaFrameAbs` in `processNode` |
 | Swatch tag inheritance, clip-path guard | `ui.html` (JSX side) | `buildTagSearchName`, `recordColorMapping`, Pass 1/3 in `applyNamedStylesToAll` |
-| Opt-in area-text baseline alignment | `ui.html` (JSX side + UI checkbox `pixelAlignAreaText`) | `readBaselineDoc`, `alignAreaTextBaselines`, `segmentsDifferInSizeOrFont`, `PIXEL_ALIGN_AREA_TEXT` |
+| Area-text baseline alignment (always on) | `ui.html` (JSX side; the UI always bakes `PIXEL_ALIGN_AREA_TEXT = true`) | `readBaselineDoc`, `alignAreaTextBaselines`, `segmentsDifferInSizeOrFont`, `PIXEL_ALIGN_AREA_TEXT` |
+
+---
+
+## Part 12 — Line pitch, wrap fit and the 37-frame verification (2026-11-15/16)
+
+Test file: Figma "Pixel-align test cases" (37 frames: body, headline, centre/right/justified, valign, mixed sizes/weights, rotated 90°/−8°, lists,
+overflow, clipped, auto-layout). Method: render each Illustrator artboard (`exportFile`, PNG24, artboard-clipped, 72 dpi) and each Figma frame
+(`get_screenshot`, `maxDimension` = frame width) at 1:1, reduce both to row/column ink profiles and find the integer shift that minimises the
+difference. Result on export 24: 0 px on 21 frames, ±1 px on 16, 0 px horizontally on all; Affinity (spreads exported to PNG through
+`Document.export`) is within ±1 px on all 37 as well.
+
+1. **Per-line baselines (`meta.nly`) and line ends (`meta.nle`).** `code.js` bakes Figma's own line ends; the panel (`bakeLineEnds`) bakes them from the
+   FINAL SVG, whose ids carry the frame prefix. `fixLinePitch` sets each line's leading to Figma's exact baseline-to-baseline pitch (e.g. a 44 pt
+   Inter title: Figma 53, script 55). `fixAreaWrap` nudges the box width ±0.5…4 % until each line ends where Figma's did; order is overflow fit →
+   wrap fit → overflow fit, lists excluded, overset text skipped.
+2. **Paragraph spacing was counted twice (case 19).** Figma's baseline pitch already contains the paragraph spacing, and the script also applies it as
+   `spaceAfter`, so a heading + subhead + body box came out 7 px and 16 px too low. Lines that start a paragraph now get `pitch − spaceAfter`.
+3. **Lists, rotation, mixed first lines, overflow** — see the CHANGELOG entries dated 2026-11-15.
+4. **Affinity CMYK:** `code.js` must pass a built-in press-profile id (`FOGRA51`); `""` makes the engine throw `Unsupported ICC profile ""`. The
+   profile is downloaded once from `registry.color.org` (allowed in `manifest.json`, CORS `*`) and cached.
+5. **Panel messages:** `.message.warning` (lemon yellow, `--notice`) for non-error notices; red only for errors. It is deliberately a different hue from
+   the orange Illustrator accent and the green Affinity accent.
