@@ -1,5 +1,16 @@
 # Project Handoff & Technical Status
 
+## Session Handoff — 2026-12-05 (v3.6)
+
+**Newest section — read this first, then the CHANGELOG `[3.6.0]` entry.** Committed and pushed. Editable effects verified on 52 Figma test frames
+(file `ua72WF1lt6I83HXJ0qzWpm`, two "Live effect test cases" sections); text pipeline re-verified on the 37-frame "Pixel-align test cases" file
+(all within 1 px) and a real 16-page deck. Details: [docs/pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Part 13.
+
+Open: CMYK/1.5x checked on the first 28 effect frames only; saturated colours and 50% blacks differ in CMYK by nature; centre/bottom boxes
+still need the `02`/`03` scripts plus a manual Align.
+
+---
+
 ## 🔄 Session Handoff — 2026-11-16 (37-frame verification, pixel-align always on)
 
 **Newest section — read this first, then [CONTEXT.md](CONTEXT.md) and the CHANGELOG `[Unreleased]` entries dated 2026-11-15/16.**

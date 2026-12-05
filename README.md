@@ -2,7 +2,7 @@
 
 Exports a selected Figma frame as an SVG file with **editable text** and all other layers as-is.
 
-**Current Version:** 3.5
+**Current Version:** 3.6
 
 ## How to Install
 

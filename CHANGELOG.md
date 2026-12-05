@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] — 2026-12-05
+
+Includes every entry below down to [3.5.0].
+
 ### Performance - pattern-heavy decks: script 245 s -> 15 s (2026-12-05)
 Illustrator finds items by position, so indexing a big collection is quadratic. The JSX walked `document.pageItems` (28,000 items on a 16-page
 deck with an outlined pattern) three times, one of them building a list nothing used, and visited groups repeatedly. Groups are now collected once

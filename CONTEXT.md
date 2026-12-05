@@ -8,7 +8,12 @@ Illustrator one. `manifest.json`'s `id` is unchanged across the rename.
 path, Affinity Publisher directly) while maintaining editable text and organizing frames into a
 manageable layout.
 
-## Current "Brain State" (as of v3.5, 2026-11-15)
+## v3.6 (2026-12-05)
+Illustrator gained the optional **Editable effects** toggle (drop/inner shadow, layer blur), fixes for outlined strokes, shadowed image
+fallbacks, alpha masks and CMYK exports, and a large speed-up. Read pipeline_fidelity_reference.md Part 13 before touching effects, the
+CMYK step (must stay last) or any loop over document items.
+
+## "Brain State" as of v3.5 (2026-11-15)
 **2026-11-14 — Illustrator path audited against a real nested-frame deck.** Method: Figma frame screenshots vs
 the live Illustrator result through the Illustrator MCP, plus exact property reads — see
 [docs/illustrator_svg_import_findings.md](docs/illustrator_svg_import_findings.md) §9. That session found and
