@@ -564,3 +564,44 @@ difference. Result on export 24: 0 px on 21 frames, ±1 px on 16, 0 px horizonta
    profile is downloaded once from `registry.color.org` (allowed in `manifest.json`, CORS `*`) and cached.
 5. **Panel messages:** `.message.warning` (lemon yellow, `--notice`) for non-error notices; red only for errors. It is deliberately a different hue from
    the orange Illustrator accent and the green Affinity accent.
+
+---
+
+## Part 13 - Editable effects (Illustrator)
+
+Toggle `liveEffects` (panel) -> `liveFxSpec()` in `code.js` decides per layer; a qualifying layer is wrapped in a group `FXE_n` on the export clone,
+its effects are stripped, and `BAKED_LIVE_FX` carries them to `applyLiveEffects()` (JSX, runs BEFORE the CMYK conversion).
+
+**Calibration (measured, do not guess):** Figma blur sigma = `0.4237 x radius` (drop shadow and layer blur). Illustrator Drop Shadow `blur` = sigma in pt
+(x1.017). Illustrator Gaussian Blur `blur` is counted in raster pixels, so value = `0.4166 x radius x ppi / 72`. The script sets Document Raster Effects
+to 144 ppi with 300 pt padding (smaller padding clips large blurs to a rectangle). Changing the ppi afterwards changes the Gaussian blur sizes.
+
+**Recipes**
+- One drop shadow, no spread: native *Drop Shadow* on the group (RGB colour passed in the effect XML).
+- Spread, or 2+ drop shadows: one recoloured copy per shadow behind the layer (opacity, blend, offset, live *Offset Path* + *Gaussian Blur*).
+- Inner shadow: a clipping group "Inner Shadow" = (large rectangle with the shape cut out, offset/spread/blur) clipped by the shape.
+- Layer blur: live *Gaussian Blur* on the group.
+
+**Still rasterized:** noise, texture, glass, shader, background blur, progressive blur; image-filled layers; inner shadow on groups, frames, text or
+stroked shapes; spread/multiple shadows over bitmaps; see-through layers whose shadow Figma hides behind the shape.
+
+**Harder cases (FX 29-52):** instances, auto layout, hidden effects, lines, stars, stacked inner shadows, drop + blur, text glows, screen glow
+matched on first export. Blend mode / opacity must sit on the wrapper group, and a parent clip must be re-injected (`FXC_n`). Also rasterized:
+hollow shape or see-through group under a hidden-behind shadow, inner shadow on multi-subpath shapes (Illustrator scripting cannot clip with a
+compound path). Alpha masks with a non-white fill are whitened (`whitenAlphaMasks`) because Illustrator reads every mask as luminance.
+
+**Gotchas:** Illustrator's SVG import turns `_` in ids into spaces (`f0 FXE 0`). Illustrator's `applyEffect` XML names are
+`Adobe Drop Shadow`, `Adobe PSL Gaussian Blur`, `Adobe Offset Path`.
+
+**Test file:** Figma "Live effect test cases" section (28 frames, one variable each). Differences vs Figma are <= 8/255 per pixel except
+anti-aliased curve/glyph edges (verified on a real plugin export, including text after the text-merge pass; the second line of the shadowed text sits 1 px off).
+FX 27 (noise) is a resampled image, so its grain differs pixel by pixel. A 1.5x CMYK export matches the 1x one (only 1 px resampling edges), so offsets, spread and blur scale correctly.
+
+**CMYK:** `executeMenuCommand('doc-color-cmyk')` is the LAST step (STEP 7) -- afterwards the running script cannot reach any document, not even a
+stored object reference. Never add document work after it. Colour differences remain by nature of CMYK:
+saturated colours shift, and ANY 50% black renders darker in the converted SVG document (103 vs 127) -- flat shapes exactly like shadows, so it
+is deliberately not compensated.
+
+**Performance rule (2026-12-05):** never index `document.pageItems` (or any large flat collection) in a loop -- Illustrator looks items up by
+position, so it is O(n^2) (last 2,000 of 28,000 items took 26x longer than the first 2,000). To walk groups use `layer.groupItems` /
+`group.groupItems` (direct children). A 245 s run became 15 s with identical output.

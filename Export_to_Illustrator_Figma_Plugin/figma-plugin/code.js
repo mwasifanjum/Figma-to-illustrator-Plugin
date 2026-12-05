@@ -52,6 +52,7 @@ function hasImageFill(node) {
 // rasterization was deliberately chosen back -- Illustrator's Drop Shadow can't do Figma's spread,
 // has no true inner shadow (only a centred Inner Glow), blends multi-shadow glows differently than
 // Figma, and its blur/offset don't map 1:1, so a single mix of effects never rendered identically.
+// (The calibrated recipes behind the Editable effects toggle now cover drop/inner shadow and layer blur: liveFxSpec below.)
 // Baking to Figma's own render is the only deterministic way to match the source exactly. This is
 // the same "bake the impossible" policy the Affinity/IDML path uses for effects it can't express.
 function hasComplexEffect(node) {
@@ -125,7 +126,98 @@ function hasBlendMode(node) {
 // instead of white and the multiplied icons came out washed out -- and turned editable vectors into PNGs.
 // A blend mode on an image-filled node is still baked (the image path handles it).
 function shouldRasterize(node) {
-  return hasImageFill(node) || hasComplexEffect(node);
+  return hasImageFill(node) || (hasComplexEffect(node) && !(LIVE_FX_ON && liveFxSpec(node)));
+}
+
+/* ---------------------------------------------------------------------------
+   Illustrator: "Editable effects" toggle. Drop shadow, inner shadow and layer blur are
+   rebuilt in the JSX as editable Illustrator appearance instead of being baked to PNG. The recipes
+   were calibrated against Figma renders (see docs/pipeline_fidelity_reference.md Part 13). Anything
+   they cannot reproduce faithfully returns null here and is rasterized exactly as before.
+--------------------------------------------------------------------------- */
+var LIVE_FX_ON = false;
+var LIVE_FX_SEQ = 0;
+
+function subtreeHasImage(node) {
+  if (hasImageFill(node)) return true;
+  if ("children" in node) for (var i = 0; i < node.children.length; i++) if (subtreeHasImage(node.children[i])) return true;
+  return false;
+}
+
+// Anything see-through: Figma hides a shadow behind it (showShadowBehindNode=false), Illustrator does not.
+// The layer's OWN opacity does not count: it is moved to the wrapper group, so it dims layer and shadow together.
+function isTranslucent(node, isRoot) {
+  if (node.visible === false) return false;
+  if (!isRoot && "opacity" in node && node.opacity < 0.999) return true;
+  if ("fills" in node && Array.isArray(node.fills)) {
+    for (var f = 0; f < node.fills.length; f++) {
+      var p = node.fills[f];
+      if (p.visible === false) continue;
+      if (p.opacity !== undefined && p.opacity < 0.999) return true;
+      if (p.gradientStops && p.gradientStops.some(function(g) { return g.color.a < 0.999; })) return true;
+    }
+  }
+  if ("children" in node) for (var i = 0; i < node.children.length; i++) if (isTranslucent(node.children[i])) return true;
+  return false;
+}
+
+function liveFxSpec(node) {
+  if (!("effects" in node) || !Array.isArray(node.effects) || node.isMask) return null;
+  var vis = node.effects.filter(function(e) { return e && e.visible !== false; });
+  if (!vis.length) return null;
+  var list = [], drops = 0, spread = false, inner = false, knockout = false;
+  for (var i = 0; i < vis.length; i++) {
+    var e = vis[i];
+    if (e.type === "DROP_SHADOW" || e.type === "INNER_SHADOW") {
+      var isDrop = e.type === "DROP_SHADOW";
+      if (isDrop) { drops++; if (e.spread) spread = true; if (e.showShadowBehindNode === false) knockout = true; }
+      else inner = true;
+      list.push({ t: isDrop ? "drop" : "inner", x: e.offset.x, y: e.offset.y, r: e.radius, s: e.spread || 0,
+        c: [Math.round(e.color.r * 255), Math.round(e.color.g * 255), Math.round(e.color.b * 255)],
+        a: Math.round(e.color.a * 1000) / 1000, bm: e.blendMode || "NORMAL" });
+    } else if (e.type === "LAYER_BLUR" && e.blurType !== "PROGRESSIVE") {
+      list.push({ t: "blur", r: e.radius });
+    } else {
+      return null;   // background blur, noise, texture, glass, shader, progressive blur
+    }
+  }
+  if (hasImageFill(node)) return null;
+  if (inner) {
+    // The editable inner shadow needs one plain outline to clip against.
+    if (["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "BOOLEAN_OPERATION"].indexOf(node.type) === -1) return null;
+    if ("strokes" in node && node.strokes.some(function(k) { return k.visible !== false; })) return null;
+    // Holes or several parts arrive as a compound path, which Illustrator scripting cannot use as a clip (test FX 40).
+    var subpaths = 0;
+    try { node.fillGeometry.forEach(function(g) { subpaths += (g.data.match(/M/g) || []).length; }); } catch (eSp) { return null; }
+    if (subpaths > 1) return null;
+  }
+  if ((drops > 1 || spread) && subtreeHasImage(node)) return null;   // a recoloured shadow copy cannot recolour a bitmap
+  if (knockout && (isTranslucent(node, true) || isHollowShape(node) || hasSeeThroughShadows(node))) return null;
+  return list;
+}
+
+// A shape with no visible fill: Figma still hides the shadow inside its outline (test FX 50), Illustrator cannot.
+function isHollowShape(node) {
+  if (["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "BOOLEAN_OPERATION"].indexOf(node.type) === -1) return false;
+  return !("fills" in node) || !Array.isArray(node.fills) ? false : !node.fills.some(function(p) { return p.visible !== false; });
+}
+
+// A group (or an unfilled container) whose children cast their own shadows: those soft areas hide the outer
+// shadow in Figma but not in Illustrator (test FX 32).
+function hasSeeThroughShadows(node) {
+  if (!("children" in node)) return false;
+  if (node.type !== "GROUP" && "fills" in node && Array.isArray(node.fills) &&
+      node.fills.some(function(p) { return p.visible !== false && (p.opacity === undefined || p.opacity > 0.999); })) return false;
+  var found = false;
+  (function walk(n) {
+    for (var i = 0; i < n.children.length && !found; i++) {
+      var c = n.children[i];
+      if (c.visible === false) continue;
+      if ("effects" in c && c.effects.some(function(e) { return e.visible !== false && e.type === "DROP_SHADOW"; })) found = true;
+      else if ("children" in c) walk(c);
+    }
+  })(node);
+  return found;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1262,6 +1354,26 @@ function stripClipPathFills(svgStr) {
   return svgStr.replace(/<clipPath\b[^>]*>[\s\S]*?<\/clipPath>/g, function(clipBlock) {
     return clipBlock.replace(/(<(?:path|rect|circle|ellipse|polygon|polyline|line)\b[^>]*?)(\sfill="[^"]*"|\sfill='[^']*')/g, '$1 fill="none"');
   });
+}
+
+// Figma writes alpha masks as <mask style="mask-type:alpha"> with whatever colour the mask layer has (often
+// grey). Illustrator ignores mask-type and reads it as a LUMINANCE mask, so grey #D9D9D9 left the masked art
+// about 15% see-through (test FX 47). Only alpha counts in an alpha mask, so painting its shapes white is
+// exactly equivalent (fill/stop opacity is kept).
+function whitenAlphaMasks(svgStr) {
+  var gradientIds = {};
+  svgStr = svgStr.replace(/<mask\b[^>]*mask-type:\s*alpha[^>]*>[\s\S]*?<\/mask>/g, function(block) {
+    var m, re = /(?:fill|stroke)="url\(#([^)"]+)\)"/g;
+    while ((m = re.exec(block)) !== null) gradientIds[m[1]] = true;
+    return block.replace(/\b(fill|stroke)="(?!none\b|url\()[^"]*"/g, '$1="white"');
+  });
+  for (var id in gradientIds) {
+    var esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    svgStr = svgStr.replace(new RegExp('<(linearGradient|radialGradient)\\b[^>]*\\bid="' + esc + '"[^>]*>[\\s\\S]*?</\\1>'), function(g) {
+      return g.replace(/stop-color="[^"]*"/g, 'stop-color="white"').replace(/<stop(?![^>]*stop-color)/g, '<stop stop-color="white"');
+    });
+  }
+  return svgStr;
 }
 
 function dumpNodeHierarchy(n) {
@@ -2441,8 +2553,21 @@ async function processNode(node, frameIndex, config) {
   // and metadata/images map perfectly to the correct object in Illustrator.
   var rasterMapping = [];
   var rCounter = 0;
+  var liveFxNodes = [];
+  if (config.liveEffects) {
+    // A layer inside an instance cannot be wrapped in a group, so flatten instances on the disposable clone.
+    var detachAll = function(n) {
+      if (n.type === "INSTANCE") { try { n = n.detachInstance(); } catch (eDt) {} }
+      if ("children" in n) n.children.slice().forEach(detachAll);
+    };
+    exportNode.children && exportNode.children.slice().forEach(detachAll);
+  }
   function prepareNamesSync(orig, clone) {
     if (config && config.stripHidden && orig.visible === false) return;
+    if (config.liveEffects && orig !== node && orig.visible !== false) {
+      var fxList = liveFxSpec(orig);
+      if (fxList) liveFxNodes.push({ clone: clone, list: fxList });
+    }
     if (orig.type === "TEXT" && clone.type === "TEXT") {
       var base = orig.name.replace(/[^a-zA-Z0-9_$]/g, "_");
       clone.name = "TID_" + orig.id.replace(/:/g, "_") + "__" + base;
@@ -2460,8 +2585,52 @@ async function processNode(node, frameIndex, config) {
   }
   prepareNamesSync(node, exportNode);
 
+  // Wrap each live-effect layer in a tagged group (deepest first) and strip its effects, so the SVG carries
+  // clean geometry and the JSX can find the group again by name.
+  var liveFx = [], liveFxClips = [];
+  for (var lf = liveFxNodes.length - 1; lf >= 0; lf--) {
+    try {
+      var fxNode = liveFxNodes[lf].clone;
+      if (!fxNode.parent || fxNode.parent.type === "BOOLEAN_OPERATION") continue;
+      var fxKey = "FXE_" + (LIVE_FX_SEQ++);
+      var fxClip = null;
+      for (var up = fxNode.parent; up && up !== exportNode; up = up.parent) {
+        if ((up.type === "FRAME" || up.type === "COMPONENT") && up.clipsContent) { fxClip = up; break; }
+      }
+      var fxGroup = figma.group([fxNode], fxNode.parent, fxNode.parent.children.indexOf(fxNode));
+      fxGroup.name = fxKey;
+      fxNode.effects = [];
+      // Blend mode and opacity belong to the layer WITH its effects. Left on the inner shape, the effect group
+      // isolates them (multiply is lost, and the shadow shows through a half-transparent layer).
+      try {
+        if ("blendMode" in fxNode && fxNode.blendMode !== "NORMAL" && fxNode.blendMode !== "PASS_THROUGH") {
+          fxGroup.blendMode = fxNode.blendMode; fxNode.blendMode = "NORMAL";
+        }
+        if ("opacity" in fxNode && fxNode.opacity < 0.999) { fxGroup.opacity = fxNode.opacity; fxNode.opacity = 1; }
+      } catch (eMv) {}
+      // Figma's SVG drops a frame's clip when nothing overflows -- which, with the effects stripped, is the usual
+      // case. Remember the clipping frame so the shadow stays inside it (test FX 46).
+      if (fxClip) {
+        try {
+          var clipGroup = figma.group([fxGroup], fxGroup.parent, fxGroup.parent.children.indexOf(fxGroup));
+          clipGroup.name = "FXC_" + fxKey.slice(4);
+          var ct = fxClip.absoluteTransform, org = exportNode.absoluteBoundingBox;
+          liveFxClips.push({ id: clipGroup.name, w: fxClip.width, h: fxClip.height,
+            r: typeof fxClip.cornerRadius === "number" ? fxClip.cornerRadius : 0,
+            m: [ct[0][0], ct[1][0], ct[0][1], ct[1][1], ct[0][2] - org.x, ct[1][2] - org.y] });
+        } catch (eCl) {}
+      }
+      liveFx.push({ k: fxKey, list: liveFxNodes[lf].list });
+    } catch (eFx) {
+      rasterFallbackDebug.push("live effects: could not prepare a layer: " + (eFx && eFx.message));
+    }
+  }
+
   if (config.outlineStrokes) {
     function detachAndOutline(n) {
+      // A layer that will be replaced by an image keeps its stroke: its PNG already contains it. Outlining it
+      // left the picture buried behind the background and a bare stroke on top (test FX 50).
+      if (/^RID_\d+$/.test(n.name)) return n;
       if (n.type === "INSTANCE") {
         try { n = n.detachInstance(); } catch(e) {}
       }
@@ -2482,8 +2651,26 @@ async function processNode(node, frameIndex, config) {
         if (!n.isMask && "strokes" in n && n.strokes && n.strokes.length > 0) {
           try {
             if (typeof n.outlineStroke === "function") {
-              var oldX = n.x;
-              var oldY = n.y;
+              // Where the outline belongs = the node's transform plus the stroke's own offset. outlineStroke()
+              // cannot be trusted for this: for a node inside a GROUP it returns only the offset (the node's
+              // position is lost), and overwriting it with the node x/y moved centre/outside strokes by up to the
+              // stroke width. So measure the offset on a copy sitting at 0,0 and compose it.
+              var outlinedAt = null;
+              try {
+                var probe = n.clone();
+                if (config.tempPage) config.tempPage.appendChild(probe);
+                probe.relativeTransform = [[1, 0, 0], [0, 1, 0]];
+                var probeOut = probe.outlineStroke();
+                if (probeOut) {
+                  var o2 = probeOut.relativeTransform, m = n.relativeTransform;
+                  outlinedAt = [
+                    [m[0][0] * o2[0][0] + m[0][1] * o2[1][0], m[0][0] * o2[0][1] + m[0][1] * o2[1][1], m[0][0] * o2[0][2] + m[0][1] * o2[1][2] + m[0][2]],
+                    [m[1][0] * o2[0][0] + m[1][1] * o2[1][0], m[1][0] * o2[0][1] + m[1][1] * o2[1][1], m[1][0] * o2[0][2] + m[1][1] * o2[1][2] + m[1][2]]
+                  ];
+                  probeOut.remove();
+                }
+                probe.remove();
+              } catch (ePr) {}
               var outlined = n.outlineStroke();
               
               if (outlined) {
@@ -2504,8 +2691,7 @@ async function processNode(node, frameIndex, config) {
                   try { if ("layoutAlign" in n) outlined.layoutAlign = n.layoutAlign; } catch(e){}
                   try { if ("layoutGrow" in n) outlined.layoutGrow = n.layoutGrow; } catch(e){}
 
-                  // Restore identical layout absolute constraints for visual alignment
-                  try { outlined.x = oldX; outlined.y = oldY; } catch(e){}
+                  if (outlinedAt) { try { outlined.relativeTransform = outlinedAt; } catch(e){} }
                 }
                 
                 // Inherit name for SVG parsing algorithms
@@ -2543,6 +2729,14 @@ async function processNode(node, frameIndex, config) {
   
   var svgString = bytesToString(svgBytes);
   var rawSvgString = svgString;
+  for (var fc2 = 0; fc2 < liveFxClips.length; fc2++) {
+    var cl = liveFxClips[fc2], cid = "fxclip_" + cl.id;
+    var tagRe = new RegExp('<g id="' + cl.id + '"');
+    if (!tagRe.test(svgString)) continue;
+    svgString = svgString.replace(tagRe, '<g id="' + cl.id + '" clip-path="url(#' + cid + ')"')
+      .replace(/<\/svg>\s*$/, '<defs><clipPath id="' + cid + '"><rect width="' + cl.w + '" height="' + cl.h + '" rx="' + cl.r +
+        '" transform="matrix(' + cl.m.join(" ") + ')"/></clipPath></defs>\n</svg>\n');
+  }
   
   // Extract metadata for JSX (no longer injected into SVG)
   // The text nodes measured below live on exportNode (a clone, moved to a backstage page), so the
@@ -2621,6 +2815,7 @@ async function processNode(node, frameIndex, config) {
     return tag.replace(/\bfill-opacity="[0-9.]+"/, 'opacity="' + fo[1] + '"');
   });
   svgString = stripClipPathFills(svgString);
+  svgString = whitenAlphaMasks(svgString);
 
   if (isCloned) {
     exportNode.remove();
@@ -2669,6 +2864,20 @@ async function processNode(node, frameIndex, config) {
         }
 
         pngBytes = await exportTgt.exportAsync({format:"PNG",constraint:{type:"SCALE",value:targetScale}});
+
+        // The PNG also covers what spills outside the node (shadows, blur, outside strokes). Place it over
+        // that larger area, or it gets squeezed into the node's own box.
+        try {
+          var rb = exportTgt.absoluteRenderBounds, bb = exportTgt.absoluteBoundingBox;
+          if (rb && bb && (rb.x < bb.x - 0.5 || rb.y < bb.y - 0.5 ||
+              rb.x + rb.width > bb.x + bb.width + 0.5 || rb.y + rb.height > bb.y + bb.height + 0.5)) {
+            var x0 = Math.min(rb.x, bb.x), y0 = Math.min(rb.y, bb.y);
+            w = Math.max(rb.x + rb.width, bb.x + bb.width) - x0;
+            h = Math.max(rb.y + rb.height, bb.y + bb.height) - y0;
+            x += x0 - bb.x;
+            y += y0 - bb.y;
+          }
+        } catch (eRb) {}
 
         if (tempClone) {
           tempClone.remove();
@@ -2827,6 +3036,8 @@ async function processNode(node, frameIndex, config) {
       else inner = inner.replace(/<image\b[^>]*\/>/, '');
       if (/\S/.test(inner)) leftover = inner;
     } catch (eLeft) { leftover = ''; }
+    // The clip shape was copied from the <mask>: a filled clipPath DRAWS its fill in Illustrator, so remove it.
+    replacement = stripClipPathFills(replacement);
     replacement += leftover;
     svgString = svgString.slice(0, mIdx) + replacement + svgString.slice(mEnd);
     searchFrom = mIdx + replacement.length;
@@ -2843,6 +3054,7 @@ async function processNode(node, frameIndex, config) {
     imageFiles: imageFiles, 
     rasterCount: rasterCount, 
     textMeta: textMetaList || [],
+    liveFx: liveFx,
     debugInfo: {
       rawSvgString: rawSvgString,
       nodeTree: dumpNodeHierarchy(node)
@@ -3007,6 +3219,8 @@ figma.ui.onmessage = async function(msg) {
   }
   if (msg.type === "export-selected") {
     rasterFallbackDebug = [];
+    LIVE_FX_ON = !!msg.liveEffects && msg.exportTarget !== "affinity";
+    LIVE_FX_SEQ = 0;
     var nodes = figma.currentPage.selection.filter(function(n) {
       return ["FRAME","GROUP","COMPONENT","INSTANCE"].indexOf(n.type) !== -1;
     });
@@ -3216,7 +3430,8 @@ figma.ui.onmessage = async function(msg) {
               stripHidden: msg.stripHidden,
               imageDpi: msg.imageDpi,
               frameScaleFactor: frameScaleFactor,
-              tempPage: tempPage
+              tempPage: tempPage,
+              liveEffects: LIVE_FX_ON
             });
             var parts = extractSvgParts(processed.svgString);
 
@@ -3231,6 +3446,7 @@ figma.ui.onmessage = async function(msg) {
               content:parts.content,
               imageFiles:processed.imageFiles,
               textMeta:processed.textMeta || [],
+              liveFx:processed.liveFx || [],
               debugInfo:processed.debugInfo,
               scaleFactor:frameScaleFactor,
               frameWidth:Math.round(node.width),

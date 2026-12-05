@@ -555,6 +555,10 @@
       <span class="row-text"><span class="row-title">Outline text</span><span class="help">Convert text to vector shapes (no longer editable)</span></span>
       <input type="checkbox" class="switch" id="outlineText">
     </label>
+    <label class="row" id="liveEffectsLabel">
+      <span class="row-text"><span class="row-title">Editable effects</span><span class="help">Illustrator: rebuild drop shadow, inner shadow and layer blur as editable effects. Others still become images.</span></span>
+      <input type="checkbox" class="switch" id="liveEffects">
+    </label>
     <label class="row">
       <span class="row-text"><span class="row-title">Strip hidden layers</span><span class="help">Leave invisible layers out of the export</span></span>
       <input type="checkbox" class="switch" id="stripHidden" checked>
@@ -1121,7 +1125,7 @@ ${r}
   });
   applyWidthUnitAttrs(lastWidthUnit);
 
-  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [], fontManifest = "";
+  let zip = null, svgMeta = null, svgDefs = [], svgGroups = [], totalImages = 0, allFigmaMeta = [], allLiveFx = [], fontManifest = "";
 
   // Which app the export is packaged for. Purely a CLIENT-SIDE packaging choice made in this
   // file's own message handlers (frame-data / export-chunk-end / export-complete below) -- it
@@ -1337,6 +1341,7 @@ ${r}
     document.getElementById("widthGroup").style.display = (document.getElementById("scaleMode").value !== "fixed") ? "none" : "";
     document.getElementById("outlineStrokesLabel").style.display = fpMode ? "none" : "";
     document.getElementById("outlineTextLabel").style.display = fpMode ? "none" : "";
+    document.getElementById("liveEffectsLabel").style.display = (target === "affinity") ? "none" : "";
     // Outline Strokes was hidden for Affinity (2026-08-28) for the same root reason as Outline
     // Text: outlineStroke() produces a FILLED COMPOUND band (outer contour + inner contour), and
     // the then-current IDML emission rendered those as blobs -- real artwork degraded and paths
@@ -1393,7 +1398,7 @@ ${r}
     scanBtn.disabled = false;
     scanBtn.textContent = "Scan Image DPI";
   }
-  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; fontManifest = ""; affinityFrameCount = 0; affinityFileIndex = 0; affinityNativeFrames = []; affinityArtboardCursorX = 0; idmlFrameCount = 0; }
+  function resetState() { zip = null; svgMeta = null; svgDefs = []; svgGroups = []; totalImages = 0; allDebugLogs = []; allFigmaMeta = []; allLiveFx = []; fontManifest = ""; affinityFrameCount = 0; affinityFileIndex = 0; affinityNativeFrames = []; affinityArtboardCursorX = 0; idmlFrameCount = 0; }
   function base64ToUint8(b64) {
     const bin = atob(b64); const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -3847,6 +3852,8 @@ ${r}
       }
 
       const prefix = 'f' + msg.index + '_';
+      // Editable-effects layers: the group ids get the frame prefix below, and each carries this frame's export scale.
+      (msg.liveFx || []).forEach(function (fx) { allLiveFx.push({ k: prefix + fx.k, sc: msg.scaleFactor || 1, list: fx.list }); });
       const scaleFactor = msg.scaleFactor || 1;
       // Store scaleFactor for __FIGMA_SCALE__ tag (use the first frame's value)
       if (!svgMeta.scaleFactor || svgMeta.scaleFactor === 1) svgMeta.scaleFactor = scaleFactor;
@@ -4036,7 +4043,7 @@ ${r}
         
         const scaleVal = svgMeta.scaleFactor || 1;
         const pixelAlignAreaText = true; // always on (was a toggle; verified within 1 px on 37 test frames and real decks)
-        const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\nvar PIXEL_ALIGN_AREA_TEXT = ' + (pixelAlignAreaText ? 'true' : 'false') + ';\n';
+        const bakedVars = 'var BAKED_FIGMA_META = ' + metaJSON + ';\nvar BAKED_FIGMA_SCALE = ' + scaleVal + ';\nvar PIXEL_ALIGN_AREA_TEXT = ' + (pixelAlignAreaText ? 'true' : 'false') + ';\nvar BAKED_LIVE_FX = ' + JSON.stringify(allLiveFx) + ';\n';
         // Insert right after #target illustrator
         jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
         const bom = "\uFEFF";
@@ -4412,7 +4419,8 @@ ${r}
         // that root cause is fixed, not gated around any more.
         outlineStrokes: document.getElementById("outlineStrokes").checked,
         outlineText: document.getElementById("outlineText").checked,
-        stripHidden: document.getElementById("stripHidden").checked
+        stripHidden: document.getElementById("stripHidden").checked,
+        liveEffects: document.getElementById("liveEffects").checked
       } 
     }, "*");
   });
@@ -4443,6 +4451,138 @@ var SHOW_DIAGNOSTICS = false;
 var _STAGE_T0 = new Date().getTime();
 var _STAGE_LAST = _STAGE_T0;
 var _STAGE_LOG = [];
+// ---- Live effects: Figma effects -> editable Illustrator appearance ----
+// Calibrated against Figma renders: Figma blur sigma = 0.4237 * radius. Illustrator Drop Shadow blur value
+// = sigma in pt (x1.017); Gaussian Blur value is counted in raster pixels, so it scales with the
+// document raster effects resolution.
+var FX_SIG = 0.4166;
+function fxRes(doc) { try { return doc.rasterEffectSettings.resolution; } catch (e) { return 72; } }
+var FX_BLEND = { NORMAL: 0, MULTIPLY: 1, SCREEN: 2, OVERLAY: 3, SOFT_LIGHT: 4, HARD_LIGHT: 5, COLOR_DODGE: 6, COLOR_BURN: 7, DARKEN: 8, LIGHTEN: 9, DIFFERENCE: 10, EXCLUSION: 11, HUE: 12, SATURATION: 13, COLOR: 14, LUMINOSITY: 15 };
+var FX_BLENDNAME = { NORMAL: "NORMAL", MULTIPLY: "MULTIPLY", SCREEN: "SCREEN", OVERLAY: "OVERLAY", SOFT_LIGHT: "SOFTLIGHT", HARD_LIGHT: "HARDLIGHT", COLOR_DODGE: "COLORDODGE", COLOR_BURN: "COLORBURN", DARKEN: "DARKEN", LIGHTEN: "LIGHTEN", DIFFERENCE: "DIFFERENCE", EXCLUSION: "EXCLUSION", HUE: "HUE", SATURATION: "SATURATIONBLEND", COLOR: "COLORBLEND", LUMINOSITY: "LUMINOSITY" };
+function fxColor(doc, c) {
+    if (doc.documentColorSpace === DocumentColorSpace.CMYK) {
+        var v = app.convertSampleColor(ImageColorSpace.RGB, [c[0], c[1], c[2]], ImageColorSpace.CMYK, ColorConvertPurpose.defaultpurpose);
+        var k = new CMYKColor(); k.cyan = v[0]; k.magenta = v[1]; k.yellow = v[2]; k.black = v[3]; return k;
+    }
+    var r = new RGBColor(); r.red = c[0]; r.green = c[1]; r.blue = c[2]; return r;
+}
+function fxXmlDrop(e, sc) {
+    return '<LiveEffect name="Adobe Drop Shadow"><Dict data="R horz ' + (e.x * sc) + ' R vert ' + (e.y * sc) +
+        ' R blur ' + (e.r * FX_SIG * sc) + ' R opac ' + e.a + ' B usePSLBlur 1 I csrc 0 I blendMode ' + (FX_BLEND[e.bm] || 0) +
+        ' R dark 100 B pairs 1 "><Entry name="sclr" valueType="F"><Fill color="5 ' + (e.c[0] / 255) + ' ' + (e.c[1] / 255) + ' ' + (e.c[2] / 255) + '"/></Entry></Dict></LiveEffect>';
+}
+function fxGauss(item, radiusFig, sc, doc) {
+    var v = radiusFig * FX_SIG * sc * fxRes(doc) / 72;
+    if (v > 0.05) item.applyEffect('<LiveEffect name="Adobe PSL Gaussian Blur"><Dict data="R blur ' + v + ' "/></LiveEffect>');
+}
+function fxOffsetPath(item, amount) {
+    item.applyEffect('<LiveEffect name="Adobe Offset Path"><Dict data="R mlim 4 R ofst ' + amount + ' I jntp 2 "/></LiveEffect>');
+}
+// Paint every path / text inside an item with one solid colour (used for shadow copies).
+function fxPaint(item, col) {
+    var i;
+    if (item.typename === "PathItem") {
+        if (item.clipping) return;
+        if (item.filled) item.fillColor = col;
+        if (item.stroked) item.strokeColor = col;
+        item.opacity = 100;
+    } else if (item.typename === "CompoundPathItem") {
+        for (i = 0; i < item.pathItems.length; i++) fxPaint(item.pathItems[i], col);
+        item.opacity = 100;
+    } else if (item.typename === "TextFrame") {
+        var ca = item.textRange.characterAttributes; ca.fillColor = col; item.opacity = 100;
+    } else if (item.typename === "GroupItem") {
+        for (i = 0; i < item.pageItems.length; i++) if (item.pageItems[i].parent === item) fxPaint(item.pageItems[i], col);
+        item.opacity = 100;
+    }
+}
+function fxLeafPaths(item, out) {
+    if (item.typename === "PathItem") { if (!item.clipping && (item.filled || item.stroked)) out.push(item); }
+    else if (item.typename === "CompoundPathItem") out.push(item);
+    else if (item.typename === "GroupItem") for (var i = 0; i < item.pageItems.length; i++) if (item.pageItems[i].parent === item) fxLeafPaths(item.pageItems[i], out);
+    return out;
+}
+// A drop shadow built as its own editable layer (needed for spread, or for 2+ shadows).
+function fxShadowCopy(doc, g, e, sc) {
+    var copy = g.duplicate(g, ElementPlacement.PLACEAFTER);
+    copy.name = "Shadow";
+    fxPaint(copy, fxColor(doc, e.c));
+    copy.opacity = e.a * 100;
+    copy.blendingMode = BlendModes[FX_BLENDNAME[e.bm] || "NORMAL"];
+    copy.translate(e.x * sc, -e.y * sc);
+    if (e.s) fxOffsetPath(copy, e.s * sc);
+    fxGauss(copy, e.r, sc, doc);
+    return copy;
+}
+// Inner shadow: a "frame" (huge rectangle with the shape cut out), offset + blurred, clipped by the shape.
+function fxInnerShadow(doc, g, shape, e, sc) {
+    var gb = shape.geometricBounds, m = Math.abs(e.x * sc) + Math.abs(e.y * sc) + Math.abs(e.s * sc) + e.r * sc * 2 + 20;
+    var clipG = g.groupItems.add(); clipG.name = "Inner Shadow";
+    var comp = clipG.compoundPathItems.add();
+    var outer = comp.pathItems.rectangle(gb[1] + m, gb[0] - m, (gb[2] - gb[0]) + 2 * m, (gb[1] - gb[3]) + 2 * m);
+    var hole = shape.duplicate(comp, ElementPlacement.PLACEATEND);
+    if (hole.typename === "PathItem") { hole.translate(e.x * sc, -e.y * sc); }
+    comp.pathItems[0].evenodd = true;
+    for (var i = 0; i < comp.pathItems.length; i++) { var p = comp.pathItems[i]; p.filled = true; p.stroked = false; p.fillColor = fxColor(doc, e.c); p.evenodd = true; }
+    comp.opacity = e.a * 100;
+    comp.blendingMode = BlendModes[FX_BLENDNAME[e.bm] || "NORMAL"];
+    if (e.s) fxOffsetPath(comp, e.s * sc);
+    fxGauss(comp, e.r, sc, doc);
+    var clip = shape.duplicate(clipG, ElementPlacement.PLACEATBEGINNING);
+    if (clip.typename === "PathItem") { clip.filled = false; clip.stroked = false; clip.clipping = true; }
+    else { clip.pathItems[0].clipping = true; }
+    clipG.clipped = true;
+    return clipG;
+}
+// g = the group wrapping the Figma layer; list = its effects in Figma order (bottom first).
+function fxApplyToGroup(doc, g, list, sc) {
+    var drops = [], inners = [], blur = null, i;
+    for (i = 0; i < list.length; i++) {
+        if (list[i].t === "drop") drops.push(list[i]);
+        else if (list[i].t === "inner") inners.push(list[i]);
+        else if (list[i].t === "blur") blur = list[i];
+    }
+    if (inners.length) {
+        var shapes = fxLeafPaths(g, []);
+        if (shapes.length === 1) for (i = 0; i < inners.length; i++) fxInnerShadow(doc, g, shapes[0], inners[i], sc);
+    }
+    var target = g;
+    if (drops.length === 1 && !drops[0].s) {
+        g.applyEffect(fxXmlDrop(drops[0], sc));
+    } else if (drops.length) {
+        var wrap = g.parent.groupItems.add(); wrap.name = g.name; wrap.move(g, ElementPlacement.PLACEBEFORE);
+        g.move(wrap, ElementPlacement.PLACEATBEGINNING);
+        // bottom shadow first: each new copy goes directly under the layer, above earlier copies
+        for (i = 0; i < drops.length; i++) fxShadowCopy(doc, g, drops[i], sc);
+        target = wrap;
+    }
+    if (blur) fxGauss(target, blur.r, sc, doc);
+    return target;
+}
+
+function applyLiveEffects(doc) {
+    var st = { done: 0, failed: 0, msgs: [] };
+    app.activeDocument = doc;
+    // Gaussian Blur is measured in raster pixels and clipped by the padding: set both before applying anything.
+    try { var re = doc.rasterEffectSettings; re.resolution = 144; re.padding = 300; doc.rasterEffectSettings = re; } catch (eRe) {}
+    var byName = {}, i, all = doc.groupItems;
+    for (i = 0; i < all.length; i++) {
+        var m = /(f\d+)[ _]FXE[ _](\d+)/.exec(all[i].name);   // the SVG importer turns "_" into spaces
+        if (m && !byName[m[1] + "_FXE_" + m[2]]) byName[m[1] + "_FXE_" + m[2]] = all[i];
+    }
+    // Recorded deepest-first, so an outer layer's shadow includes the effects of the layers inside it.
+    for (i = 0; i < BAKED_LIVE_FX.length; i++) {
+        var fx = BAKED_LIVE_FX[i];
+        try {
+            var g = byName[fx.k];
+            if (!g || !isValid(g)) { st.failed++; if (st.msgs.length < 3) st.msgs.push(fx.k + " not found"); continue; }
+            fxApplyToGroup(doc, g, fx.list, fx.sc);
+            st.done++;
+        } catch (eFx) { st.failed++; if (st.msgs.length < 3) st.msgs.push(fx.k + ": " + eFx.message); }
+    }
+    return st;
+}
+
 function stageMark(label) {
     try {
         var _n = new Date().getTime();
@@ -4631,11 +4771,6 @@ function main() {
         }
         
         doc = app.activeDocument;
-        for (var i = 0; i < doc.pageItems.length; i++) {
-            if (doc.pageItems[i].typename === "GroupItem") {
-                allGroups.push(doc.pageItems[i]);
-            }
-        }
     } catch(e) {
         logMsg("Error initializing document: " + e.message);
     }
@@ -4929,28 +5064,36 @@ function main() {
         stageMark("Area-text baseline alignment");
     }
 
-    // ─── STEP 5: Convert Document to CMYK (deferred so earlier failures don't cascade) ───
+    // STEP 4e: rebuild editable effects. MUST stay before the CMYK conversion: after
+    // executeMenuCommand('doc-color-cmyk') Illustrator reports no active document to the running script,
+    // so anything later is skipped. The conversion then converts the shadow colours with the artwork.
+    var fxStats = null;
+    if (typeof BAKED_LIVE_FX !== "undefined" && BAKED_LIVE_FX.length) {
+        var fxDoc = null;
+        try { fxDoc = app.activeDocument; } catch (eFxDoc) {}
+        if (fxDoc) {
+            updateProgress("Rebuilding editable effects...", 91);
+            try { fxStats = applyLiveEffects(fxDoc); } catch (eFxAll) { fxStats = { done: 0, failed: BAKED_LIVE_FX.length, msgs: [String(eFxAll)] }; }
+        } else {
+            fxStats = { done: 0, failed: BAKED_LIVE_FX.length, msgs: ["no active document"] };
+        }
+        stageMark("Editable effects");
+    }
+
+    // Read everything the summary needs while the document is still reachable. The CMYK conversion itself
+    // is the very LAST step (STEP 7): after executeMenuCommand('doc-color-cmyk') Illustrator reports no active
+    // document to the running script, so any work placed after it is silently lost.
     var cmykError = "";
     var docValid = false;
     try { docValid = (app.documents.length > 0 && doc && doc.documentColorSpace !== null); } catch(e) {}
-
-    if (isCmyk && docValid && doc.documentColorSpace !== DocumentColorSpace.CMYK) {
-        updateProgress("Converting document to CMYK…", 92);
-        try {
-            app.activeDocument = doc;
-            app.executeMenuCommand('doc-color-cmyk');
-        } catch(e) { cmykError = String(e); }
-        // Re-acquire doc reference only if documents still exist
-        docValid = false;
-        try { if (app.documents.length > 0) { doc = app.activeDocument; docValid = true; } } catch(e) {}
-    }
-
-    stageMark("CMYK conversion");
+    var needsCmyk = false;
+    try { needsCmyk = isCmyk && docValid && doc.documentColorSpace !== DocumentColorSpace.CMYK; } catch(e) {}
     var modeStr = "?";
-    var styleCount = 0;
+    var styleCount = 0, swatchCount = "?";
     if (docValid) {
-        try { modeStr = (doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB"; } catch(e) {}
+        try { modeStr = (needsCmyk || doc.documentColorSpace === DocumentColorSpace.CMYK) ? "CMYK" : "RGB"; } catch(e) {}
         try { styleCount = doc.characterStyles.length; } catch(e) {}
+        try { swatchCount = doc.swatches.length; } catch(e) {}
     }
 
     // ─── STEP 6: ME Composer Instruction ───
@@ -4994,8 +5137,12 @@ function main() {
           "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
           "\nDoc color mode: " + modeStr +
           "\nCharacter styles: " + styleCount +
-          "\nNamed swatches: " + (function(){try{if(docValid)return doc.swatches.length; return "?";}catch(e){return "?";}})()+
-          (cmykError ? "\nCMYK conv error: " + cmykError : "");
+          "\nNamed swatches: " + swatchCount;
+    if (fxStats) {
+        summaryMsg += "\nEditable effects: " + fxStats.done + " layer(s)";
+        if (fxStats.failed) summaryMsg += ", " + fxStats.failed + " could not be applied (" + fxStats.msgs.join("; ") + ")";
+        summaryMsg += "\nKeep Effect > Document Raster Effects Settings at 144 ppi, or the blur sizes change.";
+    }
 
     // Short by default. The full per-stage timing, merge-loop breakdown, pixel-align counts and the
     // unnamed-colour note are diagnostics: flip SHOW_DIAGNOSTICS (top of the timing block) to true when
@@ -5062,6 +5209,16 @@ function main() {
                 "\n  Area Type Options > Align: Bottom > OK." : "");
     }
 
+    // STEP 7: convert to CMYK -- nothing that touches the document may come after this.
+    if (needsCmyk) {
+        updateProgress("Converting document to CMYK...", 97);
+        try {
+            app.activeDocument = doc;
+            app.executeMenuCommand('doc-color-cmyk');
+        } catch(e) { summaryMsg += "\nCMYK conv error: " + String(e); }
+        stageMark("CMYK conversion");
+    }
+
     updateProgress("Done!", 100);
     closeProgressWindow();
     alert(summaryMsg);
@@ -5088,19 +5245,21 @@ function detectColorModeConfig(container, mode) {
 }
 
 function removeConfigMarkers(container) {
+    // Legacy markers are GROUPS; walking every path of a pattern-heavy file just to find none was slow.
     if (container.typename === "Document") {
         for (var l = 0; l < container.layers.length; l++) removeConfigMarkers(container.layers[l]);
         return;
     }
     try {
-        for (var i = container.pageItems.length - 1; i >= 0; i--) {
-            var item = container.pageItems[i];
+        var groups = container.groupItems;
+        for (var i = groups.length - 1; i >= 0; i--) {
+            var item = groups[i];
             var nm = ""; try { nm = item.name || ""; } catch(e) {}
             if (nm.indexOf("__CONFIG_COLOR_MODE_") !== -1) {
                 try { item.remove(); } catch(e) {}
                 continue;
             }
-            if (item.typename === "GroupItem") removeConfigMarkers(item);
+            removeConfigMarkers(item);
         }
     } catch(e) {}
 }
@@ -5226,28 +5385,27 @@ function isValid(item) {
 // the recursive call), so the exact same "has a TID ancestor" boolean hasTidAncestor() used to
 // compute via an expensive backward walk can instead be computed forward, for free, as we descend.
 function collectGroups(container, result, hasTidAncFlags, inheritedHasTidAnc) {
+    // PERFORMANCE: Illustrator finds items by position, so indexing a big collection is quadratic. The old version
+    // walked document.pageItems (EVERY item at every depth -- 28,000 on a pattern-heavy deck) and then walked the
+    // layers again, visiting each group several times. Walk layers -> groupItems (direct child groups only) once.
     inheritedHasTidAnc = inheritedHasTidAnc || false;
     try {
-        for (var i = 0; i < container.pageItems.length; i++) {
-            var item = container.pageItems[i];
-            if (!isValid(item)) continue;
-            if (item.typename === "GroupItem") {
-                result.push(item);
-                hasTidAncFlags.push(inheritedHasTidAnc);
-                var ownNameIsTid = false;
-                try {
-                    var nm = unescapeAIName(item.name || "");
-                    ownNameIsTid = nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0;
-                } catch(eNm) {}
-                collectGroups(item, result, hasTidAncFlags, inheritedHasTidAnc || ownNameIsTid);
-            }
-        }
-    } catch(e) {}
-    try {
         if (container.typename === "Document") {
-            for(var l=0; l < container.layers.length; l++){
-                collectGroups(container.layers[l], result, hasTidAncFlags, false);
-            }
+            for (var l = 0; l < container.layers.length; l++) collectGroups(container.layers[l], result, hasTidAncFlags, false);
+            return;
+        }
+        var groups = container.groupItems, count = groups.length;
+        for (var i = 0; i < count; i++) {
+            var item = groups[i];
+            if (!isValid(item)) continue;
+            result.push(item);
+            hasTidAncFlags.push(inheritedHasTidAnc);
+            var ownNameIsTid = false;
+            try {
+                var nm = unescapeAIName(item.name || "");
+                ownNameIsTid = nm.indexOf("_TID_") !== -1 || nm.indexOf("TID_") === 0;
+            } catch(eNm) {}
+            collectGroups(item, result, hasTidAncFlags, inheritedHasTidAnc || ownNameIsTid);
         }
     } catch(e) {}
 }

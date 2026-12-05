@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Performance - pattern-heavy decks: script 245 s -> 15 s (2026-12-05)
+Illustrator finds items by position, so indexing a big collection is quadratic. The JSX walked `document.pageItems` (28,000 items on a 16-page
+deck with an outlined pattern) three times, one of them building a list nothing used, and visited groups repeatedly. Groups are now collected once
+via layers -> `groupItems`. Same deck before/after: identical item counts, all 130 text objects and all 16 page renders.
+
+### Fixed - CMYK exports skipped everything after the conversion; masked art came in see-through (2026-12-05)
+- The CMYK conversion is now the very last step of the JSX, so centre/bottom tagging (`02`/`03` scripts), composer pre-selection and the summary
+  counts work in CMYK again (run end to end on a copy of a real 16-page design: 6 centre + 1 bottom tagged).
+- Figma alpha masks with a grey fill are painted white, because Illustrator reads them as luminance masks (content was ~15% see-through).
+  Clip paths created from masks no longer carry a fill.
+- A real 16-page design exported with Editable effects off showed no regressions against Figma.
+
+### Fixed - stroked layers that export as images (verified on a re-export)
+With "Outline strokes" on, a layer destined to be a PNG was still outlined: the image landed behind the frame background and only the bare
+stroke showed. Image layers are now left untouched.
+
+### Changed - Editable effects, harder cases (FX 29-52; verified on a 52-frame export)
+- Layer blend mode and opacity move to the effect wrapper group; a clipping parent frame is re-created in the SVG (Figma drops it once the
+  effects are stripped).
+- Now rasterized because Illustrator cannot reproduce them: hollow shapes with a hidden-behind shadow, groups whose children cast shadows, inner
+  shadow on shapes with holes or several parts.
+- The toggle is labelled "Editable effects".
+
+### Fixed - editable effects missing from CMYK exports
+The effect step ran after the CMYK conversion; after `doc-color-cmyk` Illustrator reports no active document to the running script, so the step
+was skipped. It now runs before the conversion (verified on a real CMYK re-export of the 28 test frames: 25 layers editable, and again at 1.5x scale).
+
+### Fixed - found with the effect test frames (verified on a re-export of the 28 frames)
+- "Outline strokes" mis-placed centre/outside strokes (by half/all of the stroke width; rotated ones too), and shapes inside groups depended
+  on that same workaround: `outlineStroke()` drops the node position for grouped nodes. The position is now composed from the node transform and
+  the stroke offset measured on a 0,0 copy (26 plain/grouped/nested/rotated cases checked in Figma).
+- Rasterized layers whose PNG spills past the node (shadows, blur, outside strokes) were squeezed into the node box; they are now placed over
+  the render bounds. Affected exports with or without the editable-effects toggle.
+
+### Added - Illustrator "Editable effects" toggle (verified on a real 28-frame export)
+Off by default. Drop shadow, inner shadow and layer blur are rebuilt in the JSX as editable Illustrator appearance instead of PNGs; noise,
+texture, glass, shader, background blur, progressive blur and the cases listed in pipeline reference Part 13 are still rasterized. Verified on
+28 Figma test frames (recipes on drawn shapes, and 8 frames through real Figma SVG -> Illustrator import -> the plugin's script step).
+
 - Affinity: re-vendored the FramePress engine (FramePress 9aa499a): text is placed from Figma's own line baselines (centre/bottom, mixed sizes, Auto line height, wraps, overflow), real nested bullet/numbered lists, paragraph spacing, clipped text, quarter-turn pill labels, gradient shapes, export-notes.txt.
 - Illustrator: Center/Bottom boxes are placed from Illustrator's own alignment rule; per-line leading is set to Figma's exact line pitch (`nly`, `fixLinePitch`). Verified on a fresh 37-frame export (see below).
 - Pixel-align text boxes is now always on (toggle removed); CMYK Affinity export fixed; panel warnings are yellow; no `export-notes.txt`. Details below.

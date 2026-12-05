@@ -38,6 +38,10 @@ The exported ZIP bundles everything needed, no separate scripts folder required:
 
 ## Key Features
 
+- **Editable effects (Illustrator, optional, off by default)**: drop shadow, inner shadow and layer blur stay editable in
+  Illustrator instead of becoming images. Effects Illustrator cannot reproduce (noise, texture, glass, shaders, background
+  blur and a few geometry cases) are still exported as images. See
+  [pipeline_fidelity_reference.md](docs/pipeline_fidelity_reference.md) Part 13.
 - **Image DPI Preflight**: "Scan Image DPI" reports each placed image's *true* effective resolution
   against your target DPI — before you find out the hard way at print time. Full detail:
   [image_dpi_preflight.md](docs/image_dpi_preflight.md).
