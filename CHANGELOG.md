@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed - Affinity shadows closer to Figma (2026-12-05)
+
+- Live Drop/Inner shadows are sized at 1.2 x Figma's blur radius, which is how Affinity matches Figma.
+- Several drop shadows, or a negative spread, on a solid rectangle, ellipse or frame are rebuilt as copies behind the shape (Affinity kept only the last shadow). Text with several drop shadows gets copies too.
+- Outline-only rectangles and ellipses with a shadow import as images (Affinity showed the shadow inside the outline).
+- Cases Affinity cannot draw live now import as images with the shadow baked in: positive spread, two inner shadows, rotated, flipped or see-through shapes, frames without a solid background.
+- Shadows on vector shapes (star, line, boolean, vector) were silently lost; those layers are now images.
+- A see-through fill on a stroked shape (or on a component background) exported solid; fill and stroke are now separate shapes.
+- Rectangles and plain ellipses crossing a "Clip content" frame edge are now cut there (ellipses along their curves). A cut shape loses its drop shadow; cut corners are square; gradient ellipses, text and groups of effects are not cut.
+- Done in this plugin only; the FramePress source is unchanged (`engine/build-engine.js` adds a hook while bundling).
+- Checked: a plugin export of 52 effect frames, opened in Affinity and compared with Figma.
+- Known limits: a shadow clipped by a nested frame is not clipped; a rasterised shadow with a Screen or similar blend loses that blend.
+
 ## [3.6.0] — 2026-12-05
 
 Includes every entry below down to [3.5.0].

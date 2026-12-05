@@ -23,8 +23,26 @@ function splice(file, begin, end, code) {
   fs.writeFileSync(file, t.slice(0, i) + block + t.slice(j + end.length));
 }
 
+// This plugin's Affinity shadow rules (fpNeedsRaster in code.js), hooked into the walker while bundling.
+// FramePress's own files are not changed.
+const shadowHook = { name: 'shadow-hook', setup(b) {
+  b.onLoad({ filter: /scene-walker\.ts$/ }, (args) => {
+    let s = fs.readFileSync(args.path, 'utf8');
+    const call = '!!(globalThis as any).fpNeedsRaster?.(node)';
+    const swap = (from, to) => {
+      if (!s.includes(from)) throw new Error('shadow hook: walker changed, cannot find ' + from);
+      s = s.replace(from, to);
+    };
+    swap("(e.type !== 'DROP_SHADOW' && e.type !== 'INNER_SHADOW')));",
+      "(e.type !== 'DROP_SHADOW' && e.type !== 'INNER_SHADOW'))) || " + call + ';');
+    swap('if (hasMaskedChild || hasShadowEffectForPdf || blendedGradientInside) {',
+      'if (hasMaskedChild || hasShadowEffectForPdf || blendedGradientInside || ' + call + ') {');
+    return { contents: s, loader: 'ts' };
+  });
+} };
+
 (async () => {
-  const w = await esbuild.build({ ...common, entryPoints: [path.join(__dirname, 'entry-walker.ts')], target: 'es2020' });
+  const w = await esbuild.build({ ...common, plugins: [shadowHook], entryPoints: [path.join(__dirname, 'entry-walker.ts')], target: 'es2020' });
   const u = await esbuild.build({ ...common, entryPoints: [path.join(__dirname, 'entry-writer.ts')], target: 'chrome80' });
   const wc = w.outputFiles[0].text, uc = u.outputFiles[0].text;
   fs.writeFileSync(path.join(__dirname, 'dist-walker.js'), wc);

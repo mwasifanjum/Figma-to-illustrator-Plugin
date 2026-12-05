@@ -567,6 +567,25 @@ difference. Result on export 24: 0 px on 21 frames, ±1 px on 16, 0 px horizonta
 
 ---
 
+## Part 14 - Live shadows (Affinity)
+
+Measured by importing IDML into Affinity 3.3.3 and comparing with Figma renders.
+
+| Fact | Consequence |
+|---|---|
+| Imported shadow matches when size = 1.2 x Figma blur radius | `fpPrepareShadows` (ui.html) scales the radius before the writer |
+| Only the last drop shadow on an object survives | one copy of the shape per drop shadow, placed behind |
+| Negative spread is ignored | copy shrunk by the spread, spread 0 |
+| Positive spread cannot be matched at any size or choke | image (`fpNeedsRaster` in code.js) |
+| IDML cannot carry a layer blur | image |
+| Writer puts no effect on paths, and drops fill opacity once a shape has an effect | image |
+
+`fpNeedsRaster` reaches the vendored walker through a bundle-time hook in `engine/build-engine.js`.
+Outline-only shapes with a shadow are images. Known gaps: a shadow clipped by a nested frame is not clipped (FX 46); a rasterised
+shadow loses its own blend mode (FX 49).
+
+---
+
 ## Part 13 - Editable effects (Illustrator)
 
 Toggle `liveEffects` (panel) -> `liveFxSpec()` in `code.js` decides per layer; a qualifying layer is wrapped in a group `FXE_n` on the export clone,

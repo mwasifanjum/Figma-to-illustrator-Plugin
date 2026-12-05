@@ -4177,7 +4177,7 @@ ${r}
             // Never let this diagnostic file break the real export.
           }
 
-          let readme = "Figma-Export.idml\n==================\n\nOpen: File > Open > Figma-Export.idml. Keep this file and the Links/ folder together -- they must stay side by side.\n\nWhat you get: one page per Figma frame, with real editable text, named colour swatches, named character styles, and linked (not embedded) images.\n\nGood to know:\n- Text may look like it's at an odd internal scale in Affinity's own inspector -- that's normal, not an error. It displays at the correct size.\n- A source image below your chosen DPI is upscaled to fit rather than left undersized. Run \"Scan Image DPI\" in the plugin beforehand to catch weak ones.\n- Simple shapes (icons, logos, most drawn paths) import as real editable curves, arrowheads and rotation included. A shape built from multiple disconnected paths (e.g. a diagram with internal detail lines) imports as a flattened image instead -- looks right, but isn't vector-editable.\n- Drop Shadow and Inner Shadow come through as real, editable Affinity effects. Every other Figma effect (blur, noise, texture, glass, shader) has no Affinity equivalent, so that layer imports as a rasterized image with the effect baked in.\n- Swatches are plain RGB or CMYK -- no Pantone/spot matching.\n";
+          let readme = "Figma-Export.idml\n==================\n\nOpen: File > Open > Figma-Export.idml. Keep this file and the Links/ folder together -- they must stay side by side.\n\nWhat you get: one page per Figma frame, with real editable text, named colour swatches, named character styles, and linked (not embedded) images.\n\nGood to know:\n- Text may look like it's at an odd internal scale in Affinity's own inspector -- that's normal, not an error. It displays at the correct size.\n- A source image below your chosen DPI is upscaled to fit rather than left undersized. Run \"Scan Image DPI\" in the plugin beforehand to catch weak ones.\n- Simple shapes (icons, logos, most drawn paths) import as real editable curves, arrowheads and rotation included. A shape built from multiple disconnected paths (e.g. a diagram with internal detail lines) imports as a flattened image instead -- looks right, but isn't vector-editable.\n- Drop Shadow and Inner Shadow come through as real, editable Affinity effects where Affinity can draw them like Figma (several drop shadows, or a negative spread, become copies of the shape placed behind it). Other cases (positive spread, two inner shadows, shadows on vector, rotated or see-through shapes) and every other effect (blur, noise, texture, glass, shader) import as an image with the effect baked in. A shadow clipped by a frame inside the page is not clipped in Affinity.\n- Swatches are plain RGB or CMYK -- no Pantone/spot matching.\n";
           zip.file(svgMeta.folderName + "/AFFINITY_README.txt", readme);
         }
       }
@@ -4309,6 +4309,164 @@ ${r}
     } }, "*");
   }
 
+  // Affinity draws an imported shadow best when its size is 1.2 x Figma's blur radius (measured). It also
+  // keeps only one drop shadow per object and ignores a negative spread, so those become copies of the shape
+  // behind it, one shadow each (a negative spread shrinks the copy). fpNeedsRaster in code.js has already
+  // rasterised everything this cannot rebuild.
+  const FP_SHADOW_SIZE = 1.2;
+
+  // The writer trims only paths and images to a "Clip content" frame, so shapes crossing the edge are cut
+  // here. A rectangle is shortened (cut corners go square); a plain ellipse becomes a path, cut along its curves.
+  // A cut shape loses its drop shadow, which would otherwise show outside the frame.
+  // The writer cuts a path by its corner points only, which flattens curves (a cut circle became a narrow
+  // tab). So the ellipse's curves are cut here, and the writer is left with nothing to cut.
+  function fpCutEllipse(b, x1, y1, x2, y2) {
+    const rx = b.w / 2, ry = b.h / 2, cx = b.x + rx, cy = b.y + ry, k = 0.5522847498;
+    const top = [cx, b.y], right = [b.x + b.w, cy], bottom = [cx, b.y + b.h], left = [b.x, cy];
+    let curves = [
+      [top, [cx + rx * k, b.y], [b.x + b.w, cy - ry * k], right],
+      [right, [b.x + b.w, cy + ry * k], [cx + rx * k, b.y + b.h], bottom],
+      [bottom, [cx - rx * k, b.y + b.h], [b.x, cy + ry * k], left],
+      [left, [b.x, cy - ry * k], [cx - rx * k, b.y], top]
+    ];
+    const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    const split = (c, t) => {
+      const ab = mix(c[0], c[1], t), bc = mix(c[1], c[2], t), cd = mix(c[2], c[3], t);
+      const abc = mix(ab, bc, t), bcd = mix(bc, cd, t), m = mix(abc, bcd, t);
+      return [[c[0], ab, abc, m], [m, bcd, cd, c[3]]];
+    };
+    // [axis, edge, inward direction]. Cut points sit a hair inside so rounding cannot push them out.
+    [[0, x1, 1], [0, x2, -1], [1, y1, 1], [1, y2, -1]].forEach(([axis, edge, dir]) => {
+      const inside = (p) => dir * (p[axis] - edge) >= 0;
+      const kept = [];
+      curves.forEach((c) => {
+        const from = inside(c[0]), to = inside(c[3]);
+        if (from && to) kept.push(c);
+        if (from === to) return;
+        let lo = 0, hi = 1;   // each piece runs one way along the axis, so it crosses the edge once
+        for (let n = 0; n < 40; n++) {
+          const t = (lo + hi) / 2;
+          if (inside(split(c, t)[0][3]) === from) lo = t; else hi = t;
+        }
+        const piece = split(c, lo)[from ? 0 : 1];
+        piece[from ? 3 : 0][axis] = edge + dir * 0.001;
+        kept.push(piece);
+      });
+      curves = [];
+      kept.forEach((c, n) => {
+        const next = kept[(n + 1) % kept.length];
+        curves.push(c);
+        if (Math.hypot(c[3][0] - next[0][0], c[3][1] - next[0][1]) > 0.01) curves.push([c[3], c[3], next[0], next[0]]);
+      });
+    });
+    return curves.map((c, n) => {
+      const before = curves[(n + curves.length - 1) % curves.length];
+      return { ax: c[0][0], ay: c[0][1], lx: before[2][0], ly: before[2][1], rx: c[1][0], ry: c[1][1] };
+    });
+  }
+
+  function fpClipShape(el, clip) {
+    if ((el.type !== "rect" && el.type !== "ellipse") || el.rotation) return;
+    const b = el.bounds;
+    const x1 = Math.max(b.x, clip.x), y1 = Math.max(b.y, clip.y);
+    const x2 = Math.min(b.x + b.w, clip.x + clip.w), y2 = Math.min(b.y + b.h, clip.y + clip.h);
+    const left = x1 > b.x + 0.5, top = y1 > b.y + 0.5, right = x2 < b.x + b.w - 0.5, bottom = y2 < b.y + b.h - 0.5;
+    if (!(left || top || right || bottom) || x2 <= x1 || y2 <= y1) return;
+    if (el.type === "ellipse") {
+      if ((el.fills || []).some((f) => f.gradient)) return;
+      el.type = "vectorpath";
+      el.vectorGeometry = { closed: true, points: fpCutEllipse(b, x1, y1, x2, y2) };
+    } else {
+      const u = typeof el.cornerRadius === "number" ? el.cornerRadius : 0;
+      const r = el.cornerRadii || { tl: u, tr: u, br: u, bl: u };
+      const cut = { tl: left || top ? 0 : r.tl, tr: right || top ? 0 : r.tr,
+        br: right || bottom ? 0 : r.br, bl: left || bottom ? 0 : r.bl };
+      const w = x2 - x1, h = y2 - y1;
+      // Gradient handles are fractions of the box, so they move with it.
+      el.fills = (el.fills || []).map((f) => {
+        if (!f.gradient) return f;
+        const g = Object.assign({}, f.gradient);
+        const mx = (v) => (v * b.w - (x1 - b.x)) / w, my = (v) => (v * b.h - (y1 - b.y)) / h;
+        g.startX = mx(g.startX); g.endX = mx(g.endX); g.startY = my(g.startY); g.endY = my(g.endY);
+        return Object.assign({}, f, { gradient: g });
+      });
+      el.bounds = { x: x1, y: y1, w, h };
+      const rounded = cut.tl || cut.tr || cut.br || cut.bl;
+      el.cornerRadius = rounded ? "mixed" : 0;
+      el.cornerRadii = rounded ? cut : undefined;
+    }
+    el.effects = (el.effects || []).filter((e) => e.type !== "DROP_SHADOW");
+  }
+
+  // A shape has one opacity in the file, so a see-through fill next to a stroke came out solid. Fill and
+  // stroke become two shapes. (A shadowed see-through shape is already an image: see fpNeedsRaster.)
+  function fpSplitSeeThrough(elements, i) {
+    const el = elements[i];
+    if (el.type !== "rect" && el.type !== "ellipse" && el.type !== "group") return 0;
+    if ((el.effects || []).some((e) => e.visible && (e.type === "DROP_SHADOW" || e.type === "INNER_SHADOW"))) return 0;
+    const solid = (el.fills || []).find((f) => f.type === "SOLID");
+    const stroke = (el.strokes || [])[0];
+    const see = (p) => !!p && typeof p.opacity === "number" && p.opacity < 1;
+    if (!(see(solid) || see(stroke))) return 0;
+    const isGroup = el.type === "group";
+    // A group's background ignores fill opacity even without a stroke; other shapes only with one.
+    if (isGroup ? !el.children : !stroke) return 0;
+    const base = Object.assign({}, el, { type: isGroup ? "rect" : el.type, children: undefined, clipContent: false,
+      effects: [], opacity: isGroup ? 1 : el.opacity, blendMode: isGroup ? "NORMAL" : el.blendMode });
+    const parts = [];
+    if ((el.fills || []).length) parts.push(Object.assign({}, base, { id: el.id + ":fill", strokes: [] }));
+    if (stroke) parts.push(Object.assign({}, base, { id: el.id + ":stroke", fills: [],
+      opacity: (base.opacity === undefined ? 1 : base.opacity) * (see(stroke) ? stroke.opacity : 1) }));
+    el.fills = [];
+    el.strokes = [];
+    if (isGroup) { el.children.unshift(...parts); return 0; }
+    elements.splice(i, 0, ...parts);
+    return parts.length;
+  }
+
+  function fpPrepareShadows(elements, clip, depth) {
+    depth = depth || 0;
+    for (let i = 0; i < (elements || []).length; i++) {
+      const el = elements[i];
+      // The page's own frame needs no cutting: the page edge does that.
+      let inner = clip;
+      if (el.clipContent && depth > 0 && !el.rotation) {
+        const b = el.bounds, c = clip || b;
+        const x = Math.max(b.x, c.x), y = Math.max(b.y, c.y);
+        inner = { x, y, w: Math.max(0, Math.min(b.x + b.w, c.x + c.w) - x), h: Math.max(0, Math.min(b.y + b.h, c.y + c.h) - y) };
+      }
+      if (el.children) fpPrepareShadows(el.children, inner, depth + 1);
+      if (clip) fpClipShape(el, clip);
+      const effects = el.effects || [];
+      effects.forEach((e) => {
+        if (e.type === "DROP_SHADOW" || e.type === "INNER_SHADOW") e.radius = (e.radius || 0) * FP_SHADOW_SIZE;
+      });
+      i += fpSplitSeeThrough(elements, i);
+      if (el.type !== "rect" && el.type !== "ellipse" && el.type !== "text") continue;
+      const drops = effects.filter((e) => e.visible && e.type === "DROP_SHADOW");
+      if (drops.length < 2 && !(el.type !== "text" && drops.some((e) => (e.spread || 0) < 0))) continue;
+      const copies = drops.map((drop, n) => {
+        const cut = Math.min(Math.max(0, -(drop.spread || 0)), Math.min(el.bounds.w, el.bounds.h) / 2 - 0.5);
+        const shrink = (r) => Math.max(0, (r || 0) - cut);
+        const radii = el.cornerRadii;
+        return Object.assign({}, el, {
+          id: el.id + ":shadow" + n,
+          name: el.name + " shadow " + (n + 1),
+          bounds: { x: el.bounds.x + cut, y: el.bounds.y + cut, w: el.bounds.w - 2 * cut, h: el.bounds.h - 2 * cut },
+          cornerRadius: typeof el.cornerRadius === "number" ? shrink(el.cornerRadius) : el.cornerRadius,
+          cornerRadii: radii && { tl: shrink(radii.tl), tr: shrink(radii.tr), br: shrink(radii.br), bl: shrink(radii.bl) },
+          strokes: [],
+          children: undefined,
+          clipContent: false,
+          effects: [Object.assign({}, drop, { spread: 0 })]
+        });
+      });
+      el.effects = effects.filter((e) => drops.indexOf(e) === -1);
+      elements.splice(i, 0, ...copies);
+      i += copies.length;
+    }
+  }
+
   async function fpGenerateIdml(doc) {
     try {
       // Real per-font metrics make line spacing match Figma. Best effort: a missing font or no
@@ -4321,6 +4479,7 @@ ${r}
           new Promise((r) => setTimeout(r, 30000))
         ]);
       } catch (eFonts) {}
+      (doc.pages || []).concat(doc.masterPages || []).forEach((page) => fpPrepareShadows(page.elements));
       const res = await FPWriter.generateIDML(doc, fpRequestFallback, (step, pct) => {
         fpSetProgress(step, 55 + (pct || 0) * 0.45);
       }, "affinity", (family, style) => fpFontResolver.getCachedFont(family, style));
