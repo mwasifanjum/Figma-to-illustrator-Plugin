@@ -604,9 +604,13 @@ to 144 ppi with 300 pt padding (smaller padding clips large blurs to a rectangle
 - Spread, or 2+ drop shadows: one recoloured copy per shadow behind the layer (opacity, blend, offset, live *Offset Path* + *Gaussian Blur*).
 - Inner shadow: a clipping group "Inner Shadow" = (large rectangle with the shape cut out, offset/spread/blur) clipped by the shape.
 - Layer blur: live *Gaussian Blur* on the group.
+- Inner shadow on a filled frame / component / instance: Figma paints it on the background, under the children. On the export clone
+  (`moveInnerShadowToBackground`, code.js) auto layout is turned off, a "background" rectangle takes the fill and corner radii and is wrapped in its own
+  `FXE_` group with the inner shadows; drop shadow / blur go on the frame's group. Needs exactly one opaque fill and no stroke. Spread is dropped on
+  frames that do not clip content (Figma draws none there). Renders pixel-identical in Figma before and after the transform.
 
-**Still rasterized:** noise, texture, glass, shader, background blur, progressive blur; image-filled layers; inner shadow on groups, frames, text or
-stroked shapes; spread/multiple shadows over bitmaps; see-through layers whose shadow Figma hides behind the shape.
+**Still rasterized:** noise, texture, glass, shader, background blur, progressive blur; image-filled layers; inner shadow on groups, unfilled or
+see-through frames, text or stroked layers; spread/multiple shadows over bitmaps; see-through layers whose shadow Figma hides behind the shape.
 
 **Harder cases (FX 29-52):** instances, auto layout, hidden effects, lines, stars, stacked inner shadows, drop + blur, text glows, screen glow
 matched on first export. Blend mode / opacity must sit on the wrapper group, and a parent clip must be re-injected (`FXC_n`). Also rasterized:

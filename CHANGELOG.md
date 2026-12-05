@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed - Illustrator: frames with an inner shadow stay editable (2026-12-06)
+- With "Editable effects" on, a frame, component or instance with an inner shadow was exported as one image, labels included.
+- It now stays editable when it has a single opaque solid or gradient fill and no stroke: the export copy moves the fill to a background rectangle that carries the inner shadow; drop shadow and blur stay on the whole frame. The original layers are not touched.
+- Confirmed by a real plugin export of the showcase with the effects on its three frames: after the script, only the photo is an image, labels are text, and the render matches Figma.
+
+### Fixed - Illustrator: centred and right-aligned labels shifted sideways (2026-12-06)
+- The SVG names Arial and gives the line's left start as measured with the real font, so Illustrator anchored centred / right-aligned point text on Arial's width ("Add to bag" landed 2.9 pt left).
+- The script now anchors such text on Figma's box (centre or right edge), when it is unrotated and the frame holds the whole layer text. Jumps over 35% of the line width are ignored.
+- Confirmed by a real export: all four centred labels land on Figma's centres, and the two right-aligned ones ("In stock" was 3 pt left) on their right edge.
+
 ## [4.0.0] — 2026-12-06
 
 Affinity live effects.

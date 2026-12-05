@@ -381,17 +381,59 @@ function liveFxSpec(node) {
   }
   if (hasImageFill(node)) return null;
   if (inner) {
-    // The editable inner shadow needs one plain outline to clip against.
-    if (["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "BOOLEAN_OPERATION"].indexOf(node.type) === -1) return null;
     if ("strokes" in node && node.strokes.some(function(k) { return k.visible !== false; })) return null;
-    // Holes or several parts arrive as a compound path, which Illustrator scripting cannot use as a clip (test FX 40).
-    var subpaths = 0;
-    try { node.fillGeometry.forEach(function(g) { subpaths += (g.data.match(/M/g) || []).length; }); } catch (eSp) { return null; }
-    if (subpaths > 1) return null;
+    if (isFrameLike(node)) {
+      // Figma paints a filled frame's inner shadow on its background, under the children. The export gives the
+      // clone a background rectangle to carry it (moveInnerShadowToBackground). Without an opaque fill the
+      // shadow follows the children instead, so that stays an image.
+      if (!hasOpaqueFill(node)) return null;
+      // Figma draws no spread on a frame that does not clip its content.
+      if (!node.clipsContent) list.forEach(function(it) { if (it.t === "inner") it.s = 0; });
+    } else {
+      // The editable inner shadow needs one plain outline to clip against.
+      if (["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "BOOLEAN_OPERATION"].indexOf(node.type) === -1) return null;
+      // Holes or several parts arrive as a compound path, which Illustrator scripting cannot use as a clip (test FX 40).
+      var subpaths = 0;
+      try { node.fillGeometry.forEach(function(g) { subpaths += (g.data.match(/M/g) || []).length; }); } catch (eSp) { return null; }
+      if (subpaths > 1) return null;
+    }
   }
   if ((drops > 1 || spread) && subtreeHasImage(node)) return null;   // a recoloured shadow copy cannot recolour a bitmap
   if (knockout && (isTranslucent(node, true) || isHollowShape(node) || hasSeeThroughShadows(node))) return null;
   return list;
+}
+
+function isFrameLike(node) {
+  return node.type === "FRAME" || node.type === "COMPONENT" || node.type === "INSTANCE";
+}
+
+function hasOpaqueFill(node) {
+  // One fill only: two arrive as two shapes, and the inner shadow is built on a single shape.
+  if (!Array.isArray(node.fills)) return false;
+  var on = node.fills.filter(function(p) { return p.visible !== false; });
+  if (on.length !== 1) return false;
+  var p = on[0];
+  if ((p.opacity !== undefined && p.opacity < 0.999) || (p.blendMode && p.blendMode !== "NORMAL")) return false;
+  return p.type === "SOLID" || (!!p.gradientStops && p.gradientStops.every(function(g) { return g.color.a >= 0.999; }));
+}
+
+// Moves a frame's fill onto a new rectangle at the bottom of the frame (on the disposable clone only), so an
+// inner shadow can be built on that shape and the frame's children stay editable.
+function moveInnerShadowToBackground(frame) {
+  // Without auto layout the added rectangle cannot push the other children around; positions are kept.
+  if ("layoutMode" in frame && frame.layoutMode !== "NONE") frame.layoutMode = "NONE";
+  var bg = figma.createRectangle();
+  frame.insertChild(0, bg);
+  bg.name = "background";
+  bg.resize(frame.width, frame.height);
+  bg.x = 0;
+  bg.y = 0;
+  ["topLeftRadius", "topRightRadius", "bottomRightRadius", "bottomLeftRadius", "cornerSmoothing"].forEach(function(k) {
+    if (k in frame) bg[k] = frame[k];
+  });
+  bg.fills = frame.fills;
+  frame.fills = [];
+  return bg;
 }
 
 // A shape with no visible fill: Figma still hides the shadow inside its outline (test FX 50), Illustrator cannot.
@@ -2790,6 +2832,18 @@ async function processNode(node, frameIndex, config) {
     try {
       var fxNode = liveFxNodes[lf].clone;
       if (!fxNode.parent || fxNode.parent.type === "BOOLEAN_OPERATION") continue;
+      var fxList = liveFxNodes[lf].list;
+      var isInner = function(it) { return it.t === "inner"; };
+      if ((fxNode.type === "FRAME" || fxNode.type === "COMPONENT") && fxList.some(isInner)) {
+        var bgKey = "FXE_" + (LIVE_FX_SEQ++);
+        var bgGroup = figma.group([moveInnerShadowToBackground(fxNode)], fxNode, 0);
+        bgGroup.name = bgKey;
+        liveFx.push({ k: bgKey, list: fxList.filter(isInner) });
+        // Drop shadow and blur still belong to the whole frame; they are applied after the background's.
+        fxList = fxList.filter(function(it) { return !isInner(it); });
+        fxNode.effects = [];
+        if (!fxList.length) continue;
+      }
       var fxKey = "FXE_" + (LIVE_FX_SEQ++);
       var fxClip = null;
       for (var up = fxNode.parent; up && up !== exportNode; up = up.parent) {
@@ -2818,7 +2872,7 @@ async function processNode(node, frameIndex, config) {
             m: [ct[0][0], ct[1][0], ct[0][1], ct[1][1], ct[0][2] - org.x, ct[1][2] - org.y] });
         } catch (eCl) {}
       }
-      liveFx.push({ k: fxKey, list: liveFxNodes[lf].list });
+      liveFx.push({ k: fxKey, list: fxList });
     } catch (eFx) {
       rasterFallbackDebug.push("live effects: could not prepare a layer: " + (eFx && eFx.message));
     }

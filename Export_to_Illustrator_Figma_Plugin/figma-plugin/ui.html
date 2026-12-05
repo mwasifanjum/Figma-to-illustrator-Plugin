@@ -7090,6 +7090,12 @@ function applyFontFromMeta(textFrame, meta) {
     }
 }
 
+// True when the frame's text is the layer's complete text (ignoring spaces, line breaks and letter case).
+function holdsWholeText(textFrame, meta) {
+    var strip = function (s) { return String(s).replace(/\s/g, "").toUpperCase(); };
+    try { return !!meta.chars && strip(textFrame.contents) === strip(meta.chars); } catch (e) { return false; }
+}
+
 function applyParagraphJustification(textFrame, meta) {
     if (!isValid(textFrame) || !meta) return;
     logMsg("    applyParagraphJustification: meta.k=" + meta.k + " a=" + meta.a + " s=" + meta.s + " lh=" + meta.lh + " ls=" + meta.ls + " pt=" + meta.pt + " ff=" + meta.ff + " fs=" + meta.fs);
@@ -7142,7 +7148,17 @@ function applyParagraphJustification(textFrame, meta) {
         // captured against; activating the correct artboard afterward then re-interpreted that same
         // number under a different artboard when restoring, teleporting the item vertically. This
         // is why only auto-width RIGHT text (e.g. page numbers) drifted, and only far off-screen.
-        if (useMetaX || useMetaXCenter) activateArtboardForObject(textFrame);
+        // Third correction (2026-12): the SVG names a placeholder font (Arial) and gives only the line's LEFT start,
+        // measured with the real font. Illustrator therefore centres / right-aligns around the placeholder's width,
+        // and the font applied afterwards grows around that wrong anchor ("Add to bag" sat 2.9 pt left). Anchor on
+        // Figma's box instead -- only when this frame holds the whole layer text, so split fragments never stack.
+        var boxAnchor = 0;   // 0.5 = box centre, 1 = box right edge
+        if (!useMetaX && !useMetaXCenter && !meta.rot && (meta.a === "CENTER" || meta.a === "RIGHT") &&
+            typeof meta.x === "number" && typeof meta.w === "number" && holdsWholeText(textFrame, meta)) {
+            boxAnchor = (meta.a === "CENTER") ? 0.5 : 1;
+        }
+
+        if (useMetaX || useMetaXCenter || boxAnchor) activateArtboardForObject(textFrame);
 
         var visualLeft = textFrame.left;
         var visualTop = textFrame.top;
@@ -7156,6 +7172,12 @@ function applyParagraphJustification(textFrame, meta) {
             // (apparently sometimes wrong, for this combination) left edge.
             var trueCenterX = (meta.x + meta.w / 2) * GLOBAL_FIGMA_SCALE;
             visualLeft = trueCenterX - (safeNumber(textFrame.width) / 2);
+        } else if (boxAnchor) {
+            var boxWidth = safeNumber(textFrame.width);
+            var boxLeft = (meta.x + meta.w * boxAnchor) * GLOBAL_FIGMA_SCALE - boxWidth * boxAnchor;
+            // A font swap explains only a fraction of the line's width; a bigger jump means the box and the
+            // frame are not in the same coordinates, so keep the imported position.
+            if (Math.abs(boxLeft - visualLeft) <= boxWidth * 0.35) visualLeft = boxLeft;
         }
 
         try { textFrame.textRange.paragraphAttributes.justification = just; } catch (e) { }

@@ -1,5 +1,16 @@
 # Project Handoff & Technical Status
 
+## Session Handoff — 2026-12-06 (after v4.0): Illustrator inner shadow on frames
+
+Change in `figma-plugin/code.js` (see CHANGELOG `[Unreleased]`, pipeline_fidelity_reference.md Part 13). Checked: effect decision against mock layers,
+the frame transform in Figma (pixel-identical, auto layout included), and a real plugin export plus the JSX in Illustrator (matches Figma). Test frame:
+"FX showcase (effects on frames)" `1333:4506` in the TEST file.
+
+Also: the "Add to bag" offset fix (`applyParagraphJustification` + `holdsWholeText` in ui.html), confirmed by a real export and script run.
+When testing a new export, pick the script from that export's own folder: the script dialog reopens the last folder used.
+
+---
+
 ## Session Handoff — 2026-12-06 (v4.0, Affinity live effects)
 
 Committed and pushed (`3a219ba`). Details: CHANGELOG `[Unreleased]` and pipeline_fidelity_reference.md Part 14. 52-frame plugin export checked in Affinity, including the text-copy and
