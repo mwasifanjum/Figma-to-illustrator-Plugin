@@ -9,6 +9,155 @@ figma.showUI(__html__, { width: 450, height: 650, title: "Figma to Illustrator /
 
 /* FP-ENGINE:END */
 
+// "Editable effects" switched off (Affinity): a shadowed shape or card stays editable and its shadow becomes a
+// picture rendered by Figma -- a drop shadow behind it, an inner shadow over its background. Nothing is
+// flattened together with its children. Text and group shadows stay live.
+globalThis.fpCanSplitShadow = function (node) {
+  if (["RECTANGLE", "ELLIPSE", "FRAME", "COMPONENT", "INSTANCE"].indexOf(node.type) === -1) return false;
+  if (!(node.opacity >= 1) || (node.blendMode !== "NORMAL" && node.blendMode !== "PASS_THROUGH")) return false;
+  var t = node.absoluteTransform;
+  if (!(Math.abs(t[0][1]) < 0.0001 && Math.abs(t[1][0]) < 0.0001 && t[0][0] > 0 && t[1][1] > 0)) return false;
+  if (node.type === "RECTANGLE" && typeof node.strokeWeight === "symbol") return false;
+  // The shadow picture sits behind the shape, so the shape has to hide it.
+  return Array.isArray(node.fills) && node.fills.some(function (f) {
+    if (f.visible === false || (f.opacity !== undefined && f.opacity < 1)) return false;
+    if (f.blendMode && f.blendMode !== "NORMAL") return false;
+    if (f.type === "SOLID" || f.type === "IMAGE") return true;
+    return !!f.gradientStops && f.gradientStops.every(function (s) { return s.color.a >= 1; });
+  });
+};
+
+// The walker reads gradient direction from a property the plugin API does not have, so every gradient came
+// out left to right. It is worked out here from gradientTransform (layer fractions -> gradient space).
+function fpGradientHandles(paint, w, h) {
+  var m = paint.gradientTransform, a = m[0][0], b = m[0][1], c = m[0][2], d = m[1][0], e = m[1][1], f = m[1][2];
+  if (paint.type === "GRADIENT_LINEAR") {
+    // Colour changes along (a/w, b/h) in points, which on a non-square layer is not the handle line.
+    var gx = a / w, gy = b / h, len2 = gx * gx + gy * gy;
+    if (!len2) return null;
+    var mid = a / 2 + b / 2 + c;
+    var sx = w / 2 - gx * mid / len2, sy = h / 2 - gy * mid / len2;
+    return { startX: sx / w, startY: sy / h, endX: (sx + gx / len2) / w, endY: (sy + gy / len2) / h };
+  }
+  var det = a * e - b * d;
+  if (!det) return null;
+  var at = function (x, y) { return [(e * (x - c) - b * (y - f)) / det, (a * (y - f) - d * (x - c)) / det]; };
+  var centre = at(0.5, 0.5), edge = at(1, 0.5), side = at(0.5, 1);
+  return { startX: centre[0], startY: centre[1], endX: edge[0], endY: edge[1], widthX: side[0], widthY: side[1] };
+}
+
+async function fpFixGradients(elements) {
+  for (var i = 0; i < (elements || []).length; i++) {
+    var el = elements[i];
+    if (el.children) await fpFixGradients(el.children);
+    if (el.type !== "rect" && el.type !== "ellipse" && el.type !== "group") continue;
+    var fills = (el.fills || []).filter(function (f) { return f.gradient; });
+    if (!fills.length) continue;
+    var node = await figma.getNodeByIdAsync(el.id);
+    if (!node || !Array.isArray(node.fills)) continue;
+    // The walker drops fills hidden under an opaque solid, so the ones it kept are the top ones.
+    var paints = node.fills.filter(function (p) { return p.visible !== false && p.type.indexOf("GRADIENT") === 0; }).slice(-fills.length);
+    for (var k = 0; k < fills.length; k++) {
+      var paint = paints[k];
+      if (!paint || paint.type !== fills[k].type || (paint.type !== "GRADIENT_LINEAR" && paint.type !== "GRADIENT_RADIAL")) continue;
+      var handles = fpGradientHandles(paint, el.bounds.w, el.bounds.h);
+      if (handles) Object.assign(fills[k].gradient, handles);
+    }
+  }
+}
+
+// Figma draws no shadow spread on a frame, component or instance with "Clip content" off.
+function fpSpreadIgnored(node) {
+  return ["FRAME", "COMPONENT", "INSTANCE"].indexOf(node.type) !== -1 && !node.clipsContent;
+}
+
+async function fpDropIgnoredSpread(elements) {
+  for (var i = 0; i < (elements || []).length; i++) {
+    var el = elements[i];
+    if (el.children) await fpDropIgnoredSpread(el.children);
+    if (!(el.effects || []).some(function (e) { return e.spread; })) continue;
+    var node = await figma.getNodeByIdAsync(el.id);
+    if (node && fpSpreadIgnored(node)) el.effects.forEach(function (e) { if (e.spread) e.spread = 0; });
+  }
+}
+
+// The node's box with only the given shadows, as a PNG, plus where it reaches beyond the box.
+async function fpRenderShadow(node, effects) {
+  var temp;
+  if (node.type === "RECTANGLE" || node.type === "ELLIPSE") {
+    temp = node.clone();
+    figma.currentPage.appendChild(temp);
+  } else {
+    temp = figma.createRectangle();
+  }
+  try {
+    if (node.type !== "RECTANGLE" && node.type !== "ELLIPSE") {
+      temp.resize(node.width, node.height);
+      temp.fills = node.fills;
+      if (typeof node.strokeWeight === "number") {
+        temp.strokes = node.strokes;
+        temp.strokeWeight = node.strokeWeight;
+        temp.strokeAlign = node.strokeAlign;
+      }
+      ["topLeftRadius", "topRightRadius", "bottomRightRadius", "bottomLeftRadius", "cornerSmoothing"].forEach(function (k) {
+        if (typeof node[k] === "number") temp[k] = node[k];
+      });
+    }
+    temp.visible = true;
+    temp.effects = fpSpreadIgnored(node) ? effects.map(function (e) { return Object.assign({}, e, { spread: 0 }); }) : effects;
+    var bytes = await temp.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 2 } });
+    var box = temp.absoluteBoundingBox, drawn = temp.absoluteRenderBounds;
+    return { bytes: bytes, dx: drawn.x - box.x, dy: drawn.y - box.y, w: drawn.width, h: drawn.height };
+  } finally {
+    temp.remove();
+  }
+}
+
+async function fpShadowsToImages(elements, depth) {
+  for (var i = 0; i < (elements || []).length; i++) {
+    var el = elements[i];
+    if (el.children) await fpShadowsToImages(el.children, (depth || 0) + 1);
+    if (el.type !== "rect" && el.type !== "ellipse") continue;
+    if (!(el.effects || []).some(function (e) { return e.visible && (e.type === "DROP_SHADOW" || e.type === "INNER_SHADOW"); })) continue;
+    var node = await figma.getNodeByIdAsync(el.id);
+    if (!node || !fpCanSplitShadow(node)) continue;
+    var pictures = {};
+    var kinds = ["DROP_SHADOW", "INNER_SHADOW"];
+    try {
+      for (var k = 0; k < kinds.length; k++) {
+        var effects = node.effects.filter(function (e) { return e.visible && e.type === kinds[k]; });
+        if (!effects.length) continue;
+        var r = await fpRenderShadow(node, effects);
+        pictures[kinds[k]] = {
+          type: "image", id: el.id + ":" + kinds[k], name: el.name + (k ? " inner shadow" : " shadow"),
+          bounds: { x: el.bounds.x + r.dx, y: el.bounds.y + r.dy, w: r.w, h: r.h },
+          rotation: 0, opacity: el.opacity, blendMode: "NORMAL", fills: [], strokes: [], effects: [], clipContent: false,
+          image: { buffer: r.bytes, format: "png", dpi: 144 }
+        };
+      }
+    } catch (e) {
+      console.warn("[Shadows] kept live, could not render " + el.name, e);
+      continue;
+    }
+    el.effects = el.effects.filter(function (e) { return kinds.indexOf(e.type) === -1; });
+    var drop = pictures.DROP_SHADOW, inner = pictures.INNER_SHADOW;
+    if (!drop && !inner) continue;
+    if (inner && el.children && el.children.length) { el.children.unshift(inner); inner = null; }
+    var members = [drop, el, inner].filter(Boolean);
+    // Grouped, so the shape (with everything in it) and its shadow pictures move together. The page's own
+    // frame is left ungrouped: that would put the whole page in one group.
+    if (!depth) {
+      Array.prototype.splice.apply(elements, [i, 1].concat(members));
+      i += members.length - 1;
+    } else {
+      elements[i] = {
+        type: "group", id: el.id + ":withShadow", name: el.name, bounds: el.bounds, rotation: 0, opacity: 1,
+        blendMode: "NORMAL", fills: [], strokes: [], effects: [], clipContent: false, children: members
+      };
+    }
+  }
+}
+
 // Affinity shadows (measured by importing test files): a shadow stays a live effect only where Affinity can
 // draw it like Figma; everything else is rendered by Figma. The engine calls this through a small hook
 // (see engine/build-engine.js). fpPrepareShadows in ui.html handles the cases that stay live.
@@ -16,14 +165,19 @@ globalThis.fpNeedsRaster = function (node) {
   if (node.type === "TEXT" || !("effects" in node)) return false;
   var shadows = node.effects.filter(function (e) { return e.visible && (e.type === "DROP_SHADOW" || e.type === "INNER_SHADOW"); });
   if (!shadows.length) return false;
+  if (globalThis.FP_SHADOWS_AS_IMAGES) {
+    if (fpCanSplitShadow(node)) return false;   // fpShadowsToImages handles it after the walk
+    if (node.type === "RECTANGLE" || node.type === "ELLIPSE") return true;
+  }
   // The writer puts no effect on vector shapes, so their shadows would be lost.
   if (["RECTANGLE", "ELLIPSE", "FRAME", "GROUP", "COMPONENT", "INSTANCE"].indexOf(node.type) === -1) return true;
   var drops = shadows.filter(function (e) { return e.type === "DROP_SHADOW"; });
+  var spreadOf = function (e) { return fpSpreadIgnored(node) ? 0 : e.spread || 0; };
   // Affinity keeps only the last shadow of a kind, and cannot match a positive spread.
   if (shadows.length - drops.length > 1) return true;
-  if (shadows.some(function (e) { return (e.spread || 0) > 0; })) return true;
+  if (shadows.some(function (e) { return spreadOf(e) > 0; })) return true;
   // Several drop shadows, or a negative spread, are rebuilt as copies placed behind the shape.
-  var needsCopies = drops.length > 1 || drops.some(function (e) { return (e.spread || 0) < 0; });
+  var needsCopies = drops.length > 1 || drops.some(function (e) { return spreadOf(e) < 0; });
   if (node.type === "GROUP") return needsCopies;
   // With nothing filled (an outline only), Figma hides the shadow inside the shape; Affinity does not.
   if ((node.type === "RECTANGLE" || node.type === "ELLIPSE") && Array.isArray(node.fills) &&
@@ -37,10 +191,14 @@ globalThis.fpNeedsRaster = function (node) {
   // The writer drops a fill's own opacity once the shape has an effect, so a see-through fill would turn solid.
   var solid = Array.isArray(node.fills) && node.fills.filter(function (f) { return f.visible !== false && f.type === "SOLID"; })[0];
   if (solid && solid.opacity < 1) return true;
+  // An opaque linear gradient on its own counts too: Affinity draws it, and its shadow, like Figma. Radial
+  // gradients do not (they come out circular), so a radial card stays a picture.
+  var shown = Array.isArray(node.fills) ? node.fills.filter(function (f) { return f.visible !== false; }) : [];
   var opaque = node.opacity >= 1 && (node.blendMode === "NORMAL" || node.blendMode === "PASS_THROUGH") &&
-    Array.isArray(node.fills) && node.fills.some(function (f) {
-      return f.visible !== false && f.type === "SOLID" && (f.opacity === undefined || f.opacity >= 1) &&
-        (!f.blendMode || f.blendMode === "NORMAL");
+    shown.some(function (f) {
+      if ((f.opacity !== undefined && f.opacity < 1) || (f.blendMode && f.blendMode !== "NORMAL")) return false;
+      return f.type === "SOLID" || (shown.length === 1 && f.type === "GRADIENT_LINEAR" &&
+        f.gradientStops.every(function (s) { return s.color.a >= 1; }));
     });
   var isFrameLike = node.type === "FRAME" || node.type === "COMPONENT" || node.type === "INSTANCE";
   // A frame without a solid background casts its children's shape in Figma, not its own box.
@@ -3198,9 +3356,16 @@ figma.ui.onmessage = async function(msg) {
         textToOutlines: false, compression: "standard", pageRange: "all",
         autoFixMinStroke: false, autoFixPureK: false, autoFixWhiteOverprint: false
       };
+      globalThis.FP_SHADOWS_AS_IMAGES = msg.liveEffects === false;
       var fpDoc = await FPEngine.buildIDMFromFrames(fpNodes, fpSetup, fpSettings, function(step, percent) {
         figma.ui.postMessage({ type: "fp-progress", step: step, percent: percent });
       }, null, undefined);
+      var fpAll = (fpDoc.pages || []).concat(fpDoc.masterPages || []);
+      for (var pi = 0; pi < fpAll.length; pi++) {
+        await fpFixGradients(fpAll[pi].elements);
+        await fpDropIgnoredSpread(fpAll[pi].elements);
+        if (globalThis.FP_SHADOWS_AS_IMAGES) await fpShadowsToImages(fpAll[pi].elements);
+      }
       figma.ui.postMessage({ type: "fp-extracted", doc: fpDoc, frameCount: fpNodes.length });
     } catch (eFp) {
       figma.ui.postMessage({ type: "fp-error", message: "Affinity export failed: " + (eFp && eFp.message ? eFp.message : String(eFp)) });

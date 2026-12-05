@@ -8,6 +8,10 @@ Illustrator one. `manifest.json`'s `id` is unchanged across the rename.
 path, Affinity Publisher directly) while maintaining editable text and organizing frames into a
 manageable layout.
 
+## v4.0 (2026-12-06)
+Affinity gained live shadows closer to Figma and its own **Editable effects** switch (off: shadows become pictures grouped with their
+shape). Gradient direction fixed. Read pipeline_fidelity_reference.md Part 14 before touching the Affinity effect code.
+
 ## v3.6 (2026-12-05)
 Illustrator gained the optional **Editable effects** toggle (drop/inner shadow, layer blur), fixes for outlined strokes, shadowed image
 fallbacks, alpha masks and CMYK exports, and a large speed-up. Read pipeline_fidelity_reference.md Part 13 before touching effects, the

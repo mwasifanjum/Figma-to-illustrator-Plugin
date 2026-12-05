@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] — 2026-12-06
+
+Affinity live effects.
+
+### Fixed - Affinity gradient direction; gradient cards keep live shadows (2026-12-06)
+
+- Every vertical or diagonal gradient exported left to right (the walker reads `gradientHandlePositions`, which the plugin API does not have). Direction now comes from `gradientTransform`; radial gradients are centred correctly but stay circular.
+- A frame whose only fill is an opaque linear gradient keeps a live shadow instead of becoming a picture. Radial cards stay pictures.
+- Checked with the plugin's functions on test shapes, compared in Affinity against Figma. Plugin exports confirmed the gradient cards and the vertical, diagonal, angled and square radial directions.
+
+### Fixed - Shadow spread on frames with "Clip content" off (2026-12-05)
+
+- Figma draws no spread there; the Affinity export applied it, so a negative spread weakened the shadow. Both switch positions.
+
+### Added - "Editable effects" switch for Affinity (2026-12-05)
+
+- On by default (live shadows, as below). Off: shadows on rectangles, ellipses and cards with an opaque fill become pictures rendered by Figma (drop behind, inner over the background); shapes, cards, children and text stay editable. Text and group shadows stay live. Each shape or card is grouped with its shadow pictures (not the page frame itself).
+- Checked: the shadow functions on copies of three test screens in Figma (text layers unchanged, near-identical look) and placement in Affinity from a mocked run. A plugin export of those screens with the switch off, opened in Affinity, matched Figma, and again after grouping (nested groups included).
+
 ### Fixed - Affinity shadows closer to Figma (2026-12-05)
 
 - Live Drop/Inner shadows are sized at 1.2 x Figma's blur radius, which is how Affinity matches Figma.

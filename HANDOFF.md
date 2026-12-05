@@ -1,10 +1,13 @@
 # Project Handoff & Technical Status
 
-## Session Handoff — 2026-12-05 (Affinity live shadows, after v3.6)
+## Session Handoff — 2026-12-06 (v4.0, Affinity live effects)
 
 Committed and pushed (`3a219ba`). Details: CHANGELOG `[Unreleased]` and pipeline_fidelity_reference.md Part 14. 52-frame plugin export checked in Affinity, including the text-copy and
 outline-only fixes (FX 44, FX 50). Open: clipped shadow (FX 46). Real-design check (Figma section "Real design cases (shadows)"): a see-through fill with a stroke exports opaque (writer applies fill opacity only without a stroke), and shapes that straddle a clipping frame edge are not clipped. Both fixed in fpPrepareShadows (ui.html). A plugin re-export of the section confirmed both, but showed a cut circle collapsing into a narrow tab (the writer cuts paths by their corner points only); ellipse curves are now cut in fpCutEllipse. A further plugin re-export of the three screens confirmed that fix. From the code, other curved vector paths crossing a clipping frame should lose their curves the same way (vendored writer; not tested). CMYK export of the 52 frames checked (shadows live and placed correctly); black shadows read darker and bluer, image layers stay RGB, and Affinity opens the file as SWOP although values are converted with FOGRA51. The hook was
 patched into the bundled walker in code.js by hand; running `engine/build-engine.js` would also pull in newer FramePress source.
+
+**Added after that commit (in v4.0):** Affinity "Editable effects" switch (default on). A plugin export with the switch off matched on the three test screens except
+the poster button glow (spread applied on a non-clipping frame; fixed, and confirmed by a re-export). Gradient direction fixed (fpFixGradients) and linear gradient cards now keep live shadows; confirmed by a plugin export (wallet and poster), and the direction fix by an export of Figma frame "GR gradient direction" (1320:4506). FramePress has the same gradient-direction bug (not changed there). Shape + shadow-picture grouping added after those exports: verified by a switch-off plugin export of "GR gradient direction" (5 groups, render identical to ungrouped). The three test screens were then re-exported with the switch off: nested groups import correctly, picture counts unchanged (12 / 29 / 5), all match Figma.
 
 ---
 

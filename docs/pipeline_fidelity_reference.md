@@ -584,6 +584,10 @@ Measured by importing IDML into Affinity 3.3.3 and comparing with Figma renders.
 Outline-only shapes with a shadow are images. Known gaps: a shadow clipped by a nested frame is not clipped (FX 46); a rasterised
 shadow loses its own blend mode (FX 49).
 
+**Switch off (`liveEffects: false`):** `fpCanSplitShadow` keeps the walker from imaging the layer; `fpShadowsToImages` (code.js, after the walk)
+renders a temporary shape carrying only the shadows and adds it as an image element. Drop shadows go behind the layer, inner shadows over its
+background (below its children). Layers that cannot hide a picture behind them follow the normal rules. Layer and pictures are written as one group (except the page frame).
+
 ---
 
 ## Part 13 - Editable effects (Illustrator)

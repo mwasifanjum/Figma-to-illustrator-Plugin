@@ -426,7 +426,7 @@
       </defs>
     </svg>
     <b>Figma to Illustrator / Affinity</b>
-    <span class="ver" data-tip="Plugin version" data-tip-pos="bottom">v3.6</span>
+    <span class="ver" data-tip="Plugin version" data-tip-pos="bottom">v4.0</span>
   </div>
   <div class="spacer"></div>
   <span class="tag" id="targetTag" data-tip="Export format for the selected target" data-tip-pos="bottom-end"><span class="tag-dot"></span><span id="targetTagText">SVG + JSX</span></span>
@@ -558,6 +558,10 @@
     <label class="row" id="liveEffectsLabel">
       <span class="row-text"><span class="row-title">Editable effects</span><span class="help">Illustrator: rebuild drop shadow, inner shadow and layer blur as editable effects. Others still become images.</span></span>
       <input type="checkbox" class="switch" id="liveEffects">
+    </label>
+    <label class="row" id="affinityEffectsLabel" style="display:none">
+      <span class="row-text"><span class="row-title">Editable effects</span><span class="help">Affinity: drop and inner shadows stay editable where Affinity can match them. Off: shadows on shapes and cards become pictures; the layers stay editable.</span></span>
+      <input type="checkbox" class="switch" id="affinityEffects" checked>
     </label>
     <label class="row">
       <span class="row-text"><span class="row-title">Strip hidden layers</span><span class="help">Leave invisible layers out of the export</span></span>
@@ -1342,6 +1346,7 @@ ${r}
     document.getElementById("outlineStrokesLabel").style.display = fpMode ? "none" : "";
     document.getElementById("outlineTextLabel").style.display = fpMode ? "none" : "";
     document.getElementById("liveEffectsLabel").style.display = (target === "affinity") ? "none" : "";
+    document.getElementById("affinityEffectsLabel").style.display = fpMode ? "" : "none";
     // Outline Strokes was hidden for Affinity (2026-08-28) for the same root reason as Outline
     // Text: outlineStroke() produces a FILLED COMPOUND band (outer contour + inner contour), and
     // the then-current IDML emission rendered those as blobs -- real artwork degraded and paths
@@ -4305,7 +4310,8 @@ ${r}
       imageDpi: parseInt(document.getElementById("imageDpi").value, 10) || 300,
       scaleMode: document.getElementById("scaleMode").value,
       widthVal: parseFloat(document.getElementById("widthInput").value) || 11,
-      widthUnit: document.getElementById("widthUnit").value
+      widthUnit: document.getElementById("widthUnit").value,
+      liveEffects: document.getElementById("affinityEffects").checked
     } }, "*");
   }
 
