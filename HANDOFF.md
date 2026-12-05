@@ -2,7 +2,7 @@
 
 ## Session Handoff — 2026-12-05 (Affinity live shadows, after v3.6)
 
-Uncommitted. Details: CHANGELOG `[Unreleased]` and pipeline_fidelity_reference.md Part 14. 52-frame plugin export checked in Affinity, including the text-copy and
+Committed and pushed (`3a219ba`). Details: CHANGELOG `[Unreleased]` and pipeline_fidelity_reference.md Part 14. 52-frame plugin export checked in Affinity, including the text-copy and
 outline-only fixes (FX 44, FX 50). Open: clipped shadow (FX 46). Real-design check (Figma section "Real design cases (shadows)"): a see-through fill with a stroke exports opaque (writer applies fill opacity only without a stroke), and shapes that straddle a clipping frame edge are not clipped. Both fixed in fpPrepareShadows (ui.html). A plugin re-export of the section confirmed both, but showed a cut circle collapsing into a narrow tab (the writer cuts paths by their corner points only); ellipse curves are now cut in fpCutEllipse. A further plugin re-export of the three screens confirmed that fix. From the code, other curved vector paths crossing a clipping frame should lose their curves the same way (vendored writer; not tested). CMYK export of the 52 frames checked (shadows live and placed correctly); black shadows read darker and bluer, image layers stay RGB, and Affinity opens the file as SWOP although values are converted with FOGRA51. The hook was
 patched into the bundled walker in code.js by hand; running `engine/build-engine.js` would also pull in newer FramePress source.
 
