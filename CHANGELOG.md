@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed - Illustrator: export hung forever on a frame with a large layer blur (2026-12-07)
+- A group with Layer blur 308 and noise (2535 x 802 pt) stalled the export at "Segment text & vectors (1/1) 100%" with no error. Its render area is much larger than the shape, and baking it to a PNG at 300 DPI asked Figma for roughly 200 megapixels, which never returns.
+- PNG bakes now go through `capRasterScale`: at most 8192 px on a side and 40 megapixels, and 12 megapixels for a node with a large blur. Placement uses point sizes, so only the resolution drops (a soft blur shows no difference). Normal full-slide images at 300 DPI (about 36 MP) are unchanged.
+- Found while testing the Figma Bridge; not yet re-confirmed on the real frame.
+
 ### Fixed - Illustrator: frames with an inner shadow stay editable (2026-12-06)
 - With "Editable effects" on, a frame, component or instance with an inner shadow was exported as one image, labels included.
 - It now stays editable when it has a single opaque solid or gradient fill and no stroke: the export copy moves the fill to a background rectangle that carries the inner shadow; drop shadow and blur stay on the whole frame. The original layers are not touched.

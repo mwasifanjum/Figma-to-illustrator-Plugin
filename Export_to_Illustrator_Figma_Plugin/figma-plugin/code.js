@@ -312,6 +312,22 @@ async function exportNodeWithBackdrop(rNode, frameNode, frameAbs, targetScale, t
   }
 }
 
+// Caps a PNG bake's scale so the bitmap stays renderable. A node with a big blur has render bounds far
+// wider than the shape (Layer blur 308 on a 2535x802 group => ~200 megapixels at 300 DPI), and
+// exportAsync never returns for that. Placement uses the point size, not the pixel size, so a lower
+// scale only reduces resolution (soft blurs lose nothing visible). Normal full-slide images stay untouched.
+function capRasterScale(node, scale) {
+  var MAX_SIDE = 8192, MAX_PX = 40e6, MAX_PX_BLUR = 12e6;
+  var b = node.absoluteRenderBounds || node.absoluteBoundingBox;
+  if (!b || !(b.width > 0) || !(b.height > 0)) return scale;
+  var maxPx = MAX_PX;
+  try {
+    if (Array.isArray(node.effects) && node.effects.some(function(e) { return e && e.visible !== false && (e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR") && e.radius >= 40; })) maxPx = MAX_PX_BLUR;
+  } catch (eFx) {}
+  var s = Math.min(scale, MAX_SIDE / Math.max(b.width, b.height), Math.sqrt(maxPx / (b.width * b.height)));
+  return Math.max(s, 0.05);
+}
+
 function hasBlendMode(node) {
   if (!("blendMode" in node)) return false;
   return ["NORMAL","PASS_THROUGH"].indexOf(node.blendMode) === -1;
@@ -3092,6 +3108,7 @@ async function processNode(node, frameIndex, config) {
       // Intelligent DPI Scaling based on requested output resolution
       var baseScale = (config.imageDpi || 300) / 72;
       var targetScale = baseScale * (config.frameScaleFactor || 1);
+      targetScale = capRasterScale(rNode, targetScale);
       
       var pngBytes = null;
       // Frosted-glass (BACKGROUND_BLUR) nodes: bake WITH the pixels behind them so the PNG matches
