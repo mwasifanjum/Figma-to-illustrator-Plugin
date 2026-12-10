@@ -1169,8 +1169,7 @@ ${r}
       steps: [
         ["Export", "Select frames and click Export to download a ZIP."],
         ["Open SVG", "Extract the ZIP and open the .svg file in Illustrator."],
-        ["Run 01-create-artboards-and-merge-text.jsx", "File &gt; Scripts &gt; Other Script... &gt; select it. Wait for the “Done!” alert."],
-        ["If the alert asks for it", "Some decks need one more manual step per frame for vertical alignment. Run 02-select-center-align.jsx and/or 03-select-bottom-align.jsx the same way (only the ones the alert actually lists) — each selects and zooms to its frames, then you set Type &gt; Area Type Options... &gt; Align as shown. Skip this step if the alert didn't mention it."],
+        ["Run 01-finish-in-illustrator.jsx", "File &gt; Scripts &gt; Other Script... &gt; select it. Wait for the “Done!” alert."],
         ["Done!", "Verify your artboards."]
       ]
     },
@@ -4052,79 +4051,8 @@ ${r}
         // Insert right after #target illustrator
         jsxContent = jsxContent.replace('#target illustrator', '#target illustrator\n' + bakedVars);
         const bom = "\uFEFF";
-        zip.file(svgMeta.folderName + "/01-create-artboards-and-merge-text.jsx", bom + jsxContent);
+        zip.file(svgMeta.folderName + "/01-finish-in-illustrator.jsx", bom + jsxContent);
 
-        // Companion selector scripts for the CENTER/BOTTOM vertical-align guided fix (see main()
-        // STEP 6b in the JSX above): Illustrator's Area Type vertical-alignment setting can't be
-        // changed via scripting on at least one real install, so the main script tags the
-        // affected frames' NAMES with a marker instead of pre-selecting them (pre-selecting would
-        // either conflict with the ME composer step's own pre-selection, or -- since alert() is
-        // application-modal and blocks all Illustrator UI interaction until dismissed -- leave no
-        // actual window for the user to use the Type menu before the script's next action ran).
-        // These tiny scripts run SEPARATELY, after the main script has fully exited, when
-        // Illustrator's UI is genuinely free: they just find every text frame whose name contains
-        // the marker, select them all, and stop -- giving the user a normal, uninterrupted moment
-        // to open Type > Area Type Options and apply the setting themselves.
-        function buildSelectByMarkerScript(marker, label) {
-          return bom + [
-            '#target illustrator',
-            'function collectAll(container, out) {',
-            '    try {',
-            '        for (var i = 0; i < container.pageItems.length; i++) {',
-            '            var item = container.pageItems[i];',
-            '            try { if (item.typename) out.push(item); } catch(e) {}',
-            '            if (item.typename === "GroupItem") collectAll(item, out);',
-            '        }',
-            '    } catch(e) {}',
-            '    if (container.typename === "Document") {',
-            '        for (var l = 0; l < container.layers.length; l++) collectAll(container.layers[l], out);',
-            '    }',
-            '}',
-            'if (app.documents.length === 0) {',
-            '    alert("No active document. Open the Illustrator file first, then run this script.");',
-            '} else {',
-            '    var doc = app.activeDocument;',
-            '    var all = [];',
-            '    collectAll(doc, all);',
-            '    var matches = [];',
-            '    for (var i = 0; i < all.length; i++) {',
-            '        try {',
-            '            if (all[i].typename === "TextFrame" && (all[i].name || "").indexOf("' + marker + '") !== -1) {',
-            '                matches.push(all[i]);',
-            '            }',
-            '        } catch(e) {}',
-            '    }',
-            '    if (matches.length === 0) {',
-            '        alert("No ' + label + ' frames found (marker: ' + marker + ').\\n\\nEither this was already run, or the main script found none in this document.");',
-            '    } else {',
-            '        app.selection = null;',
-            '        for (var j = 0; j < matches.length; j++) {',
-            '            try {',
-            '                var mItem = matches[j];',
-            '                try { mItem.locked = false; } catch(eUnlock) {}',
-            '                try { mItem.hidden = false; } catch(eUnhide) {}',
-            '                var mAnc = mItem.parent;',
-            '                var mDepth = 0;',
-            '                while (mAnc && mDepth < 20) {',
-            '                    try { if (mAnc.locked) mAnc.locked = false; } catch(eAncLock) {}',
-            '                    try { if (mAnc.hidden) mAnc.hidden = false; } catch(eAncHide) {}',
-            '                    try { mAnc = mAnc.parent; } catch(eAncWalk) { break; }',
-            '                    mDepth++;',
-            '                }',
-            '                mItem.selected = true;',
-            '            } catch(e) {}',
-            '        }',
-            '        try { app.executeMenuCommand("fitall"); } catch(e) {}', // view-only zoom to show every artboard, so the selection is visible on canvas -- no Layers-panel hunting
-            '        var actuallySelected = 0;',
-            '        try { actuallySelected = app.activeDocument.selection.length; } catch(eCount) {}',
-            '        alert(actuallySelected + " ' + label + ' frame(s) selected \\u2014 the view has zoomed out so you can see them highlighted on canvas (look for the selection outline; you don\'t need the Layers panel).\\n\\nNow: Type > Area Type Options... > Align: ' + label + ' > OK.");',
-            '    }',
-            '}',
-            ''
-          ].join('\r\n');
-        }
-        zip.file(svgMeta.folderName + "/02-select-center-align.jsx", buildSelectByMarkerScript('__NEEDS_CENTER_ALIGN__', 'Center'));
-        zip.file(svgMeta.folderName + "/03-select-bottom-align.jsx", buildSelectByMarkerScript('__NEEDS_BOTTOM_ALIGN__', 'Bottom'));
       }
 
       // Add Font Manifest
@@ -4591,7 +4519,7 @@ ${r}
   });
 </script>
 <script type="text/plain" id="jsx-script">
-// 01-create-artboards-and-merge-text.jsx
+// 01-finish-in-illustrator.jsx
 // Step 1: Document CMYK configuration & Import Setup
 // Step 2: Creates artboards & layer organization from Figma frame groups
 // Step 3: Merges split text frames and applies alignment
@@ -5266,22 +5194,9 @@ function main() {
     var hasMEFrames = selectMEComposerFrames();
     var meCount = _meComposerFrames.length;
 
-    // ─── STEP 6b: CENTER/BOTTOM Area Type vertical-align guided fix ───
-    // Can't be set via scripting on this Illustrator install (see applyVerticalAlignment).
-    // IMPORTANT: alert() is application-modal -- it blocks ALL Illustrator UI interaction (menus
-    // included) until dismissed. An earlier version of this tried firing a SECOND alert
-    // immediately after the first was dismissed, intending that gap as the user's window to
-    // actually go make the Area Type Options change -- but there was no real gap: the next line
-    // of script ran immediately, so the user could act during neither alert. The only point in
-    // the whole script where Illustrator's UI is actually free for interaction is AFTER the
-    // script fully exits (i.e., after the final "Done!" alert is dismissed) -- which is also true
-    // of the pre-selection this step would leave behind: it can only leave ONE final selection
-    // state, and selecting CENTER frames here would silently clobber the ME composer step's
-    // pre-selection above if a deck has both. So NEITHER group is selected inline here -- both
-    // are tagged by name instead, and two small companion scripts bundled alongside this JSX
-    // (02-select-center-align.jsx / 03-select-bottom-align.jsx -- numbered so their place in the
-    // workflow after this script is obvious) find and select each group in their own separate
-    // run, whenever the user gets to them.
+    // ─── STEP 6b: CENTER/BOTTOM Area Type vertical alignment ───
+    // No scripting property sets it, so the frames are tagged by name here and fpVerticalAlign then
+    // applies it through a temporary Action. A frame that fails keeps its tag.
     var centerCount = _vAlignCenterFrames.length;
     for (var vci = 0; vci < _vAlignCenterFrames.length; vci++) {
         try {
@@ -5298,6 +5213,10 @@ function main() {
     }
 
     stageMark("Final tagging (composer / vertical-align)");
+    var vAligned = fpVerticalAlign(doc);
+    centerCount = vAligned.centerLeft;
+    bottomCount = vAligned.bottomLeft;
+    stageMark("Vertical align");
     var summaryMsg = "Done!\n\nArtboards: " + frameGroups.length +
           "\nCMYK detected: " + (isCmyk ? "YES" : "NO") +
           "\nDoc color mode: " + modeStr +
@@ -5360,33 +5279,137 @@ function main() {
     }
 
     if (centerCount > 0 || bottomCount > 0) {
+        // Leave the failed frames selected, unless the composer step above needs the selection.
+        if (!hasMEFrames) selectUnaligned(doc);
         summaryMsg += "\n\n── ACTION REQUIRED: Vertical Align ──" +
-            "\nIllustrator's Area Type vertical-alignment setting can't be changed via" +
-            "\nscripting on this install, so these need one manual step each. The companion" +
-            "\nscript below selects AND zooms the view to show them highlighted on canvas" +
-            "\n— no need to hunt through the Layers panel." +
-            (centerCount > 0 ? "\n\n  " + centerCount + " frame(s) need Align: Center" +
-                "\n  Run 02-select-center-align.jsx (File > Scripts > Other Script...," +
-                "\n  found next to this file), then Type > Area Type Options >" +
-                "\n  Align: Center > OK." : "") +
-            (bottomCount > 0 ? "\n\n  " + bottomCount + " frame(s) need Align: Bottom" +
-                "\n  Run 03-select-bottom-align.jsx the same way, then Type >" +
-                "\n  Area Type Options > Align: Bottom > OK." : "");
+            "\nSome text could not be aligned automatically (" + vAligned.error + ")." +
+            (centerCount > 0 ? "\n  " + centerCount + " frame(s) need Align: Center (name contains NEEDS_CENTER_ALIGN)" : "") +
+            (bottomCount > 0 ? "\n  " + bottomCount + " frame(s) need Align: Bottom (name contains NEEDS_BOTTOM_ALIGN)" : "") +
+            "\n\nSelect them, then use Type > Area Type Options > Align.";
     }
 
     // STEP 7: convert to CMYK -- nothing that touches the document may come after this.
+    var cmykFailed = false;
     if (needsCmyk) {
         updateProgress("Converting document to CMYK...", 97);
         try {
             app.activeDocument = doc;
             app.executeMenuCommand('doc-color-cmyk');
-        } catch(e) { summaryMsg += "\nCMYK conv error: " + String(e); }
+        } catch(e) { cmykFailed = true; summaryMsg += "\nCMYK conv error: " + String(e); }
         stageMark("CMYK conversion");
     }
 
     updateProgress("Done!", 100);
     closeProgressWindow();
-    alert(summaryMsg);
+    // Sent through the FramePort panel (it sets FIB_BRIDGE): stay quiet unless something needs the user,
+    // so a send doesn't end in a box to click away. A manual run always shows the summary.
+    var needsAttention = SHOW_DIAGNOSTICS || cmykFailed || hasMEFrames || centerCount > 0 || bottomCount > 0 ||
+        (fxStats && fxStats.failed) || (_wrapStats && (_wrapStats.err || _wrapStats.unmatched > 0)) ||
+        (_baseStats && (_baseStats.failed > 0 || _baseStats.leftoverStuck > 0));
+    if (typeof FIB_BRIDGE === "undefined" || !FIB_BRIDGE || needsAttention) alert(summaryMsg);
+}
+
+// Applies Center / Bottom vertical alignment to every text frame tagged for it. The scripting API has
+// no property for this, so it writes a temporary Action (the "adobe_frameAlignment" event), plays it
+// on each frame and unloads it.
+function fpVerticalAlign(doc) {
+    var SET = "FigmaExport";
+    var JOBS = [
+        { marker: "__NEEDS_CENTER_ALIGN__", name: "Center", hex: "43656e746572", value: 1 },
+        { marker: "__NEEDS_BOTTOM_ALIGN__", name: "Bottom", hex: "426f74746f6d", value: 2 }
+    ];
+    var result = { center: 0, bottom: 0, centerLeft: 0, bottomLeft: 0, error: "" };
+
+    function actionText() {
+        var s = "/version 3\n/name [ 11\n4669676d614578706f7274\n]\n/isOpen 1\n/actionCount " + JOBS.length + "\n";
+        for (var i = 0; i < JOBS.length; i++) {
+            s += "/action-" + (i + 1) + " {\n" +
+                "/name [ " + JOBS[i].name.length + "\n" + JOBS[i].hex + "\n]\n" +
+                "/keyIndex 0\n/colorIndex 0\n/isOpen 1\n/eventCount 1\n" +
+                "/event-1 {\n" +
+                "/useRulersIn1stQuadrant 0\n/internalName (adobe_frameAlignment)\n" +
+                "/localizedName [ 5\n416c69676e\n]\n" +
+                "/isOpen 0\n/isOn 1\n/hasDialog 0\n/parameterCount 1\n" +
+                "/parameter-1 {\n/key 1717660782\n/showInPalette 4294967295\n/type (integer)\n/value " + JOBS[i].value + "\n}\n" +
+                "}\n}\n";
+        }
+        return s;
+    }
+
+    // Unlocks and shows an item and its parents, and returns a function that puts them back.
+    function open(item) {
+        var changed = [], node = item;
+        while (node && node.typename !== "Document") {
+            var prop = node.typename === "Layer" ? "visible" : "hidden";
+            var shown = node.typename === "Layer";
+            try { if (node.locked) { node.locked = false; changed.push([node, "locked", true]); } } catch (e1) {}
+            try { if (node[prop] !== shown) { node[prop] = shown; changed.push([node, prop, !shown]); } } catch (e2) {}
+            node = node.parent;
+        }
+        return function () {
+            for (var i = changed.length - 1; i >= 0; i--) {
+                try { changed[i][0][changed[i][1]] = changed[i][2]; } catch (e) {}
+            }
+        };
+    }
+
+    var found = [], i, j;
+    for (i = 0; i < doc.textFrames.length; i++) {
+        for (j = 0; j < JOBS.length; j++) {
+            if ((doc.textFrames[i].name || "").indexOf(JOBS[j].marker) !== -1) {
+                found.push({ frame: doc.textFrames[i], job: JOBS[j] });
+                break;
+            }
+        }
+    }
+    if (found.length === 0) return result;
+
+    var file = new File(Folder.temp + "/figma-export-align.aia");
+    var selected = [];
+    try { for (i = 0; i < doc.selection.length; i++) selected.push(doc.selection[i]); } catch (eSel) {}
+    try { app.unloadAction(SET, ""); } catch (e0) {}
+    try {
+        app.activeDocument = doc;
+        file.open("w");
+        file.write(actionText());
+        file.close();
+        app.loadAction(file);
+        for (i = 0; i < found.length; i++) {
+            var frame = found[i].frame, job = found[i].job, restore = open(frame);
+            try {
+                doc.selection = null;
+                frame.selected = true;
+                app.redraw();
+                app.doScript(job.name, SET);
+                // Drop the marker so a second run leaves this frame alone.
+                frame.name = frame.name.split(job.marker).join("").replace(/^\s+|\s+$/g, "");
+                result[job.name.toLowerCase()]++;
+            } catch (e3) {
+                result[job.name.toLowerCase() + "Left"]++;
+                if (!result.error) result.error = e3.message;
+            }
+            restore();
+        }
+    } catch (e4) {
+        // The Action never loaded: every marked frame still needs doing.
+        result.error = e4.message;
+        for (i = 0; i < found.length; i++) result[found[i].job.name.toLowerCase() + "Left"]++;
+    }
+    try { app.unloadAction(SET, ""); } catch (e5) {}
+    try { file.remove(); } catch (e6) {}
+    try { doc.selection = null; for (i = 0; i < selected.length; i++) selected[i].selected = true; } catch (e7) {}
+    return result;
+}
+
+function selectUnaligned(doc) {
+    try {
+        doc.selection = null;
+        for (var i = 0; i < doc.textFrames.length; i++) {
+            if (/__NEEDS_(CENTER|BOTTOM)_ALIGN__/.test(doc.textFrames[i].name || "")) {
+                try { doc.textFrames[i].selected = true; } catch (e1) {}
+            }
+        }
+    } catch (e) {}
 }
 
 function detectColorModeConfig(container, mode) {
@@ -6940,7 +6963,7 @@ function alignAreaTextBaselines() {
 
         if (base === null) { if (isValid(f)) st.failed++; continue; }
 
-        // CENTER / BOTTOM boxes. The user switches the box to Align: Center/Bottom by hand AFTER this script, so the
+        // CENTER / BOTTOM boxes. The box is switched to Align: Center/Bottom AFTER this step (STEP 6b), so the
         // first baseline measured above is the TOP-aligned one and must not be matched directly. Illustrator's rule
         // (measured live on Inter 20 pt, box 265 pt): Top  -> first baseline sits one cap height below the box top;
         // Bottom -> the LAST BASELINE sits on the box's bottom edge (descenders hang below it);
@@ -7318,12 +7341,8 @@ function applyParagraphJustification(textFrame, meta) {
 // stack when invoked repeatedly across many frames in one script run. Not safe to use as-is.
 // Back to a no-op for the actual alignment change: CENTER/BOTTOM area-text vertical positioning
 // otherwise relies entirely on rebuildAsAreaText's box-position math (extraH distribution based
-// on meta.v), same as always. Since scripting the real "Align: Center/Bottom" setting isn't safe
-// on this install (see above), the best available fallback is collecting the affected frames so
-// main() can tag them by name for the bundled companion selector scripts (see STEP 6b in main())
-// -- not pre-selecting them directly here, since only one selection state can be "final" when a
-// script exits, and this would silently clobber the ME composer step's own pre-selection if a
-// deck has both.
+// on meta.v), same as always. The affected frames are collected here, and main() applies the real
+// Align: Center/Bottom setting to them at the end of the run (STEP 6b, fpVerticalAlign).
 var _vAlignCenterFrames = [];
 var _vAlignBottomFrames = [];
 
