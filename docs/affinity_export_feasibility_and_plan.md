@@ -84,7 +84,7 @@ transform) and the same bisection approach narrows it further.
 ## 2. The real architectural gap: Illustrator's ExtendScript vs. Affinity's automation model
 
 This plugin's actual value isn't the SVG — it's the ~3,600-line JSX
-(`01-create-artboards-and-merge-text.jsx`) that runs *inside* Illustrator afterward: creating real
+(`01-finish-in-illustrator.jsx`) that runs *inside* Illustrator afterward: creating real
 artboards from frame groups, merging Figma's per-line text runs back into single editable text
 boxes, building named Character Styles, generating color swatches from Figma Styles/Variables,
 outlining strokes, fixing variable-font weights, and more. A raw SVG import into *any* app — Affinity

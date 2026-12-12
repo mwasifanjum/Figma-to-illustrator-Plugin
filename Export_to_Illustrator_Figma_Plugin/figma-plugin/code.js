@@ -1406,12 +1406,36 @@ async function injectTextMetadata(svgString, frameNode, frameAbs, frameIndex) {
         var origLayoutPositioning = null;
         try {
             await loadAllFontsForNode(tn);
+            // Detaching the node shrinks a hug-size parent, and a parent aligned to the bottom/centre/space-between of
+            // ITS parent then moves (an Intro block holding two paragraphs jumped 130 px). The node moves with it, so
+            // its page position after the flip is wrong. The node keeps its offset inside the parent, so remember the
+            // parent's position now and subtract how far it moved.
+            var parentBefore = null;
             if (isAutoLayoutChild) {
+                try { var pb = tn.parent.absoluteBoundingBox; if (pb) parentBefore = { x: pb.x, y: pb.y }; } catch(ePb) {}
                 try { origLayoutPositioning = tn.layoutPositioning; tn.layoutPositioning = "ABSOLUTE"; } catch(eDetach) {}
             }
             tn.leadingTrim = "CAP_HEIGHT";
             var trimmedAbs = tn.absoluteBoundingBox;
-            if (trimmedAbs) { abs = trimmedAbs; vertTrim = 1; trimmedLocalH = tn.height; }
+            if (trimmedAbs) {
+                var parentDx = 0, parentDy = 0;
+                if (parentBefore) {
+                    try {
+                        var pa = tn.parent.absoluteBoundingBox;
+                        if (pa) { parentDx = pa.x - parentBefore.x; parentDy = pa.y - parentBefore.y; }
+                    } catch(ePa) {}
+                }
+                var fixedAbs = { x: trimmedAbs.x - parentDx, y: trimmedAbs.y - parentDy, width: trimmedAbs.width, height: trimmedAbs.height };
+                // Trimming only removes space above the first line and below the last, so the box can only get
+                // smaller, by less than one line at each end. Anything else means the measurement is unreliable:
+                // keep the untrimmed box (today's behaviour before this correction) rather than a wrong one.
+                var trimTop = fixedAbs.y - abs.y;
+                var trimBottom = (abs.y + abs.height) - (fixedAbs.y + fixedAbs.height);
+                var trimMax = estLh + 1;
+                if (Math.abs(fixedAbs.x - abs.x) < 1 && trimTop > -0.5 && trimTop < trimMax && trimBottom > -0.5 && trimBottom < trimMax) {
+                    abs = fixedAbs; vertTrim = 1; trimmedLocalH = tn.height;
+                }
+            }
         } catch(eTrim) {
             // Leave abs/vertTrim exactly as originally computed (today's behavior) -- if font
             // loading or the property write fails for any reason, this node just doesn't get the

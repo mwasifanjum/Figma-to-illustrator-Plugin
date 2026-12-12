@@ -233,8 +233,8 @@ detail in the `figma-manifest-no-custom-icon` memory file and CONTEXT.md.
 1. **`code.js` (Figma Plugin Core):** Extracts frames, shapes, vectors, multi-colored text attributes, font metrics, alignment (`meta.a`), area vs point text flags (`meta.pt`), and exact local coordinates (`meta.x`, `meta.y`, `meta.w`, `meta.h`). Embeds metadata into node names (`f0_TID_...`) and bakes global JSON metadata (`BAKED_FIGMA_META`).
 2. **`ui.html` (Figma Plugin UI & JSX Generator):**
    - Exports Figma frames to SVG using JSZip.
-   - Generates an Illustrator ExtendScript JSX file: `create-artboards-and-merge-text.jsx`.
-3. **`create-artboards-and-merge-text.jsx` (Illustrator Automation Script):**
+   - Generates an Illustrator ExtendScript JSX file: `01-finish-in-illustrator.jsx`.
+3. **`01-finish-in-illustrator.jsx` (Illustrator Automation Script):**
    - Runs inside Adobe Illustrator.
    - Creates artboards corresponding to Figma frames.
    - Merges fragmented SVG text nodes (`<tspan>` items imported by Illustrator as individual `PointText` items) into unified `AreaText` or `PointText` frames.
@@ -266,7 +266,7 @@ detail in the `figma-manifest-no-custom-icon` memory file and CONTEXT.md.
 - **Status:** **FIXED.** Added `activateArtboardForObject(item)` helper in `ui.html`. It converts `item.left` to global document space (`DOCUMENTCOORDINATESYSTEM`), matches it against `artboardRect` to find its true parent artboard, and calls `doc.artboards.setActiveArtboardIndex(a)`. Once the correct Artboard is active, `meta.x` and `-meta.y` map 1:1 to the Artboard!
 
 ### 4. UTF-8 Character Encoding Scrambling
-- **Root Cause:** JSZip generated `create-artboards-and-merge-text.jsx` as raw UTF-8 without a Byte Order Mark (BOM). Illustrator's ExtendScript engine defaults to reading `.jsx` files using the operating system's ANSI codepage (Windows-1252), causing smart quotes (`“O”`) to be read as `â€œOâ€`. This scrambled word lengths, broke line wrap math, and corrupted text.
+- **Root Cause:** JSZip generated `01-finish-in-illustrator.jsx` as raw UTF-8 without a Byte Order Mark (BOM). Illustrator's ExtendScript engine defaults to reading `.jsx` files using the operating system's ANSI codepage (Windows-1252), causing smart quotes (`“O”`) to be read as `â€œOâ€`. This scrambled word lengths, broke line wrap math, and corrupted text.
 - **Status:** **FIXED.** Prepended `\uFEFF` (UTF-8 BOM) to `jsxContent` before writing to `zip.file(...)`.
 
 ---
@@ -289,7 +289,7 @@ detail in the `figma-manifest-no-custom-icon` memory file and CONTEXT.md.
 
 ## 🧪 Next Steps for Testing & Verification
 1. Export a new ZIP package using the updated Figma plugin.
-2. Unzip and run `create-artboards-and-merge-text.jsx` in Adobe Illustrator.
+2. Unzip and run `01-finish-in-illustrator.jsx` in Adobe Illustrator.
 3. Verify:
    - Are `CENTER` and `RIGHT` aligned texts positioned accurately without horizontal drift?
    - Is multi-line text (like "Target Audience") fully visible without red overset `+` ports?

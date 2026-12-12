@@ -1,5 +1,10 @@
 # Vertical-Align Companion Script Workflow
 
+> **Superseded on 2026-12-10.** The main script now applies Center/Bottom itself by playing a temporary
+> `adobe_frameAlignment` Action, and the two companion scripts are gone. See
+> [pipeline_fidelity_reference.md](pipeline_fidelity_reference.md) Part 8. The text below is history.
+
+
 Why Illustrator's Area Type vertical-alignment setting is a **manual step** in this pipeline instead
 of a fully automated one, what was tried first, and how the current tag + companion-script pattern
 works. See also [pipeline_fidelity_reference.md](pipeline_fidelity_reference.md) Part 8.
@@ -135,7 +140,7 @@ The `fitall` view-recenter was added in the same pass — a purely non-destructi
 Before the rename, the three exported scripts had no inherent ordering signal in their names, and
 users had no way to tell from the file list alone that `02`/`03` were *conditional* follow-ups to
 `01`, not three independent scripts to run in any order. Renaming to
-`01-create-artboards-and-merge-text.jsx`, `02-select-center-align.jsx`,
+`01-finish-in-illustrator.jsx`, `02-select-center-align.jsx`,
 `03-select-bottom-align.jsx` makes the intended order self-evident from the ZIP contents alone — no
 separate instructions needed to establish sequence. The main script's summary alert also explicitly
 names which of `02`/`03` (if either) the user actually needs to run, since most decks need neither.

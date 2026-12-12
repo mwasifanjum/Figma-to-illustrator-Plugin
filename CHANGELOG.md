@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed - text in bottom/centre-aligned auto-layout blocks came out shifted, clipped or overlapping (2026-12-12)
+- The plugin measures a text box's trimmed size by temporarily detaching it from its auto-layout parent. When that parent hugs its content and sits bottom/centre-aligned in ITS parent, detaching shrank and moved the parent, so the text's measured position jumped (130 px for an intro paragraph, 76 px for a tagline note). The export then placed the text in the wrong spot, clipped it, or laid two notes on top of each other. The measurement now subtracts the parent's movement and falls back to the untrimmed box if the result is implausible.
+- Checked on the MediVerse frame: the four affected texts now bake at their Figma positions and render without clipping or overlap in Illustrator.
+
+### Changed - Illustrator: one script does everything, vertical alignment included (2026-12-10)
+- Center and Bottom vertical text alignment are now applied by `01-finish-in-illustrator.jsx` (a temporary Illustrator Action per tagged frame, ported from FramePort). `02-select-center-align.jsx` and `03-select-bottom-align.jsx` are no longer in the ZIP.
+- If a frame fails, it keeps its tag, is left selected, and the summary says how to set it by hand.
+- Tested in Illustrator: 15 of 15 centred frames on a real export; Center and Bottom both confirmed by measurement in a test document. Windows only.
+
+### Changed - Illustrator script renamed to `01-finish-in-illustrator.jsx` (2026-12-07)
+- Was `01-create-artboards-and-merge-text.jsx`. It now also applies fonts, styles, swatches and editable effects, so the old name suggested it could be skipped. Same script, same steps; older exports keep the old name and still work.
+
 ### Fixed - Illustrator: export hung forever on a frame with a large layer blur (2026-12-07)
 - A group with Layer blur 308 and noise (2535 x 802 pt) stalled the export at "Segment text & vectors (1/1) 100%" with no error. Its render area is much larger than the shape, and baking it to a PNG at 300 DPI asked Figma for roughly 200 megapixels, which never returns.
 - PNG bakes now go through `capRasterScale`: at most 8192 px on a side and 40 megapixels, and 12 megapixels for a node with a large blur. Placement uses point sizes, so only the resolution drops (a soft blur shows no difference). Normal full-slide images at 300 DPI (about 36 MP) are unchanged.

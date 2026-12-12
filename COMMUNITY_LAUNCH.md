@@ -107,10 +107,8 @@ processes them in optimized chunks.
    you export.
 4. **Export** — Download the bundled ZIP from the plugin.
 5. **Open it:**
-   - **Illustrator:** open the `.svg`, then run **`01-create-artboards-and-merge-text.jsx`** via
-     `File → Scripts → Other Script`. If the summary alert asks for one more step on a few frames
-     (rare — Illustrator can't set vertical text alignment via script), run the matching companion
-     script (`02-select-center-align.jsx` and/or `03-select-bottom-align.jsx`) the same way.
+   - **Illustrator:** open the `.svg`, then run **`01-finish-in-illustrator.jsx`** via
+     `File → Scripts → Other Script`. That one script does everything, vertical text alignment included.
    - **Affinity:** open **`Figma-Export.idml`** directly — `File → Open`. That's it; nothing else to
      run.
 

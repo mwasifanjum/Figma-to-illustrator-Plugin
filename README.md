@@ -24,17 +24,13 @@ Exports a selected Figma frame as an SVG file with **editable text** and all oth
 The exported ZIP bundles everything needed, no separate scripts folder required:
 
 1. Go to **File → Scripts → Other Script...**
-2. Select **`01-create-artboards-and-merge-text.jsx`**. Wait for the "Done!" alert. It will:
+2. Select **`01-finish-in-illustrator.jsx`**. Wait for the "Done!" alert. It will:
    - Create a separate artboard for each Figma frame (exact size, no white edges)
    - Merge split text frames and apply proper alignment, fonts, and colors
+   - Rebuild drop shadow, inner shadow and layer blur as editable effects, if that switch was on
    - Name each artboard after the original Figma frame
-3. **If the alert asks for it** — Illustrator's Area Type vertical-alignment setting can't be applied
-   via scripting, so some decks need one more manual step per frame. Run
-   **`02-select-center-align.jsx`** and/or **`03-select-bottom-align.jsx`** the same way (only the
-   ones the alert actually lists) — each selects and zooms to its frames, then you set
-   **Type → Area Type Options... → Align** as shown. Skip this step if the alert didn't mention it.
-   See [vertical_align_workflow.md](docs/vertical_align_workflow.md) for why this is a manual step.
-4. **Done!** Verify your artboards.
+3. **Done!** Verify your artboards. Centred and bottom-aligned text is set by the same script; it only
+   asks you to do one by hand if Illustrator refused it.
 
 ## Key Features
 

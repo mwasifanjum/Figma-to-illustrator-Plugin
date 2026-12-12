@@ -10,7 +10,7 @@ Consolidated Do-Not-Do List at the bottom before debugging from scratch — it's
 of something already diagnosed here.
 
 Architecture recap: `code.js` (Figma, extracts + bakes metadata) → `ui.html` (exports SVG, generates
-`create-artboards-and-merge-text.jsx`) → the `.jsx` (runs inside Illustrator, rebuilds artboards and
+`01-finish-in-illustrator.jsx`) → the `.jsx` (runs inside Illustrator, rebuilds artboards and
 text). See [HANDOFF.md](../HANDOFF.md) for the high-level project history.
 
 ---
@@ -301,20 +301,18 @@ was never reported for those.
 
 ---
 
-## Part 8 — Vertical-Align Companion Script Workflow
+## Part 8 — Vertical Alignment (Center / Bottom)
 
-Full detail: [vertical_align_workflow.md](vertical_align_workflow.md).
+History: [vertical_align_workflow.md](vertical_align_workflow.md).
 
-Illustrator's Area Type vertical-alignment setting (`areaTypeOptions.verticalJustification`) can be
-*set* via scripting, but doesn't reliably *visually apply* without further user interaction on at
-least one real Illustrator install — an Action Manager automation attempt to force a recalculation
-was abandoned (see the linked doc for why). The plugin instead **tags** affected frame names with a
-marker and ships two small standalone companion scripts —
-`02-select-center-align.jsx` / `03-select-bottom-align.jsx` — that find every tagged frame, unlock/
-unhide it and its ancestor chain, select it, zoom the view (`fitall`) so the selection is actually
-visible, and report the real post-selection count (not the attempted count — a frame on a
-locked/hidden layer could previously be counted but never actually selected). The user then applies
-**Type > Area Type Options > Align** themselves, in a normal (non-modal-alert-blocked) moment.
+The scripting property (`areaTypeOptions.verticalJustification`) doesn't reliably apply. The script
+therefore **tags** affected frame names (`__NEEDS_CENTER_ALIGN__` / `__NEEDS_BOTTOM_ALIGN__`) and, at the
+end of the same run, `fpVerticalAlign` writes a temporary Action containing the `adobe_frameAlignment`
+event (integer value 1 = Center, 2 = Bottom), selects each tagged frame, plays it, removes the tag and
+unloads the Action. A frame that fails keeps its tag, is left selected, and is reported in the alert.
+The pixel-align step (STEP 4d) positions these boxes on the assumption that the alignment is applied
+afterwards, so the order matters. Verified 2026-12-10: 15 of 15 frames on a real export, and a test
+document where centred text landed 142.4 pt / 142.1 pt from the top / bottom of its box.
 
 ---
 
@@ -484,9 +482,8 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
     merged text for the segment's own opening characters instead (`resolveSegmentStarts`).
 12. Don't approximate Figma's "Vertical trim" with a fixed padding offset — use Illustrator's own
     `areaTypeOptions.firstBaseline`, which reads the real font's metrics.
-13. Don't re-attempt Action Manager automation to force Illustrator's Area Type vertical-alignment
-    setting to visually apply — it doesn't reliably work on every install. Use the tag +
-    companion-script pattern instead (Part 8).
+13. Don't set Area Type vertical alignment through `verticalJustification`. Play the
+    `adobe_frameAlignment` Action on the selected frame instead (Part 8).
 14. Don't re-read `Artboard.artboardRect` (or any other host-app property) inside a hot loop if it
     doesn't change between calls — cache it once. This was the single largest cost in the whole
     script (Part 9).
@@ -532,7 +529,7 @@ order they were found. Live-tested import facts that back them: [illustrator_svg
 | Multi-color/size preservation | `ui.html` (JSX side) | `cloneColor`, `moveTextPreservingColor`, Pass 4 segment loop |
 | Multi-segment index resolution | `ui.html` (JSX side) | `resolveSegmentStarts`, `adjustSegIndexForShift` (fallback) |
 | Alignment & Point/Area conversion | `ui.html` (JSX side) | `applyParagraphJustification`, `applyPointTextConversion`, `applyVerticalAlignment` |
-| Vertical-align companion scripts | `ui.html` (export/JS side) | `buildSelectByMarkerScript` |
+| Vertical alignment | `ui.html` (JSX side) | `fpVerticalAlign`, `selectUnaligned` |
 | Image DPI preflight | `code.js` | `collectImagePlacements`, `srcPxPerFigmaPx`, `runDpiScan` |
 | Run diagnostics | `ui.html` (JSX side) | `logMsg`/`_logLines` → `illustrator_run_log.txt` |
 | Timing diagnostics in the "Done!" alert | `ui.html` (JSX side) | `stageMark`/`stageSummary`, `phMark`/`phaseSummary` |
