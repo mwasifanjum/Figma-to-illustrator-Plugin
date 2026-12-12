@@ -2059,6 +2059,41 @@ async function waExtractFills(node) {
   return result;
 }
 
+// { "Family|Style": "PostScriptName" } for every font used by the given nodes, read from Figma itself.
+async function waResolveFontPsNames(nodes, tempPage) {
+  var seen = {}, fonts = [], names = {}, error = "";
+  function note(tn) {
+    var all = [];
+    try { all = tn.getRangeAllFontNames(0, tn.characters.length); } catch (e) {}
+    for (var k = 0; k < all.length; k++) {
+      var key = all[k].family + "|" + all[k].style;
+      if (!seen[key]) { seen[key] = true; fonts.push(all[k]); }
+    }
+  }
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (n.type === "TEXT") note(n);
+    else if ("findAllWithCriteria" in n) { var ts = n.findAllWithCriteria({ types: ["TEXT"] }); for (var j = 0; j < ts.length; j++) note(ts[j]); }
+  }
+  for (var f = 0; f < fonts.length; f++) {
+    var t = null;
+    try {
+      await figma.loadFontAsync(fonts[f]);
+      t = figma.createText();
+      tempPage.appendChild(t);
+      t.fontName = fonts[f];
+      t.characters = "Ab";
+      var json = await t.exportAsync({ format: "JSON_REST_V1" });
+      var doc = json && (json.document || (json.nodes && Object.values(json.nodes)[0] && Object.values(json.nodes)[0].document));
+      var ps = doc && doc.style && doc.style.fontPostScriptName;
+      if (ps) names[fonts[f].family + "|" + fonts[f].style] = ps;
+      else if (!error) error = "export had no fontPostScriptName (" + (doc ? "document keys: " + Object.keys(doc).join(",") + "; style: " + JSON.stringify(doc.style || null).slice(0, 80) : "no document in " + Object.keys(json || {}).join(",")) + ")";
+    } catch (e) { if (!error) error = String(e && e.message || e).slice(0, 160); }
+    if (t) { try { t.remove(); } catch (eRm) {} }
+  }
+  return { names: names, error: error, fontCount: fonts.length };
+}
+
 async function waExtractStrokes(node, scale) {
   if (!("strokes" in node) || !Array.isArray(node.strokes) || node.strokes.length === 0) return [];
   var strokeWeight = ("strokeWeight" in node && typeof node.strokeWeight === "number") ? node.strokeWeight : 1;
@@ -3366,7 +3401,19 @@ figma.ui.onmessage = async function(msg) {
   if (msg.type === "ui-ready") {
     var savedTheme = "auto";
     try { savedTheme = (await figma.clientStorage.getAsync("uiTheme")) || "auto"; } catch (eTheme) {}
-    figma.ui.postMessage({ type: "ui-pref", theme: savedTheme });
+    var savedFontNames = "";
+    try { savedFontNames = (await figma.clientStorage.getAsync("fontPsNames")) || ""; } catch (eFn) {}
+    var savedFontList = "";
+    try { savedFontList = (await figma.clientStorage.getAsync("fontPsList")) || ""; } catch (eFl) {}
+    figma.ui.postMessage({ type: "ui-pref", theme: savedTheme, fontNames: savedFontNames, fontList: savedFontList });
+    return;
+  }
+  if (msg.type === "set-font-list") {
+    try { await figma.clientStorage.setAsync("fontPsList", String(msg.text || "")); } catch (eFlSet) {}
+    return;
+  }
+  if (msg.type === "set-font-names") {
+    try { await figma.clientStorage.setAsync("fontPsNames", String(msg.text || "")); } catch (eFnSet) {}
     return;
   }
   if (msg.type === "set-ui-theme") {
@@ -3451,6 +3498,17 @@ figma.ui.onmessage = async function(msg) {
         textToOutlines: false, compression: "standard", pageRange: "all",
         autoFixMinStroke: false, autoFixPureK: false, autoFixWhiteOverprint: false
       };
+      // Real PostScript names from Figma itself (see waResolveFontPsNames), so Affinity opens every font in the right weight.
+      var fpPsPage = null;
+      try {
+        fpPsPage = figma.createPage();
+        fpPsPage.name = "[Temp] Font names";
+        var fpPs = await waResolveFontPsNames(fpNodes, fpPsPage);
+        figma.ui.postMessage({ type: "font-ps-names", names: fpPs.names, error: fpPs.error, fontCount: fpPs.fontCount });
+      } catch (eFpPs) {
+        figma.ui.postMessage({ type: "font-ps-names", names: {}, error: String(eFpPs && eFpPs.message || eFpPs), fontCount: 0 });
+      }
+      if (fpPsPage) { try { fpPsPage.remove(); } catch (eFpPsRm) {} }
       globalThis.FP_SHADOWS_AS_IMAGES = msg.liveEffects === false;
       var fpDoc = await FPEngine.buildIDMFromFrames(fpNodes, fpSetup, fpSettings, function(step, percent) {
         figma.ui.postMessage({ type: "fp-progress", step: step, percent: percent });
@@ -3595,6 +3653,18 @@ figma.ui.onmessage = async function(msg) {
       var affinityFontMap = {}; // walkFrameElement's fontMap param -- plain object, not a Map (postMessage-safe habits)
       var tempPage = figma.createPage();
       tempPage.name = "[Temp] Illustrator Export";
+
+      // Affinity opens a font only by its exact PostScript name, which the Plugin API never reports. Figma's own
+      // REST-style export of a text node does include it (style.fontPostScriptName), so ask for that once per
+      // font the selection uses and hand the answers to the UI before any frame data arrives.
+      if (msg.exportTarget === "affinity") {
+        try {
+          var psNames = await waResolveFontPsNames(nodes, tempPage);
+          figma.ui.postMessage({ type: "font-ps-names", names: psNames.names, error: psNames.error, fontCount: psNames.fontCount });
+        } catch (ePsNames) {
+          figma.ui.postMessage({ type: "font-ps-names", names: {}, error: String(ePsNames && ePsNames.message || ePsNames) });
+        }
+      }
 
       var globalNodeIndex = 0;
 

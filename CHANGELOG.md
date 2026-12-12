@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Affinity: exact font names (2026-12-12)
+- Affinity opens a font only by its exact PostScript name, which Figma's plugin API never reports, so the export guessed it (family without spaces + style). The plugin now asks Figma for each font's name during an Affinity export, which is right for static fonts. Variable fonts can still differ ("PP Hatton" is really `PPHattonVariable-Light`) and open in another weight.
+- New optional "Font names for Affinity" section on the Affinity tab. For a font that opens wrong, press **Read my fonts** once and choose your fonts folder (Windows: `C:\Windows\Fonts`). The plugin reads each font file's real PostScript name and every variable-font named instance, remembers them, and uses them from then on. Figma's plugin window cannot query installed fonts directly, which is why the folder pick is needed.
+- An advanced typed override (`Family, Style = PostScriptName`) remains for any font still wrong. Order of precedence: typed name, scanned file name, Figma's name, old guess. After an export the section lists the fonts used and where each name came from.
+
 ### Fixed - text in bottom/centre-aligned auto-layout blocks came out shifted, clipped or overlapping (2026-12-12)
 - The plugin measures a text box's trimmed size by temporarily detaching it from its auto-layout parent. When that parent hugs its content and sits bottom/centre-aligned in ITS parent, detaching shrank and moved the parent, so the text's measured position jumped (130 px for an intro paragraph, 76 px for a tagline note). The export then placed the text in the wrong spot, clipped it, or laid two notes on top of each other. The measurement now subtracts the parent's movement and falls back to the untrimmed box if the result is implausible.
 - Checked on the MediVerse frame: the four affected texts now bake at their Figma positions and render without clipping or overlap in Illustrator.
